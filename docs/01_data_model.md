@@ -1,16 +1,16 @@
 
-# badQuester — Data Model Design
+# badQuester — Data Model Specification
 
 **Version:** 1.0  
 **Storage:** JSON  
 **Database File:** `data.json`  
-**Status:** Initial Design
+**Status:** Approved
 
 ---
 
 ## 1. Overview
 
-The Data Model defines how badQuester stores and organizes player information, quests, completion records, and daily quest history.
+The Data Model defines how badQuester stores and organizes player information, normal quests, daily quests, and completion records.
 
 The application uses a JSON file (`data.json`) for data persistence.
 
@@ -35,17 +35,19 @@ Stores the player's basic profile information.
 
 ### Calculated Properties
 
-The following values are calculated from stored data instead of being stored directly:
+The following properties are calculated from stored data instead of being stored directly.
 
 | Property | Calculation |
 |---|---|
 | Total XP | Sum of all XP earned from completion records |
 | Current Level | Calculated from Total XP |
 | XP to Next Level | Difference between current XP and next level threshold |
+| Current Streak | Calculated from consecutive completion dates |
+| Longest Streak | Longest historical sequence of consecutive completion dates |
 | Completed Quests | Number of normal quest completion records |
-| Current Streak | Calculated from daily completion history |
+| Daily Completions | Number of daily completion records |
 
-**Design Decision:** Avoid storing calculated values to prevent inconsistent data.
+**Design Decision:** Calculated properties are not stored independently to prevent inconsistent data.
 
 ---
 
@@ -83,9 +85,10 @@ Stores active quests created by the player.
 ### Design Decisions
 
 - Only active quests are stored in this collection.
-- Completing a quest moves its information into Quest History.
+- Completing a quest creates a snapshot in Quest History.
+- The original quest is removed from the active quests collection after completion.
 - Completed quests cannot be edited.
-- Deleting a completed quest does not remove its historical record.
+- A normal quest can only be completed once.
 - XP is awarded only once per normal quest.
 
 ---
@@ -94,7 +97,7 @@ Stores active quests created by the player.
 
 Stores snapshots of completed normal quests.
 
-Each record represents one completed quest.
+Each record represents one completed normal quest.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -110,10 +113,11 @@ Each record represents one completed quest.
 ### Design Decisions
 
 - A snapshot is created when a normal quest is completed.
-- The original quest is removed from the active quests' collection.
-- Historical records remain even if the original quest is deleted.
-- Historical records are used for statistics and XP calculations.
-- Completed quest records cannot be edited.
+- The original quest is removed from the active quest's collection.
+- Historical records preserve the original quest information.
+- Historical records remain available even if the user deletes a completed quest from the visible history.
+- Historical records are used for statistics, XP calculations, and streak calculations.
+- Historical records cannot be edited through normal application operations.
 
 ---
 
@@ -138,11 +142,12 @@ Daily quests are separate from normal quests.
 
 - Daily quests are recurring tasks.
 - A daily quest can be completed once per calendar day.
+- The same daily quest can be completed again on subsequent days.
 - Daily quests are not duplicated for each new day.
 - Deleting a daily quest means deactivating it (`is_active = false`).
 - Deactivated daily quests cannot be completed.
 - Previous completion records are preserved.
-- A deactivated quest can be reactivated.
+- A deactivated daily quest can be reactivated.
 
 ---
 
@@ -156,16 +161,16 @@ Each record represents one completion on a specific date.
 |---|---|---|---|
 | id | String | Yes | Unique completion record identifier |
 | daily_quest_id | String | Yes | Related daily quest identifier |
-| completed_date | Date | Yes | Date of completion |
+| completed_date | Date | Yes | Local calendar date of completion |
 | xp_awarded | Integer | Yes | XP earned from completion |
-| completed_at | DateTime | Yes | Exact completion date and time |
+| completed_at | DateTime | Yes | Exact local completion date and time |
 
 ### Design Decisions
 
-- Each completion creates a separate record.
+- Each successful completion creates a separate record.
 - The same daily quest can have multiple completion records across different dates.
-- A daily quest cannot be completed more than once on the same date.
-- Previous completion records are never deleted when a daily quest is deactivated.
+- A daily quest cannot be completed more than once on the same local calendar date.
+- Previous completion records are preserved when a daily quest is deactivated.
 - Completion history is used for XP, statistics, and streak calculations.
 
 ---
@@ -206,6 +211,8 @@ Total XP =
 | 400–499 | 5 |
 | 500–599 | 6 |
 
+The same 100 XP progression continues for subsequent levels.
+
 ### Calculated Properties
 
 - Current Level
@@ -214,9 +221,46 @@ Total XP =
 
 These values are calculated from Total XP.
 
+### Level-Up Behavior
+
+- The player can gain multiple levels from a single quest completion.
+- The new level is calculated directly from the updated Total XP.
+- The player does not need to level up one level at a time.
+
 ---
 
-## 8. Data Relationships
+## 8. Streak Data
+
+Streak values are calculated from completion records.
+
+### Completion Date Sources
+
+- Normal Quest: `completed_at` from Quest History.
+- Daily Quest: `completed_date` from Daily Completion History.
+
+### Unique Completion Dates
+
+All completion dates are combined into a set of unique local calendar dates.
+
+Multiple quest completions on the same date count as one streak day.
+
+### Calculated Properties
+
+| Property | Description |
+|---|---|
+| Current Streak | Current consecutive achievement days |
+| Longest Streak | Longest historical sequence of consecutive achievement days |
+
+Streak calculation details are defined in the Business Rules document.
+
+---
+
+## 9. Data Relationships
+
+### Player
+
+- One player owns all quests and completion records.
+- Version 1 supports a single player profile.
 
 ### Normal Quests
 
@@ -228,16 +272,11 @@ These values are calculated from Total XP.
 
 - One daily quest can have multiple completion records.
 - Each completion record belongs to one daily quest.
-- Multiple records must have different completion dates for the same quest.
-
-### Player
-
-- One player owns all quests and completion records.
-- The initial application supports a single player profile.
+- Multiple completion records for the same daily quest must have different completion dates.
 
 ---
 
-## 9. JSON Storage Structure
+## 10. JSON Storage Structure
 
 All application data is stored in one JSON file named `data.json`.
 
@@ -302,24 +341,25 @@ All application data is stored in one JSON file named `data.json`.
 
 ---
 
-## 10. Data Integrity Rules
+## 11. Data Integrity Rules
 
 The application must maintain the following conditions:
 
 1. Every entity must have a unique identifier.
 2. Quest IDs must not be duplicated.
 3. Completion records must reference valid original quest identifiers.
-4. XP rewards must match the selected difficulty.
+4. XP rewards must match the difficulty at completion time.
 5. Normal quests can only be completed once.
-6. Daily quests can only be completed once per calendar day.
+6. Daily quests can only be completed once per local calendar day.
 7. Deactivated daily quests cannot be completed.
 8. Historical completion records must be preserved.
 9. Total XP must equal the sum of all earned XP records.
 10. Calculated player properties must always reflect the latest stored data.
+11. Completion dates must use the device's local calendar date.
 
 ---
 
-## 11. Data Persistence
+## 12. Data Persistence
 
 The application must:
 
@@ -329,30 +369,34 @@ The application must:
 - Handle missing or invalid JSON files safely.
 - Avoid silently overwriting corrupted data.
 - Preserve existing records when updating application data.
+- Maintain the JSON structure according to the current schema version.
 
 ---
 
-## 12. Important Design Decisions
+## 13. Important Design Decisions
 
 | Decision | Selected Approach |
 |---|---|
-| Storage system | JSON |
-| Database file | data.json |
+| Storage System | JSON |
+| Database File | data.json |
 | Normal and Daily Quests | Separate collections |
 | Completed Normal Quests | Snapshot History |
-| Daily Quest deletion | Deactivation |
-| XP rewards | Fixed by difficulty |
-| Total XP | Calculated from history |
+| Daily Quest Deletion | Deactivation |
+| XP Rewards | Fixed by difficulty |
+| Total XP | Calculated from completion records |
 | Current Level | Calculated from Total XP |
+| Current Streak | Calculated from all completion dates |
+| Longest Streak | Calculated from historical completion dates |
+| Date and Time | Device Local Date and Time |
 | Achievements System | Excluded from Version 1 |
 
 ---
 
-## 13. Scope and Future Considerations
+## 14. Scope and Future Considerations
 
-This document defines the initial Data Model for badQuester Version 1.
+This document defines the Data Model for badQuester Version 1.
 
-The following aspects will be specified in the Business Rules document:
+The following aspects are specified in the Business Rules document:
 
 - Daily streak calculation.
 - Missed-day handling.
