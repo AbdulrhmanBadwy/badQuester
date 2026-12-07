@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from datetime import datetime
 import json
+import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from src.models import (
     DailyCompletionRecord,
@@ -114,6 +117,16 @@ class TestModels(unittest.TestCase):
 
 class TestJsonManager(unittest.TestCase):
     """Tests for JsonManager persistence, validation, and corruption safety."""
+
+    def test_frozen_build_stores_data_in_user_roaming_profile(self) -> None:
+        roaming_dir = Path(r"C:\Users\test\AppData\Roaming")
+        with (
+            patch.object(sys, "frozen", True, create=True),
+            patch.dict(os.environ, {"APPDATA": str(roaming_dir)}),
+        ):
+            manager = JsonManager()
+
+        self.assertEqual(manager.file_path, roaming_dir / "badQuester" / "data.json")
 
     def setUp(self) -> None:
         self._tmp_dir = tempfile.TemporaryDirectory()

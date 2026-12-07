@@ -1,0 +1,2 @@
+# Build the Windows executable and installer. Not needed to run badQuester.
+PyInstaller>=6.0,<7

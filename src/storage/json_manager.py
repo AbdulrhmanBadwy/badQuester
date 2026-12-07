@@ -7,6 +7,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import sys
 from typing import Any
 
 from src.models.daily_quest import DailyCompletionRecord, DailyQuest
@@ -14,7 +15,16 @@ from src.models.player import Player
 from src.models.quest import Quest, QuestHistoryRecord, is_strict_int
 
 SCHEMA_VERSION: int = 1
-DEFAULT_DATA_FILE: Path = Path(__file__).resolve().parents[2] / "data.json"
+
+
+def _default_data_file() -> Path:
+    if getattr(sys, "frozen", False):
+        roaming_dir = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+        return roaming_dir / "badQuester" / "data.json"
+    return Path(__file__).resolve().parents[2] / "data.json"
+
+
+DEFAULT_DATA_FILE: Path = _default_data_file()
 
 
 class StorageError(Exception):
@@ -72,7 +82,7 @@ class JsonManager:
     """Sole storage manager responsible for loading, validating, and saving data.json."""
 
     def __init__(self, file_path: Path | str | None = None) -> None:
-        self.file_path: Path = Path(file_path) if file_path is not None else DEFAULT_DATA_FILE
+        self.file_path: Path = Path(file_path) if file_path is not None else _default_data_file()
 
     def exists(self) -> bool:
         """Return True if the target JSON data file exists on disk."""

@@ -64,6 +64,19 @@ On first launch, `badQuester` automatically creates `data.json` in the project r
 python -m unittest discover -s tests -v
 ```
 
+## Install on Windows
+
+The Windows installer creates a Start Menu shortcut and can optionally create a desktop shortcut. It installs per-user and does not require administrator access. The app stores your save data at `%APPDATA%\badQuester\data.json`; uninstalling the app leaves that data in place.
+
+To build the installer from the repository:
+
+1. Install [Inno Setup](https://jrsoftware.org/isinfo.php).
+2. Install the build dependency: `python -m pip install -r requirements-build.txt`.
+3. Run `.\build_windows.ps1` from PowerShell in the repository directory.
+4. Run `dist\installer\badQuester-setup-1.0.0.exe` and follow the setup prompts.
+
+The script also creates `dist\badQuester.exe`. The installer and executable are local build outputs and are not checked into the repository.
+
 ## Contributing
 
 Contributions to bug fixes, usability, documentation, and future features are welcome. Before opening a pull request:
@@ -149,6 +162,10 @@ badQuester/
 ├── main.py                              # Application entry point & startup error guard
 ├── data.json                            # Local JSON persistence (auto-created on first run)
 ├── requirements.txt                     # Standard-library-only dependency note
+├── requirements-build.txt               # PyInstaller build dependency
+├── build_windows.ps1                    # Build the Windows executable and installer
+├── installer/
+│   └── badQuester.iss                   # Inno Setup installer definition
 ├── README.md                            # Project documentation & usage guide
 ├── assets/
 │   └── icons/
