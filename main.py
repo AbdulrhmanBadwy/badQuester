@@ -1,10 +1,13 @@
+"""Application entry point for badQuester."""
 
-def print_hi(name):
-    # Use a breakpoint in the code line below to debug your script.
-    print(f'Hi, {name}')  # Press F9 to toggle the breakpoint.
+from src.ui.app import BadQuesterApp
 
 
-# Press the green button in the gutter to run the script.
-if __name__ == '__main__':
-    print_hi('PyCharm')
+def main() -> None:
+    """Initialize and run the badQuester Tkinter application."""
+    app = BadQuesterApp()
+    app.run()
 
+
+if __name__ == "__main__":
+    main()

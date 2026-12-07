@@ -1,0 +1,2 @@
+# badQuester uses Python's standard library only (tkinter, json, datetime, uuid, pathlib).
+# No external third-party packages are required for Version 1.

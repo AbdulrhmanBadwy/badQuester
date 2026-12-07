@@ -1,0 +1,1 @@
+"""Daily quest data representation."""

@@ -1,0 +1,1 @@
+"""Reusable quest card component."""

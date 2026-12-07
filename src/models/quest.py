@@ -1,0 +1,1 @@
+"""Normal quest data representation."""

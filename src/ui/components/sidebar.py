@@ -1,0 +1,1 @@
+"""Reusable sidebar navigation component."""

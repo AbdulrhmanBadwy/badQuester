@@ -40,13 +40,13 @@ The main goal is to build a functional desktop productivity application with a g
 
 Tasks:
 
-- [ ] Create the project folder.
-- [ ] Create the defined directory structure.
-- [ ] Create `main.py`.
-- [ ] Create `requirements.txt`.
-- [ ] Create `README.md`.
-- [ ] Verify Python and Tkinter installation.
-- [ ] Launch a basic Tkinter window.
+- [x] Create the project folder.
+- [x] Create the defined directory structure.
+- [x] Create `main.py`.
+- [x] Create `requirements.txt`.
+- [x] Create `README.md`.
+- [x] Verify Python and Tkinter installation.
+- [x] Launch a basic Tkinter window.
 
 Deliverables:
 
