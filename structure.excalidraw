@@ -4659,8 +4659,8 @@
     },
     {
       "type": "rectangle",
-      "version": 949,
-      "versionNonce": 1864238311,
+      "version": 951,
+      "versionNonce": 1308510514,
       "isDeleted": false,
       "id": "xDpq4zDb03Iez8lPLm9cE",
       "fillStyle": "hachure",
@@ -4692,7 +4692,7 @@
           "id": "X4Nlp8i1hc7qvL2_mK532"
         }
       ],
-      "updated": 1796578623167,
+      "updated": 1796639235844,
       "link": null,
       "locked": false
     },
@@ -4737,8 +4737,8 @@
     },
     {
       "type": "rectangle",
-      "version": 985,
-      "versionNonce": 848149063,
+      "version": 987,
+      "versionNonce": 1321966318,
       "isDeleted": false,
       "id": "Z-0P5zmSE9haHLsvpmDl9",
       "fillStyle": "hachure",
@@ -4770,7 +4770,7 @@
           "id": "hMX8st_T3Oe3iqBcqAmgV"
         }
       ],
-      "updated": 1796578624096,
+      "updated": 1796639235844,
       "link": null,
       "locked": false
     },
@@ -4815,8 +4815,8 @@
     },
     {
       "type": "rectangle",
-      "version": 1111,
-      "versionNonce": 1127257385,
+      "version": 1113,
+      "versionNonce": 159535858,
       "isDeleted": false,
       "id": "iaV0amRo_sGNzLsK_y16S",
       "fillStyle": "hachure",
@@ -4848,7 +4848,7 @@
           "id": "_GyMQVGDHvcXe_kKCGKY3"
         }
       ],
-      "updated": 1796578626383,
+      "updated": 1796639235844,
       "link": null,
       "locked": false
     },
@@ -4893,8 +4893,8 @@
     },
     {
       "type": "rectangle",
-      "version": 1164,
-      "versionNonce": 1469602249,
+      "version": 1166,
+      "versionNonce": 79039790,
       "isDeleted": false,
       "id": "5X0TdbDzauLLXYoKSwok4",
       "fillStyle": "hachure",
@@ -4926,7 +4926,7 @@
           "id": "upmGCH14mCvIgNRuwvfXx"
         }
       ],
-      "updated": 1796578627688,
+      "updated": 1796639235844,
       "link": null,
       "locked": false
     },
@@ -4971,8 +4971,8 @@
     },
     {
       "type": "rectangle",
-      "version": 1208,
-      "versionNonce": 1858924743,
+      "version": 1210,
+      "versionNonce": 1398744242,
       "isDeleted": false,
       "id": "BW0lN6LJ7CBhEMv9P6ffM",
       "fillStyle": "hachure",
@@ -5004,7 +5004,7 @@
           "id": "it5xC79ln35nx8w5uCwMg"
         }
       ],
-      "updated": 1796578630767,
+      "updated": 1796639235844,
       "link": null,
       "locked": false
     },
@@ -5082,8 +5082,8 @@
     },
     {
       "type": "text",
-      "version": 1429,
-      "versionNonce": 77056457,
+      "version": 1430,
+      "versionNonce": 1383186094,
       "isDeleted": false,
       "id": "OLfjgBrUgFJL_Vo9oe_vD",
       "fillStyle": "solid",
@@ -5114,8 +5114,13 @@
       "index": "b0z",
       "frameId": null,
       "roundness": null,
-      "boundElements": [],
-      "updated": 1796578378098,
+      "boundElements": [
+        {
+          "id": "xjUbSlClMjPN8FBhGuDzk",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1796639381343,
       "link": null,
       "locked": false,
       "containerId": null,
@@ -6433,8 +6438,8 @@
     },
     {
       "type": "rectangle",
-      "version": 1673,
-      "versionNonce": 532709383,
+      "version": 1680,
+      "versionNonce": 1897412462,
       "isDeleted": false,
       "id": "u38EDNmuOg47ZkOMu7_0F",
       "fillStyle": "solid",
@@ -6464,7 +6469,7 @@
           "id": "4Lk_GPHvmxY4DGXy5hOVi"
         }
       ],
-      "updated": 1796578682024,
+      "updated": 1796639235844,
       "link": null,
       "locked": false
     },
@@ -6493,7 +6498,7 @@
       "version": 4,
       "versionNonce": 1111778441,
       "isDeleted": false,
-      "boundElements": null,
+      "boundElements": [],
       "updated": 1796578683664,
       "link": null,
       "locked": false,
@@ -6583,8 +6588,8 @@
     },
     {
       "type": "rectangle",
-      "version": 1766,
-      "versionNonce": 650976265,
+      "version": 1773,
+      "versionNonce": 1966849650,
       "isDeleted": false,
       "id": "MjaNRmqATnR4wD9z_s9dR",
       "fillStyle": "solid",
@@ -6614,7 +6619,7 @@
           "id": "MB7XKRVncB5wc811N3YfX"
         }
       ],
-      "updated": 1796578771698,
+      "updated": 1796639235844,
       "link": null,
       "locked": false
     },
@@ -6622,9 +6627,9 @@
       "id": "MB7XKRVncB5wc811N3YfX",
       "type": "text",
       "x": 687.5277363037206,
-      "y": 2599.9092771855953,
+      "y": 2619.043736172886,
       "width": 289.2650146484375,
-      "height": 574.0337696187177,
+      "height": 535.7648516441365,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -6640,20 +6645,20 @@
       "index": "b2PG",
       "roundness": null,
       "seed": 46265447,
-      "version": 654,
-      "versionNonce": 1757328105,
+      "version": 656,
+      "versionNonce": 1834711086,
       "isDeleted": false,
-      "boundElements": null,
-      "updated": 1796578771698,
+      "boundElements": [],
+      "updated": 1796639274578,
       "link": null,
       "locked": false,
-      "text": "- حفظ Player Profile.\n- حفظ Quests.\n- حفظ Daily\nCompletion History.\n- حفظ Achievements.\n- تحميل البيانات عند تشغيل\nالبرنامج.\n- التعامل مع عدم وجود\nملف البيانات.\n- التعامل مع ملف JSON\nتالف برسالة خطأ واضحة،\nدون استبداله تلقائيًا ببيانات\nفارغة.\n- حفظ التغييرات بعد\nالعمليات المهمة.",
+      "text": "- حفظ Player Profile.\n- حفظ Quests.\n- حفظ Daily\nCompletion History.\n- تحميل البيانات عند تشغيل\nالبرنامج.\n- التعامل مع عدم وجود\nملف البيانات.\n- التعامل مع ملف JSON\nتالف برسالة خطأ واضحة،\nدون استبداله تلقائيًا ببيانات\nفارغة.\n- حفظ التغييرات بعد\nالعمليات المهمة.",
       "fontSize": 30.61513437966494,
       "fontFamily": 5,
       "textAlign": "center",
       "verticalAlign": "middle",
       "containerId": "MjaNRmqATnR4wD9z_s9dR",
-      "originalText": "- حفظ Player Profile.\n- حفظ Quests.\n- حفظ Daily Completion History.\n- حفظ Achievements.\n- تحميل البيانات عند تشغيل البرنامج.\n- التعامل مع عدم وجود ملف البيانات.\n- التعامل مع ملف JSON تالف برسالة خطأ واضحة، دون استبداله تلقائيًا ببيانات فارغة.\n- حفظ التغييرات بعد العمليات المهمة.",
+      "originalText": "- حفظ Player Profile.\n- حفظ Quests.\n- حفظ Daily Completion History.\n- تحميل البيانات عند تشغيل البرنامج.\n- التعامل مع عدم وجود ملف البيانات.\n- التعامل مع ملف JSON تالف برسالة خطأ واضحة، دون استبداله تلقائيًا ببيانات فارغة.\n- حفظ التغييرات بعد العمليات المهمة.",
       "autoResize": true,
       "lineHeight": 1.25
     },
@@ -6713,7 +6718,7 @@
       "version": 4,
       "versionNonce": 1959567207,
       "isDeleted": false,
-      "boundElements": null,
+      "boundElements": [],
       "updated": 1796578808735,
       "link": null,
       "locked": false,
@@ -6724,6 +6729,137 @@
       "verticalAlign": "middle",
       "containerId": "oJltEuCNywfJbxNOjIprM",
       "originalText": "هنستخدم JSON بدل Database في الإصدار الأول؛ لأنه مناسب لحجم المشروع ووقته.",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "xjUbSlClMjPN8FBhGuDzk",
+      "type": "arrow",
+      "x": 903.3021626654878,
+      "y": 1118.9426852486056,
+      "width": 34.65249957489425,
+      "height": 65.28822862825587,
+      "angle": 0,
+      "strokeColor": "#f08c00",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 2,
+      "opacity": 100,
+      "groupIds": [],
+      "strokeSharpness": "round",
+      "seed": 1312924974,
+      "version": 477,
+      "versionNonce": 1800669874,
+      "isDeleted": false,
+      "boundElementIds": null,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          34.65249957489425,
+          -65.28822862825587
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "OLfjgBrUgFJL_Vo9oe_vD",
+        "focus": -0.20254056430098333,
+        "gap": 1.1916385642359728
+      },
+      "endBinding": {
+        "elementId": "hUwPWj33boLm4QwWK7Gn7",
+        "focus": -0.0478388344527876,
+        "gap": 5.6953110710466035
+      },
+      "startArrowhead": "dot",
+      "endArrowhead": "arrow",
+      "index": "b2U",
+      "frameId": null,
+      "roundness": null,
+      "boundElements": [],
+      "updated": 1796639411800,
+      "link": null,
+      "locked": false,
+      "elbowed": false,
+      "fixedSegments": null
+    },
+    {
+      "id": "hUwPWj33boLm4QwWK7Gn7",
+      "type": "rectangle",
+      "x": 882.6762716141202,
+      "y": 997.6879481299738,
+      "width": 133.63636363636374,
+      "height": 53.636363636363626,
+      "angle": 0,
+      "strokeColor": "#f08c00",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 2,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "index": "b2W",
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1997331054,
+      "version": 91,
+      "versionNonce": 1205120818,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "3KoaoABjzUlyfNTMcsVyx"
+        },
+        {
+          "id": "xjUbSlClMjPN8FBhGuDzk",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1796639411800,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "3KoaoABjzUlyfNTMcsVyx",
+      "type": "text",
+      "x": 900.0544891378685,
+      "y": 1012.0061299481556,
+      "width": 98.87992858886719,
+      "height": 25,
+      "angle": 0,
+      "strokeColor": "#f08c00",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 2,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "index": "b2X",
+      "roundness": null,
+      "seed": 1517333742,
+      "version": 51,
+      "versionNonce": 127662322,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1796639411800,
+      "link": null,
+      "locked": false,
+      "text": "Quest_ID",
+      "fontSize": 20,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "hUwPWj33boLm4QwWK7Gn7",
+      "originalText": "Quest_ID",
       "autoResize": true,
       "lineHeight": 1.25
     }
