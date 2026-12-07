@@ -25,7 +25,6 @@ from src.ui.theme import (
     SECONDARY_BG,
     SECONDARY_BLUE,
     SUCCESS_BG,
-    SUCCESS_GREEN,
     ThemeFonts,
 )
 
@@ -574,8 +573,7 @@ class ScrollableFrame(tk.Frame):
 
         self.content.bind("<Configure>", self._on_content_configure)
         self.canvas.bind("<Configure>", self._on_canvas_configure)
-        self.canvas.bind("<Enter>", self._bind_mousewheel)
-        self.canvas.bind("<Leave>", self._unbind_mousewheel)
+        self._ensure_root_wheel_binding()
 
     def scroll_to_top(self) -> None:
         self.canvas.yview_moveto(0.0)
@@ -586,17 +584,33 @@ class ScrollableFrame(tk.Frame):
     def _on_canvas_configure(self, event: tk.Event) -> None:  # type: ignore[type-arg]
         self.canvas.itemconfigure(self._window_id, width=event.width)
 
-    def _bind_mousewheel(self, _event: tk.Event) -> None:  # type: ignore[type-arg]
-        self.canvas.bind_all("<MouseWheel>", self._on_mousewheel)
+    def _ensure_root_wheel_binding(self) -> None:
+        root = self.winfo_toplevel()
+        if not getattr(root, "_bq_wheel_bound", False):
+            setattr(root, "_bq_wheel_bound", True)
+            root.bind_all("<MouseWheel>", self._dispatch_mousewheel, add="+")
 
-    def _unbind_mousewheel(self, _event: tk.Event) -> None:  # type: ignore[type-arg]
-        self.canvas.unbind_all("<MouseWheel>")
+    @staticmethod
+    def _dispatch_mousewheel(event: tk.Event) -> None:  # type: ignore[type-arg]
+        widget = getattr(event, "widget", None)
+        if isinstance(widget, tk.Text):
+            return
+        curr: tk.Misc | None = widget
+        while curr is not None:
+            if isinstance(curr, ScrollableFrame):
+                curr._scroll_by_event(event)
+                return
+            curr = getattr(curr, "master", None)
 
-    def _on_mousewheel(self, event: tk.Event) -> None:  # type: ignore[type-arg]
-        if self.canvas.winfo_exists():
-            delta = int(-1 * (event.delta / 120)) if event.delta else 0
-            if delta != 0:
-                self.canvas.yview_scroll(delta, "units")
+    def _scroll_by_event(self, event: tk.Event) -> None:  # type: ignore[type-arg]
+        if not self.canvas.winfo_exists():
+            return
+        bbox = self.canvas.bbox("all")
+        if not bbox or (bbox[3] - bbox[1]) <= self.canvas.winfo_height():
+            return
+        delta = int(-1 * (event.delta / 120)) if event.delta else 0
+        if delta != 0:
+            self.canvas.yview_scroll(delta, "units")
 
 
 def _widget_bg(widget: tk.Misc) -> str:

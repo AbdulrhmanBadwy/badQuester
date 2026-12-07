@@ -7,9 +7,10 @@ from datetime import date, datetime
 
 from src.models.daily_quest import DailyQuest
 from src.models.quest import DIFFICULTY_XP, QUEST_CATEGORIES
+from src.services.quest_service import QuestServiceError
 from src.services.streak_service import StreakInfo, StreakService
 from src.services.xp_service import LevelProgress, XPService
-from src.storage.json_manager import AppData, JsonManager
+from src.storage.json_manager import AppData, JsonManager, StorageError
 
 XP_TO_DIFFICULTY: dict[int, str] = {xp: diff for diff, xp in DIFFICULTY_XP.items()}
 
@@ -191,13 +192,19 @@ class StatisticsService:
     # Storage-Backed Convenience Methods
     # ------------------------------------------------------------------
 
+    def _load_data(self) -> AppData:
+        try:
+            return self._storage.load()
+        except StorageError as exc:
+            raise QuestServiceError(str(exc)) from exc
+
     def get_statistics_summary(
         self,
         today: date | datetime | str | None = None,
         recent_limit: int | None = 10,
     ) -> StatisticsSummary:
         """Load current data.json once and return a complete StatisticsSummary."""
-        data = self._storage.load()
+        data = self._load_data()
         return self.calculate_summary_from_data(
             data=data,
             today=today,
@@ -206,12 +213,12 @@ class StatisticsService:
 
     def get_category_statistics(self) -> dict[str, int]:
         """Return completion counts grouped by all six quest categories."""
-        return self.calculate_category_counts(self._storage.load())
+        return self.calculate_category_counts(self._load_data())
 
     def get_difficulty_statistics(self) -> dict[str, int]:
         """Return completion counts grouped by Easy, Medium, and Hard."""
-        return self.calculate_difficulty_counts(self._storage.load())
+        return self.calculate_difficulty_counts(self._load_data())
 
     def get_recent_activity(self, limit: int | None = 10) -> list[ActivityItem]:
         """Return the most recent quest completion records."""
-        return self.build_recent_activity(self._storage.load(), limit=limit)
+        return self.build_recent_activity(self._load_data(), limit=limit)

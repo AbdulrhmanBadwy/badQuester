@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Callable
 import tkinter as tk
+from tkinter import messagebox, ttk
 
 from src.services import (
     QuestService,
+    QuestServiceError,
     StatisticsService,
     StreakService,
     XPService,
@@ -58,6 +61,7 @@ class BadQuesterApp(tk.Tk):
         xp_service: XPService | None = None,
         streak_service: StreakService | None = None,
         statistics_service: StatisticsService | None = None,
+        confirm_handler: Callable[[str, str], bool] | None = None,
     ) -> None:
         super().__init__()
         ThemeFonts.init_for_root(self)
@@ -68,11 +72,13 @@ class BadQuesterApp(tk.Tk):
         self.statistics_service = (
             statistics_service if statistics_service is not None else StatisticsService()
         )
+        self.confirm_handler: Callable[[str, str], bool] | None = confirm_handler
 
-        self.title("badQuester — Neo-Brutalist Productivity Center")
+        self.title("badQuester")
         self.geometry("1280x800")
         self.minsize(980, 640)
         self.configure(bg=MAIN_BG)
+        self._configure_ttk_theme()
 
         self.current_screen_name: str = ""
         self._toast_after_id: str | None = None
@@ -85,6 +91,32 @@ class BadQuesterApp(tk.Tk):
     # ------------------------------------------------------------------
     # Shell Layout (Persistent Left Sidebar + Top Header + Screen Host)
     # ------------------------------------------------------------------
+
+    def _configure_ttk_theme(self) -> None:
+        """Apply crisp Neo-Brutalist styling to ttk.Combobox dropdown controls."""
+        style = ttk.Style(self)
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+        style.configure(
+            "TCombobox",
+            fieldbackground=MAIN_BG,
+            background=PRIMARY_YELLOW,
+            foreground=INK,
+            bordercolor=INK,
+            darkcolor=INK,
+            lightcolor=INK,
+            arrowcolor=INK,
+            selectbackground=PRIMARY_YELLOW,
+            selectforeground=INK,
+            padding=4,
+        )
+        style.map(
+            "TCombobox",
+            fieldbackground=[("readonly", MAIN_BG)],
+            foreground=[("readonly", INK)],
+            selectbackground=[("readonly", PRIMARY_YELLOW)],
+            selectforeground=[("readonly", INK)],
+        )
 
     def _build_layout(self) -> None:
         self.sidebar = Sidebar(self, on_navigate=lambda key: self.navigate(key))
@@ -179,7 +211,6 @@ class BadQuesterApp(tk.Tk):
         right_box = tk.Frame(header_inner, bg=CARD_BG)
         right_box.pack(side="right", anchor="e")
 
-        # Operator chip with 2px border and 2px hard shadow
         offset = CONTROL_SHADOW_OFFSET
         chip_wrap = tk.Frame(right_box, bg=CARD_BG)
         chip_wrap.pack(side="right")
@@ -255,7 +286,6 @@ class BadQuesterApp(tk.Tk):
             widget.bind("<Enter>", lambda _e: self._set_chip_hover(True, chip_text))
             widget.bind("<Leave>", lambda _e: self._set_chip_hover(False, chip_text))
 
-        # System Online pill
         online_badge = tk.Frame(
             right_box,
             bg=SECONDARY_BG,
@@ -297,7 +327,7 @@ class BadQuesterApp(tk.Tk):
         self.chip_level_label.configure(bg=bg, fg=fg)
 
     # ------------------------------------------------------------------
-    # Navigation, Live Status Sync, and Feedback Toasts
+    # Navigation, Shared Quest Actions, Confirmations, and Toasts
     # ------------------------------------------------------------------
 
     def navigate(self, screen_name: str, **context: object) -> None:
@@ -314,6 +344,15 @@ class BadQuesterApp(tk.Tk):
         if callable(on_show):
             on_show(**context)
         target_screen.tkraise()
+
+    def refresh_current_screen(self) -> None:
+        """Refresh shell header/sidebar and re-render the currently visible screen."""
+        self.refresh_shell_status()
+        current = self.screens.get(self.current_screen_name)
+        if current is not None:
+            refresh_fn = getattr(current, "refresh", None)
+            if callable(refresh_fn):
+                refresh_fn()
 
     def refresh_shell_status(self) -> None:
         """Synchronize top header and sidebar operator card with stored data."""
@@ -334,11 +373,64 @@ class BadQuesterApp(tk.Tk):
             current_streak=streak.current_streak,
         )
 
+    def confirm_action(self, title: str, message: str) -> bool:
+        """Prompt user confirmation before destructive operations."""
+        if self.confirm_handler is not None:
+            return bool(self.confirm_handler(title, message))
+        return bool(messagebox.askyesno(title, message, parent=self))
+
+    def complete_normal_quest_action(self, quest_id: str) -> bool:
+        """Complete a normal quest, display XP / level-up feedback, and refresh shell."""
+        try:
+            prev_xp = self.xp_service.get_total_xp()
+            record = self.quest_service.complete_quest(quest_id)
+            transition = self.xp_service.calculate_level_transition(prev_xp, record.xp_awarded)
+            self.refresh_shell_status()
+            if transition.leveled_up:
+                self.show_toast(
+                    f"Quest '{record.title}' completed! +{record.xp_awarded} XP — "
+                    f"Reached LEVEL {transition.new_level}!",
+                    kind="level_up",
+                )
+            else:
+                self.show_toast(
+                    f"Quest '{record.title}' completed! +{record.xp_awarded} XP awarded.",
+                    kind="success",
+                )
+            return True
+        except QuestServiceError as exc:
+            self.show_toast(str(exc), kind="error")
+            return False
+
+    def complete_daily_quest_action(self, daily_quest_id: str) -> bool:
+        """Complete a daily quest for today, display XP / level-up feedback, and refresh."""
+        try:
+            prev_xp = self.xp_service.get_total_xp()
+            dq = self.quest_service.get_daily_quest(daily_quest_id)
+            record = self.quest_service.complete_daily_quest(daily_quest_id)
+            transition = self.xp_service.calculate_level_transition(prev_xp, record.xp_awarded)
+            self.refresh_shell_status()
+            if transition.leveled_up:
+                self.show_toast(
+                    f"Daily quest '{dq.title}' completed! +{record.xp_awarded} XP — "
+                    f"Reached LEVEL {transition.new_level}!",
+                    kind="level_up",
+                )
+            else:
+                self.show_toast(
+                    f"Daily quest '{dq.title}' completed for today! +{record.xp_awarded} XP awarded.",
+                    kind="success",
+                )
+            return True
+        except QuestServiceError as exc:
+            self.show_toast(str(exc), kind="error")
+            return False
+
     def show_toast(
         self,
         message: str,
         kind: str = "success",
-        duration_ms: int = 4000,
+        duration_ms: int = 4500,
     ) -> None:
         """Display an inline Neo-Brutalist feedback banner without modal interruption."""
         if self._toast_after_id is not None:

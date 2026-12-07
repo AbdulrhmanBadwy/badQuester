@@ -1,2 +1,14 @@
-# badQuester uses Python's standard library only (tkinter, json, datetime, uuid, pathlib).
-# No external third-party packages are required for Version 1.
+# badQuester v1.0 — Requirements
+#
+# Runtime: Python 3.10+ (with Tkinter support)
+#
+# This project intentionally uses Python's standard library only:
+#   - tkinter (GUI framework)
+#   - json (local data persistence in data.json)
+#   - datetime (local calendar dates & timestamps)
+#   - uuid (unique quest & completion identifiers)
+#   - pathlib (cross-platform file paths)
+#   - dataclasses / typing (typed data models & services)
+#   - unittest (automated test suite)
+#
+# No third-party PyPI packages are required to install or run badQuester v1.

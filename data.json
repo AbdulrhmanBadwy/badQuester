@@ -1,11 +1,42 @@
 {
   "schema_version": 1,
   "player": {
-    "name": "Player",
-    "created_at": "2026-12-07T13:40:31"
+    "name": "badWayer",
+    "created_at": "2026-12-07T14:38:57"
   },
-  "quests": [],
-  "quest_history": [],
+  "quests": [
+    {
+      "id": "q_0eb4ff09",
+      "title": "boot.dev finish prorject",
+      "description": "boot.dev finish project",
+      "category": "Programming",
+      "difficulty": "Hard",
+      "xp_reward": 50,
+      "created_at": "2026-12-07T14:41:31"
+    }
+  ],
+  "quest_history": [
+    {
+      "id": "qh_f7cdfba1",
+      "quest_id": "q_1a91884f",
+      "title": "test the badQuest application",
+      "category": "Programming",
+      "difficulty": "Easy",
+      "xp_awarded": 10,
+      "created_at": "2026-12-07T14:39:41",
+      "completed_at": "2026-12-07T14:40:36"
+    },
+    {
+      "id": "qh_0008747d",
+      "quest_id": "q_85d62e8a",
+      "title": "test 2",
+      "category": "Education",
+      "difficulty": "Medium",
+      "xp_awarded": 25,
+      "created_at": "2026-12-07T14:40:02",
+      "completed_at": "2026-12-07T14:40:38"
+    }
+  ],
   "daily_quests": [],
   "daily_completions": []
 }

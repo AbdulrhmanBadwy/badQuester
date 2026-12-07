@@ -8,7 +8,8 @@ from typing import Iterable
 
 from src.models.daily_quest import DailyCompletionRecord, validate_iso_date
 from src.models.quest import QuestHistoryRecord
-from src.storage.json_manager import AppData, JsonManager
+from src.services.quest_service import QuestServiceError
+from src.storage.json_manager import AppData, JsonManager, StorageError
 
 
 @dataclass(frozen=True)
@@ -156,9 +157,15 @@ class StreakService:
     # Storage-Backed Convenience Methods
     # ------------------------------------------------------------------
 
+    def _load_data(self) -> AppData:
+        try:
+            return self._storage.load()
+        except StorageError as exc:
+            raise QuestServiceError(str(exc)) from exc
+
     def get_unique_completion_dates(self) -> list[date]:
         """Load completion history and return sorted unique local completion dates."""
-        data = self._storage.load()
+        data = self._load_data()
         return self.collect_unique_completion_dates(
             quest_history=data.quest_history,
             daily_completions=data.daily_completions,
@@ -169,7 +176,7 @@ class StreakService:
         today: date | datetime | str | None = None,
     ) -> StreakInfo:
         """Load completion history from storage and return calculated StreakInfo."""
-        data = self._storage.load()
+        data = self._load_data()
         return self.calculate_streak_from_data(data, today=today)
 
     def get_current_streak(

@@ -199,17 +199,17 @@ Acceptance Criteria:
 
 Tasks:
 
-- [ ] Build the Dashboard.
-- [ ] Display player information and level progress.
-- [ ] Display current streak.
-- [ ] Display active normal quest summary.
-- [ ] Display daily quest summary.
-- [ ] Build Quest Management screen.
-- [ ] Build Create/Edit Quest screen.
-- [ ] Build Quest Details screen.
-- [ ] Build Completed History section.
-- [ ] Connect UI actions to the relevant services.
-- [ ] Refresh displayed information after successful operations.
+- [x] Build the Dashboard.
+- [x] Display player information and level progress.
+- [x] Display current streak.
+- [x] Display active normal quest summary.
+- [x] Display daily quest summary.
+- [x] Build Quest Management screen.
+- [x] Build Create/Edit Quest screen.
+- [x] Build Quest Details screen.
+- [x] Build Completed History section.
+- [x] Connect UI actions to the relevant services.
+- [x] Refresh displayed information after successful operations.
 
 Deliverables:
 
@@ -230,11 +230,11 @@ Acceptance Criteria:
 
 Tasks:
 
-- [ ] Build Settings screen.
-- [ ] Allow player name editing.
-- [ ] Implement JSON data export.
-- [ ] Implement progress reset with confirmation.
-- [ ] Add basic About information.
+- [x] Build Settings screen.
+- [x] Allow player name editing.
+- [x] Implement JSON data export.
+- [x] Implement progress reset with confirmation.
+- [x] Add basic About information.
 
 Deliverables:
 
@@ -253,14 +253,14 @@ Acceptance Criteria:
 
 Tasks:
 
-- [ ] Test JSON initialization and persistence.
-- [ ] Test normal quest operations.
-- [ ] Test daily quest operations.
-- [ ] Test XP and level calculations.
-- [ ] Test streak calculations.
-- [ ] Test invalid operations.
-- [ ] Test application restart and data recovery.
-- [ ] Fix discovered bugs.
+- [x] Test JSON initialization and persistence.
+- [x] Test normal quest operations.
+- [x] Test daily quest operations.
+- [x] Test XP and level calculations.
+- [x] Test streak calculations.
+- [x] Test invalid operations.
+- [x] Test application restart and data recovery.
+- [x] Fix discovered bugs.
 
 Deliverables:
 
@@ -280,12 +280,12 @@ Acceptance Criteria:
 
 Tasks:
 
-- [ ] Review visual consistency.
-- [ ] Improve spacing and alignment.
-- [ ] Review error and success messages.
-- [ ] Remove unused code.
-- [ ] Complete README instructions.
-- [ ] Verify the final project structure.
+- [x] Review visual consistency.
+- [x] Improve spacing and alignment.
+- [x] Review error and success messages.
+- [x] Remove unused code.
+- [x] Complete README instructions.
+- [x] Verify the final project structure.
 
 Deliverables:
 

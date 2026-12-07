@@ -12,7 +12,8 @@ from src.models.quest import (
     is_strict_int,
     xp_for_difficulty,
 )
-from src.storage.json_manager import AppData, JsonManager
+from src.services.quest_service import QuestServiceError
+from src.storage.json_manager import AppData, JsonManager, StorageError
 
 XP_PER_LEVEL: int = 100
 
@@ -185,7 +186,10 @@ class XPService:
 
     def get_level_progress(self) -> LevelProgress:
         """Load current completion records from storage and return LevelProgress."""
-        data = self._storage.load()
+        try:
+            data = self._storage.load()
+        except StorageError as exc:
+            raise QuestServiceError(str(exc)) from exc
         return self.calculate_progress_from_data(data)
 
     def get_total_xp(self) -> int:
