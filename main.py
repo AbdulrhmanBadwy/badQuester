@@ -7,15 +7,21 @@ import sys
 import tkinter as tk
 from tkinter import messagebox
 
+from src.services import (
+    QuestService,
+    StatisticsService,
+    StreakService,
+    XPService,
+)
 from src.storage.json_manager import JsonManager, StorageError
 from src.ui.app import BadQuesterApp
 
 
 def main(data_file: Path | str | None = None) -> int:
-    """Initialize storage, load/validate data.json, and launch the Tkinter UI."""
+    """Initialize storage & services, recalculate startup state, and launch UI."""
     storage = JsonManager(file_path=data_file)
     try:
-        app_data = storage.load()
+        storage.load()
     except StorageError as exc:
         root = tk.Tk()
         root.withdraw()
@@ -28,7 +34,17 @@ def main(data_file: Path | str | None = None) -> int:
         root.destroy()
         return 1
 
-    app = BadQuesterApp(player_name=app_data.player.name)
+    quest_service = QuestService(storage)
+    xp_service = XPService(storage)
+    streak_service = StreakService(storage)
+    statistics_service = StatisticsService(storage)
+
+    app = BadQuesterApp(
+        quest_service=quest_service,
+        xp_service=xp_service,
+        streak_service=streak_service,
+        statistics_service=statistics_service,
+    )
     app.run()
     return 0
 

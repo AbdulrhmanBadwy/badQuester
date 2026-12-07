@@ -1,0 +1,192 @@
+"""Google Stitch 'QUEST Neo-Brutalist Productivity Center' design tokens for Tkinter."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+import tkinter as tk
+from tkinter import font as tkfont
+
+# ---------------------------------------------------------------------------
+# Color Palette (Exact Stitch Manifest Tokens)
+# ---------------------------------------------------------------------------
+MAIN_BG = "#FAF7F0"            # Warm archival cream page background
+CARD_BG = "#FFFFFF"            # Crisp white card/sidebar surface
+SECONDARY_BG = "#F3F4F6"       # Neutral light gray track/hover surface
+INK = "#0A0A0A"                # Razor-sharp borders, text, hard offset shadows
+ON_INK = "#FFFFFF"
+PRIMARY_YELLOW = "#FFD400"     # High-voltage yellow focal accent
+ON_PRIMARY_YELLOW = "#0A0A0A"
+SECONDARY_BLUE = "#2563EB"     # Active status badge fill
+ON_SECONDARY_BLUE = "#FFFFFF"
+SUCCESS_GREEN = "#16A34A"      # Completed indicator / progress fill
+SUCCESS_BG = "#DCFCE7"         # Completed badge / card surface
+ON_SUCCESS_BG = "#0A0A0A"
+ERROR_RED = "#DC2626"          # Destructive action / hard difficulty accent
+ON_ERROR_RED = "#FFFFFF"
+ERROR_BG = "#FEE2E2"           # Error / high-difficulty badge surface
+ON_ERROR_BG = "#0A0A0A"
+MUTED_INK = "#525252"          # Subtle secondary copy
+
+# Border & Shadow Constants (0px radius, 2px solid borders, hard offset shadows)
+BORDER_WIDTH = 2
+CARD_SHADOW_OFFSET = 4
+CONTROL_SHADOW_OFFSET = 2
+SIDEBAR_WIDTH = 252
+
+
+class ThemeFonts:
+    """Resolves Stitch font families (Space Grotesk, Plus Jakarta Sans, JetBrains Mono)
+    with crisp cross-platform fallbacks when Google Fonts are not installed locally.
+    """
+
+    _initialized: bool = False
+    headline_family: str = "Segoe UI"
+    body_family: str = "Segoe UI"
+    mono_family: str = "Consolas"
+
+    @classmethod
+    def init_for_root(cls, root: tk.Misc) -> None:
+        """Inspect available OS font families once a Tk root exists."""
+        if cls._initialized:
+            return
+        try:
+            available = {name.lower(): name for name in tkfont.families(root)}
+        except tk.TclError:
+            return
+
+        for candidate in ("Space Grotesk", "Segoe UI", "Arial"):
+            if candidate.lower() in available:
+                cls.headline_family = available[candidate.lower()]
+                break
+
+        for candidate in ("Plus Jakarta Sans", "Segoe UI", "Arial"):
+            if candidate.lower() in available:
+                cls.body_family = available[candidate.lower()]
+                break
+
+        for candidate in ("JetBrains Mono", "Cascadia Mono", "Consolas", "Courier New"):
+            if candidate.lower() in available:
+                cls.mono_family = available[candidate.lower()]
+                break
+
+        cls._initialized = True
+
+    @classmethod
+    def display_lg(cls) -> tuple[str, int, str]:
+        return (cls.headline_family, 22, "bold")
+
+    @classmethod
+    def headline_lg(cls) -> tuple[str, int, str]:
+        return (cls.headline_family, 18, "bold")
+
+    @classmethod
+    def headline_md(cls) -> tuple[str, int, str]:
+        return (cls.headline_family, 14, "bold")
+
+    @classmethod
+    def headline_sm(cls) -> tuple[str, int, str]:
+        return (cls.headline_family, 12, "bold")
+
+    @classmethod
+    def label_eyebrow(cls) -> tuple[str, int, str]:
+        return (cls.headline_family, 9, "bold")
+
+    @classmethod
+    def label_md(cls) -> tuple[str, int, str]:
+        return (cls.body_family, 10, "bold")
+
+    @classmethod
+    def body_lg(cls) -> tuple[str, int]:
+        return (cls.body_family, 11)
+
+    @classmethod
+    def body_md(cls) -> tuple[str, int]:
+        return (cls.body_family, 10)
+
+    @classmethod
+    def body_sm(cls) -> tuple[str, int]:
+        return (cls.body_family, 9)
+
+    @classmethod
+    def body_sm_strike(cls) -> tuple[str, int, str]:
+        return (cls.body_family, 10, "overstrike")
+
+    @classmethod
+    def mono_lg(cls) -> tuple[str, int, str]:
+        return (cls.mono_family, 20, "bold")
+
+    @classmethod
+    def mono_md(cls) -> tuple[str, int, str]:
+        return (cls.mono_family, 12, "bold")
+
+    @classmethod
+    def mono_sm(cls) -> tuple[str, int, str]:
+        return (cls.mono_family, 9, "bold")
+
+
+# ---------------------------------------------------------------------------
+# Editorial Formatting Helpers (Stitch Voice & Content Strategy)
+# ---------------------------------------------------------------------------
+
+def format_xp(xp_value: int, signed: bool = False) -> str:
+    """Format XP with comma separators and XP suffix (e.g., '12,450 XP' or '+25 XP')."""
+    prefix = "+" if signed and xp_value >= 0 else ""
+    return f"{prefix}{xp_value:,} XP"
+
+
+def format_editorial_date(value: str | date | datetime | None = None) -> str:
+    """Format a date or ISO timestamp as uppercase editorial text (e.g., 'DEC 07, 2026')."""
+    if value is None:
+        target = date.today()
+    elif isinstance(value, datetime):
+        target = value.date()
+    elif isinstance(value, date):
+        target = value
+    else:
+        try:
+            if "T" in value or " " in value:
+                target = datetime.fromisoformat(value).date()
+            else:
+                target = date.fromisoformat(value)
+        except ValueError:
+            return str(value).upper()
+    return target.strftime("%b %d, %Y").upper()
+
+
+def format_header_dateline(now: datetime | None = None) -> str:
+    """Format top header dateline (e.g., 'MON, DEC 07, 2026 · COMMAND CENTER')."""
+    target = now if now is not None else datetime.now()
+    return f"{target.strftime('%a, %b %d, %Y').upper()} · COMMAND CENTER"
+
+
+def greeting_for_time(player_name: str, now: datetime | None = None) -> str:
+    """Build Stitch tactical time-of-day greeting (e.g., 'GOOD AFTERNOON, PLAYER')."""
+    target = now if now is not None else datetime.now()
+    hour = target.hour
+    if hour < 12:
+        salutation = "GOOD MORNING"
+    elif hour < 18:
+        salutation = "GOOD AFTERNOON"
+    else:
+        salutation = "GOOD EVENING"
+    return f"{salutation}, {player_name.upper()}"
+
+
+def player_initials(player_name: str) -> str:
+    """Extract 1–2 uppercase initials for the top-right operator avatar chip."""
+    parts = [part for part in player_name.strip().split() if part]
+    if not parts:
+        return "OP"
+    if len(parts) == 1:
+        return parts[0][:2].upper()
+    return (parts[0][0] + parts[-1][0]).upper()
+
+
+def difficulty_badge_variant(difficulty: str) -> str:
+    """Map quest difficulty to a Stitch semantic badge variant."""
+    mapping = {
+        "Hard": "error",
+        "Medium": "yellow",
+        "Easy": "neutral",
+    }
+    return mapping.get(difficulty, "neutral")

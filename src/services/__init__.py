@@ -7,11 +7,35 @@ from src.services.quest_service import (
     QuestServiceError,
     QuestValidationError,
 )
+from src.services.statistics_service import (
+    ActivityItem,
+    StatisticsService,
+    StatisticsSummary,
+)
+from src.services.streak_service import (
+    StreakInfo,
+    StreakService,
+)
+from src.services.xp_service import (
+    XP_PER_LEVEL,
+    LevelProgress,
+    LevelTransition,
+    XPService,
+)
 
 __all__ = [
+    "XP_PER_LEVEL",
+    "ActivityItem",
     "InvalidQuestOperationError",
+    "LevelProgress",
+    "LevelTransition",
     "QuestNotFoundError",
     "QuestService",
     "QuestServiceError",
     "QuestValidationError",
+    "StatisticsService",
+    "StatisticsSummary",
+    "StreakInfo",
+    "StreakService",
+    "XPService",
 ]

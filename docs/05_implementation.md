@@ -120,12 +120,12 @@ Acceptance Criteria:
 
 Tasks:
 
-- [ ] Implement XP rewards by difficulty.
-- [ ] Calculate total XP from completion records.
-- [ ] Calculate the current level.
-- [ ] Calculate XP required for the next level.
-- [ ] Calculate level progress percentage.
-- [ ] Test level progression and multiple-level jumps.
+- [x] Implement XP rewards by difficulty.
+- [x] Calculate total XP from completion records.
+- [x] Calculate the current level.
+- [x] Calculate XP required for the next level.
+- [x] Calculate level progress percentage.
+- [x] Test level progression and multiple-level jumps.
 
 Deliverables:
 
@@ -146,14 +146,14 @@ Acceptance Criteria:
 
 Tasks:
 
-- [ ] Collect completion dates from normal and daily quest history.
-- [ ] Calculate unique completed calendar days.
-- [ ] Calculate current streak.
-- [ ] Reset current streak to zero when a full day is missed.
-- [ ] Calculate the longest streak.
-- [ ] Calculate completed quest counts.
-- [ ] Calculate daily completion counts.
-- [ ] Calculate category and difficulty statistics.
+- [x] Collect completion dates from normal and daily quest history.
+- [x] Calculate unique completed calendar days.
+- [x] Calculate current streak.
+- [x] Reset current streak to zero when a full day is missed.
+- [x] Calculate the longest streak.
+- [x] Calculate completed quest counts.
+- [x] Calculate daily completion counts.
+- [x] Calculate category and difficulty statistics.
 
 Deliverables:
 
@@ -174,12 +174,12 @@ Acceptance Criteria:
 
 Tasks:
 
-- [ ] Create the main application window.
-- [ ] Implement the Neo-Brutalist visual foundation.
-- [ ] Create the sidebar.
-- [ ] Implement screen navigation.
-- [ ] Create reusable UI components.
-- [ ] Establish a consistent layout and typography system.
+- [x] Create the main application window.
+- [x] Implement the Neo-Brutalist visual foundation.
+- [x] Create the sidebar.
+- [x] Implement screen navigation.
+- [x] Create reusable UI components.
+- [x] Establish a consistent layout and typography system.
 
 Deliverables:
 

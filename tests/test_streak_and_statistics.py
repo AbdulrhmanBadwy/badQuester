@@ -1,0 +1,251 @@
+"""Unit and integration tests for Phase 5 — Streak & Statistics."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from pathlib import Path
+import tempfile
+import unittest
+
+from src.models import DIFFICULTY_XP, QUEST_CATEGORIES
+from src.services import QuestService, StatisticsService, StreakService
+from src.storage import JsonManager
+
+
+class TestStreakService(unittest.TestCase):
+    """Tests for StreakService streak rules, missed-day resets, and longest streak."""
+
+    def setUp(self) -> None:
+        self._tmp_dir = tempfile.TemporaryDirectory()
+        self.data_path = Path(self._tmp_dir.name) / "data.json"
+        self.storage = JsonManager(self.data_path)
+        self.quest_service = QuestService(self.storage)
+        self.streak_service = StreakService(self.storage)
+
+    def tearDown(self) -> None:
+        self._tmp_dir.cleanup()
+
+    def test_empty_history_streak_is_zero(self) -> None:
+        info = self.streak_service.get_streak_info(today=date(2026, 12, 7))
+        self.assertEqual(info.current_streak, 0)
+        self.assertEqual(info.longest_streak, 0)
+        self.assertEqual(info.total_streak_days, 0)
+        self.assertFalse(info.completed_today)
+        self.assertFalse(info.is_active)
+        self.assertIsNone(info.last_completion_date)
+
+    def test_mixed_normal_and_daily_streaks_and_same_day_deduplication(self) -> None:
+        # Matches Business Rules 6.3:
+        # Mon (Dec 7): Normal Quest -> 1
+        # Tue (Dec 8): Daily Quest -> 2
+        # Wed (Dec 9): Normal Quest -> 3
+        # Thu (Dec 10): Multiple Quests (Normal + 2 Daily) -> still 4
+        q1 = self.quest_service.create_quest("Q1", "Programming", "Easy")
+        q2 = self.quest_service.create_quest("Q2", "Education", "Medium")
+        q3 = self.quest_service.create_quest("Q3", "Health", "Hard")
+        dq1 = self.quest_service.create_daily_quest("DQ1", "Reading", "Easy")
+        dq2 = self.quest_service.create_daily_quest("DQ2", "Personal", "Easy")
+
+        self.quest_service.complete_quest(q1.id, now=datetime(2026, 12, 7, 9, 0, 0))
+        self.assertEqual(self.streak_service.get_current_streak(today="2026-12-07"), 1)
+
+        self.quest_service.complete_daily_quest(dq1.id, now=datetime(2026, 12, 8, 10, 0, 0))
+        self.assertEqual(self.streak_service.get_current_streak(today="2026-12-08"), 2)
+
+        self.quest_service.complete_quest(q2.id, now=datetime(2026, 12, 9, 14, 0, 0))
+        self.assertEqual(self.streak_service.get_current_streak(today="2026-12-09"), 3)
+
+        # Before completing anything on Thursday Dec 10, yesterday's streak of 3 remains active
+        morning_info = self.streak_service.get_streak_info(today="2026-12-10")
+        self.assertEqual(morning_info.current_streak, 3)
+        self.assertFalse(morning_info.completed_today)
+        self.assertTrue(morning_info.is_active)
+
+        # Multiple completions on Thursday Dec 10 count as 1 streak day -> streak becomes 4
+        self.quest_service.complete_quest(q3.id, now=datetime(2026, 12, 10, 11, 0, 0))
+        self.quest_service.complete_daily_quest(dq1.id, now=datetime(2026, 12, 10, 12, 0, 0))
+        self.quest_service.complete_daily_quest(dq2.id, now=datetime(2026, 12, 10, 18, 0, 0))
+
+        thu_info = self.streak_service.get_streak_info(today="2026-12-10")
+        self.assertEqual(thu_info.current_streak, 4)
+        self.assertEqual(thu_info.longest_streak, 4)
+        self.assertEqual(thu_info.total_streak_days, 4)
+        self.assertTrue(thu_info.completed_today)
+
+    def test_missed_full_day_resets_current_streak_but_preserves_longest(self) -> None:
+        # Matches Business Rules 6.4:
+        # Mon (Dec 7): Yes -> Current 1, Longest 1
+        # Tue (Dec 8): Yes -> Current 2, Longest 2
+        # Wed (Dec 9): No (active during Wed as 2, broken once Thu arrives!)
+        # Thu (Dec 10): No -> Current 0, Longest 2
+        # Fri (Dec 11): Yes -> Current 1, Longest 2
+        # Sat (Dec 12): Yes -> Current 2, Longest 2
+        dq = self.quest_service.create_daily_quest("Daily Practice", "Programming", "Medium")
+
+        self.quest_service.complete_daily_quest(dq.id, now=datetime(2026, 12, 7, 10, 0, 0))
+        self.quest_service.complete_daily_quest(dq.id, now=datetime(2026, 12, 8, 10, 0, 0))
+
+        # On Thursday Dec 10 (after missing all of Wednesday Dec 9), restart app & check streak
+        restarted_streak = StreakService(JsonManager(self.data_path))
+        thu_info = restarted_streak.get_streak_info(today=date(2026, 12, 10))
+        self.assertEqual(thu_info.current_streak, 0)
+        self.assertEqual(thu_info.longest_streak, 2)
+        self.assertFalse(thu_info.is_active)
+
+        # Friday Dec 11 restarts current streak at 1 while longest stays 2
+        self.quest_service.complete_daily_quest(dq.id, now=datetime(2026, 12, 11, 9, 0, 0))
+        fri_info = restarted_streak.get_streak_info(today=date(2026, 12, 11))
+        self.assertEqual(fri_info.current_streak, 1)
+        self.assertEqual(fri_info.longest_streak, 2)
+
+        # Saturday Dec 12 -> current 2, longest 2; Sunday Dec 13 -> current 3, longest 3
+        self.quest_service.complete_daily_quest(dq.id, now=datetime(2026, 12, 12, 9, 0, 0))
+        self.quest_service.complete_daily_quest(dq.id, now=datetime(2026, 12, 13, 9, 0, 0))
+        sun_info = restarted_streak.get_streak_info(today=date(2026, 12, 13))
+        self.assertEqual(sun_info.current_streak, 3)
+        self.assertEqual(sun_info.longest_streak, 3)
+
+
+class TestStatisticsService(unittest.TestCase):
+    """Tests for StatisticsService summaries, breakdowns, and recent activity."""
+
+    def setUp(self) -> None:
+        self._tmp_dir = tempfile.TemporaryDirectory()
+        self.data_path = Path(self._tmp_dir.name) / "data.json"
+        self.storage = JsonManager(self.data_path)
+        self.quest_service = QuestService(self.storage)
+        self.stats_service = StatisticsService(self.storage)
+
+    def tearDown(self) -> None:
+        self._tmp_dir.cleanup()
+
+    def test_empty_statistics_return_zeroes_without_errors(self) -> None:
+        summary = self.stats_service.get_statistics_summary(today="2026-12-07")
+        self.assertEqual(summary.level_progress.total_xp, 0)
+        self.assertEqual(summary.level_progress.current_level, 1)
+        self.assertEqual(summary.streak.current_streak, 0)
+        self.assertEqual(summary.streak.longest_streak, 0)
+        self.assertEqual(summary.active_normal_quests_count, 0)
+        self.assertEqual(summary.active_daily_quests_count, 0)
+        self.assertEqual(summary.completed_normal_quests, 0)
+        self.assertEqual(summary.daily_completions_count, 0)
+        self.assertEqual(summary.total_completions, 0)
+        self.assertEqual(
+            summary.completions_by_category,
+            {category: 0 for category in QUEST_CATEGORIES},
+        )
+        self.assertEqual(
+            summary.completions_by_difficulty,
+            {difficulty: 0 for difficulty in DIFFICULTY_XP},
+        )
+        self.assertEqual(summary.recent_activity, [])
+
+    def test_full_statistics_counts_breakdowns_and_recent_activity(self) -> None:
+        # Active quests
+        q_done = self.quest_service.create_quest(
+            title="Write Unit Tests",
+            category="Programming",
+            difficulty="Hard",
+            now=datetime(2026, 12, 6, 9, 0, 0),
+        )
+        self.quest_service.create_quest(
+            title="Pending Normal Quest",
+            category="Personal",
+            difficulty="Easy",
+            now=datetime(2026, 12, 6, 9, 30, 0),
+        )
+
+        dq1 = self.quest_service.create_daily_quest(
+            title="Read Chapter",
+            category="Reading",
+            difficulty="Easy",
+            now=datetime(2026, 12, 6, 8, 0, 0),
+        )
+        dq2 = self.quest_service.create_daily_quest(
+            title="Workout",
+            category="Health",
+            difficulty="Medium",
+            now=datetime(2026, 12, 6, 8, 0, 0),
+        )
+
+        # Day 1 (Dec 6): complete dq1 (Easy = 10 XP)
+        self.quest_service.complete_daily_quest(
+            dq1.id, now=datetime(2026, 12, 6, 10, 0, 0)
+        )
+
+        # Edit dq1 difficulty from Easy (10) -> Medium (25) before Day 2
+        self.quest_service.edit_daily_quest(
+            daily_quest_id=dq1.id,
+            title="Read Two Chapters",
+            category="Reading",
+            difficulty="Medium",
+        )
+
+        # Day 2 (Dec 7): complete q_done (Hard = 50 XP), dq1 (Medium = 25 XP), dq2 (Medium = 25 XP)
+        qh = self.quest_service.complete_quest(
+            q_done.id, now=datetime(2026, 12, 7, 11, 0, 0)
+        )
+        self.quest_service.complete_daily_quest(
+            dq1.id, now=datetime(2026, 12, 7, 13, 0, 0)
+        )
+        self.quest_service.complete_daily_quest(
+            dq2.id, now=datetime(2026, 12, 7, 15, 0, 0)
+        )
+
+        # Hide qh from visible UI history & deactivate dq2 AFTER completing today
+        self.quest_service.hide_history_record(qh.id)
+        self.quest_service.deactivate_daily_quest(dq2.id)
+
+        summary = self.stats_service.get_statistics_summary(
+            today=date(2026, 12, 7),
+            recent_limit=3,
+        )
+
+        # XP: 10 + 50 + 25 + 25 = 110 -> Level 2
+        self.assertEqual(summary.level_progress.total_xp, 110)
+        self.assertEqual(summary.level_progress.current_level, 2)
+
+        # Streak: Dec 6 & Dec 7 -> 2 days
+        self.assertEqual(summary.streak.current_streak, 2)
+        self.assertEqual(summary.streak.longest_streak, 2)
+
+        # Quest & completion counts
+        self.assertEqual(summary.active_normal_quests_count, 1)
+        self.assertEqual(summary.active_daily_quests_count, 1)  # dq1 active, dq2 deactivated
+        self.assertEqual(summary.active_daily_completed_today, 1)  # dq1
+        self.assertEqual(summary.daily_completions_today, 2)  # dq1 + dq2
+        self.assertEqual(summary.completed_normal_quests, 1)
+        self.assertEqual(summary.daily_completions_count, 3)
+        self.assertEqual(summary.total_completions, 4)
+
+        # Category breakdown: Programming=1, Reading=2, Health=1, others=0
+        self.assertEqual(summary.completions_by_category["Programming"], 1)
+        self.assertEqual(summary.completions_by_category["Reading"], 2)
+        self.assertEqual(summary.completions_by_category["Health"], 1)
+        self.assertEqual(summary.completions_by_category["Education"], 0)
+        self.assertEqual(sum(summary.completions_by_category.values()), 4)
+
+        # Historical difficulty breakdown: Easy=1 (Day 1 dq1), Medium=2 (Day 2 dq1 & dq2), Hard=1 (q_done)
+        self.assertEqual(
+            summary.completions_by_difficulty,
+            {"Easy": 1, "Medium": 2, "Hard": 1},
+        )
+
+        # Recent activity: top 3 in reverse chronological order
+        self.assertEqual(len(summary.recent_activity), 3)
+        self.assertEqual(
+            [item.completed_at for item in summary.recent_activity],
+            [
+                "2026-12-07T15:00:00",
+                "2026-12-07T13:00:00",
+                "2026-12-07T11:00:00",
+            ],
+        )
+        self.assertEqual(
+            [item.quest_type for item in summary.recent_activity],
+            ["Daily", "Daily", "Normal"],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
