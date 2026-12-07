@@ -1,13 +1,16 @@
 """Main Tkinter application window and navigation shell for badQuester."""
 
+from __future__ import annotations
+
 import tkinter as tk
 
 
 class BadQuesterApp(tk.Tk):
     """Root Tkinter window for the badQuester desktop application."""
 
-    def __init__(self) -> None:
+    def __init__(self, player_name: str = "Player") -> None:
         super().__init__()
+        self.player_name = player_name
         self.title("badQuester")
         self.geometry("1100x720")
         self.minsize(900, 600)
@@ -16,7 +19,7 @@ class BadQuesterApp(tk.Tk):
         self._build_initial_shell()
 
     def _build_initial_shell(self) -> None:
-        """Render the basic Phase 1 shell window."""
+        """Render the basic shell window prior to full Phase 6 navigation."""
         container = tk.Frame(
             self,
             bg="#FFE600",
@@ -38,7 +41,7 @@ class BadQuesterApp(tk.Tk):
 
         subtitle_label = tk.Label(
             container,
-            text="Phase 1 Setup Complete — Ready for Questing",
+            text=f"Welcome, {self.player_name}! — Storage Initialized",
             font=("Segoe UI", 11, "bold"),
             bg="#FFE600",
             fg="#000000",

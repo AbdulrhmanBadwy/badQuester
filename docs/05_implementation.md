@@ -64,14 +64,14 @@ Acceptance Criteria:
 
 Tasks:
 
-- [ ] Implement the Player model.
-- [ ] Implement the Quest model.
-- [ ] Implement the DailyQuest model.
-- [ ] Define the initial JSON structure.
-- [ ] Implement JSON initialization.
-- [ ] Implement loading and saving.
-- [ ] Add basic data validation.
-- [ ] Handle missing and corrupted JSON files.
+- [x] Implement the Player model.
+- [x] Implement the Quest model.
+- [x] Implement the DailyQuest model.
+- [x] Define the initial JSON structure.
+- [x] Implement JSON initialization.
+- [x] Implement loading and saving.
+- [x] Add basic data validation.
+- [x] Handle missing and corrupted JSON files.
 
 Deliverables:
 
@@ -91,16 +91,16 @@ Acceptance Criteria:
 
 Tasks:
 
-- [ ] Create normal quests.
-- [ ] Edit active normal quests.
-- [ ] Delete active normal quests.
-- [ ] Complete normal quests.
-- [ ] Move completed quests into history as snapshots.
-- [ ] Create daily quests.
-- [ ] Edit daily quests.
-- [ ] Deactivate and reactivate daily quests.
-- [ ] Complete daily quests.
-- [ ] Prevent duplicate daily completions on the same date.
+- [x] Create normal quests.
+- [x] Edit active normal quests.
+- [x] Delete active normal quests.
+- [x] Complete normal quests.
+- [x] Move completed quests into history as snapshots.
+- [x] Create daily quests.
+- [x] Edit daily quests.
+- [x] Deactivate and reactivate daily quests.
+- [x] Complete daily quests.
+- [x] Prevent duplicate daily completions on the same date.
 
 Deliverables:
 

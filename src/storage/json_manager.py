@@ -1,1 +1,308 @@
 """JSON persistence manager for data.json."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from src.models.daily_quest import DailyCompletionRecord, DailyQuest
+from src.models.player import Player
+from src.models.quest import Quest, QuestHistoryRecord, is_strict_int
+
+SCHEMA_VERSION: int = 1
+DEFAULT_DATA_FILE: Path = Path(__file__).resolve().parents[2] / "data.json"
+
+
+class StorageError(Exception):
+    """Base exception for JSON storage operations."""
+
+
+class CorruptedDataError(StorageError):
+    """Raised when the JSON file cannot be decoded as valid UTF-8 JSON."""
+
+
+class DataValidationError(StorageError):
+    """Raised when JSON data violates schema or data integrity rules."""
+
+
+@dataclass
+class AppData:
+    """In-memory typed representation of the complete data.json payload."""
+
+    player: Player
+    quests: list[Quest] = field(default_factory=list)
+    quest_history: list[QuestHistoryRecord] = field(default_factory=list)
+    daily_quests: list[DailyQuest] = field(default_factory=list)
+    daily_completions: list[DailyCompletionRecord] = field(default_factory=list)
+    schema_version: int = SCHEMA_VERSION
+
+    @classmethod
+    def create_default(
+        cls,
+        player_name: str = "Player",
+        now: datetime | None = None,
+    ) -> AppData:
+        """Build a valid initial AppData structure for first-time initialization."""
+        return cls(
+            schema_version=SCHEMA_VERSION,
+            player=Player.create_default(name=player_name, now=now),
+            quests=[],
+            quest_history=[],
+            daily_quests=[],
+            daily_completions=[],
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the complete application state to a JSON-ready dictionary."""
+        return {
+            "schema_version": self.schema_version,
+            "player": self.player.to_dict(),
+            "quests": [quest.to_dict() for quest in self.quests],
+            "quest_history": [record.to_dict() for record in self.quest_history],
+            "daily_quests": [dq.to_dict() for dq in self.daily_quests],
+            "daily_completions": [dc.to_dict() for dc in self.daily_completions],
+        }
+
+
+class JsonManager:
+    """Sole storage manager responsible for loading, validating, and saving data.json."""
+
+    def __init__(self, file_path: Path | str | None = None) -> None:
+        self.file_path: Path = Path(file_path) if file_path is not None else DEFAULT_DATA_FILE
+
+    def exists(self) -> bool:
+        """Return True if the target JSON data file exists on disk."""
+        return self.file_path.exists()
+
+    def initialize_if_missing(
+        self,
+        player_name: str = "Player",
+        now: datetime | None = None,
+    ) -> bool:
+        """Create data.json with default data if it does not exist.
+
+        Returns True if a new file was created, or False if it already existed.
+        """
+        if self.file_path.exists():
+            return False
+        default_data = AppData.create_default(player_name=player_name, now=now)
+        self.save(default_data)
+        return True
+
+    def load(self) -> AppData:
+        """Load and validate data.json, creating an initial file if missing.
+
+        Never overwrites an existing corrupted or invalid file.
+        """
+        if not self.file_path.exists():
+            default_data = AppData.create_default()
+            self.save(default_data)
+            return default_data
+
+        if self.file_path.is_dir():
+            raise StorageError(f"Expected a JSON file but found a directory: {self.file_path}")
+
+        try:
+            raw_text = self.file_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:
+            raise CorruptedDataError(
+                f"Data file '{self.file_path.name}' is not valid UTF-8 text."
+            ) from exc
+        except OSError as exc:
+            raise StorageError(
+                f"Unable to read data file '{self.file_path}': {exc}"
+            ) from exc
+
+        if not raw_text.strip():
+            raise CorruptedDataError(
+                f"Data file '{self.file_path.name}' is empty or corrupted."
+            )
+
+        try:
+            raw_data = json.loads(raw_text)
+        except json.JSONDecodeError as exc:
+            raise CorruptedDataError(
+                f"Data file '{self.file_path.name}' contains invalid JSON "
+                f"(line {exc.lineno}, column {exc.colno})."
+            ) from exc
+
+        return self.validate_dict(raw_data)
+
+    def save(self, data: AppData | dict[str, Any]) -> None:
+        """Validate data and atomically persist it to data.json in UTF-8."""
+        payload = data.to_dict() if isinstance(data, AppData) else data
+        validated = self.validate_dict(payload)
+        serialized = json.dumps(validated.to_dict(), indent=2, ensure_ascii=False) + "\n"
+        self._atomic_write(self.file_path, serialized)
+
+    def export(self, destination: Path | str) -> Path:
+        """Validate current data and export a copy to the given destination path."""
+        current_data = self.load()
+        dest_path = Path(destination)
+        serialized = json.dumps(current_data.to_dict(), indent=2, ensure_ascii=False) + "\n"
+        self._atomic_write(dest_path, serialized)
+        return dest_path
+
+    def reset(
+        self,
+        player_name: str = "Player",
+        now: datetime | None = None,
+    ) -> AppData:
+        """Reset data.json to a clean initial application state."""
+        fresh_data = AppData.create_default(player_name=player_name, now=now)
+        self.save(fresh_data)
+        return fresh_data
+
+    @staticmethod
+    def validate_dict(raw_data: Any) -> AppData:
+        """Validate raw JSON dictionary against schema and data integrity rules."""
+        if not isinstance(raw_data, dict):
+            raise DataValidationError("Root JSON structure must be an object.")
+
+        required_top_keys = (
+            "schema_version",
+            "player",
+            "quests",
+            "quest_history",
+            "daily_quests",
+            "daily_completions",
+        )
+        for key in required_top_keys:
+            if key not in raw_data:
+                raise DataValidationError(f"Missing required top-level key '{key}'.")
+
+        schema_version = raw_data["schema_version"]
+        if not is_strict_int(schema_version) or schema_version != SCHEMA_VERSION:
+            raise DataValidationError(
+                f"Unsupported or invalid 'schema_version': {schema_version!r} "
+                f"(expected {SCHEMA_VERSION})."
+            )
+
+        try:
+            player = Player.from_dict(raw_data["player"])
+        except ValueError as exc:
+            raise DataValidationError(f"Invalid player data: {exc}") from exc
+
+        for list_key in ("quests", "quest_history", "daily_quests", "daily_completions"):
+            if not isinstance(raw_data[list_key], list):
+                raise DataValidationError(f"'{list_key}' must be a JSON array.")
+
+        seen_entity_ids: set[str] = set()
+
+        def register_entity_id(entity_id: str, collection_name: str) -> None:
+            if entity_id in seen_entity_ids:
+                raise DataValidationError(
+                    f"Duplicate identifier {entity_id!r} found in '{collection_name}'."
+                )
+            seen_entity_ids.add(entity_id)
+
+        quests: list[Quest] = []
+        active_quest_ids: set[str] = set()
+        for index, item in enumerate(raw_data["quests"]):
+            try:
+                quest = Quest.from_dict(item)
+            except ValueError as exc:
+                raise DataValidationError(f"Invalid quest at index {index}: {exc}") from exc
+            register_entity_id(quest.id, "quests")
+            active_quest_ids.add(quest.id)
+            quests.append(quest)
+
+        daily_quests: list[DailyQuest] = []
+        daily_quest_ids: set[str] = set()
+        for index, item in enumerate(raw_data["daily_quests"]):
+            try:
+                daily_quest = DailyQuest.from_dict(item)
+            except ValueError as exc:
+                raise DataValidationError(
+                    f"Invalid daily quest at index {index}: {exc}"
+                ) from exc
+            register_entity_id(daily_quest.id, "daily_quests")
+            daily_quest_ids.add(daily_quest.id)
+            daily_quests.append(daily_quest)
+
+        quest_history: list[QuestHistoryRecord] = []
+        completed_normal_quest_ids: set[str] = set()
+        for index, item in enumerate(raw_data["quest_history"]):
+            try:
+                record = QuestHistoryRecord.from_dict(item)
+            except ValueError as exc:
+                raise DataValidationError(
+                    f"Invalid quest history record at index {index}: {exc}"
+                ) from exc
+            register_entity_id(record.id, "quest_history")
+            if record.quest_id in active_quest_ids:
+                raise DataValidationError(
+                    f"Completed quest {record.quest_id!r} cannot remain in active 'quests'."
+                )
+            if record.quest_id in daily_quest_ids:
+                raise DataValidationError(
+                    f"Quest history 'quest_id' {record.quest_id!r} conflicts with a daily quest ID."
+                )
+            if record.quest_id in completed_normal_quest_ids:
+                raise DataValidationError(
+                    f"Normal quest {record.quest_id!r} appears more than once in 'quest_history'."
+                )
+            completed_normal_quest_ids.add(record.quest_id)
+            quest_history.append(record)
+
+        daily_completions: list[DailyCompletionRecord] = []
+        seen_daily_date_pairs: set[tuple[str, str]] = set()
+        for index, item in enumerate(raw_data["daily_completions"]):
+            try:
+                completion = DailyCompletionRecord.from_dict(item)
+            except ValueError as exc:
+                raise DataValidationError(
+                    f"Invalid daily completion at index {index}: {exc}"
+                ) from exc
+            register_entity_id(completion.id, "daily_completions")
+            if completion.daily_quest_id not in daily_quest_ids:
+                raise DataValidationError(
+                    f"Daily completion {completion.id!r} references unknown "
+                    f"daily_quest_id {completion.daily_quest_id!r}."
+                )
+            pair = (completion.daily_quest_id, completion.completed_date)
+            if pair in seen_daily_date_pairs:
+                raise DataValidationError(
+                    f"Duplicate daily completion for quest {completion.daily_quest_id!r} "
+                    f"on date {completion.completed_date!r}."
+                )
+            seen_daily_date_pairs.add(pair)
+            daily_completions.append(completion)
+
+        return AppData(
+            schema_version=schema_version,
+            player=player,
+            quests=quests,
+            quest_history=quest_history,
+            daily_quests=daily_quests,
+            daily_completions=daily_completions,
+        )
+
+    @staticmethod
+    def _atomic_write(target_path: Path, content: str) -> None:
+        """Write UTF-8 text atomically via a temporary sibling file."""
+        try:
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise StorageError(
+                f"Unable to create directory '{target_path.parent}': {exc}"
+            ) from exc
+
+        tmp_path = target_path.with_name(f".{target_path.name}.tmp")
+        try:
+            with tmp_path.open("w", encoding="utf-8", newline="\n") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp_path, target_path)
+        except OSError as exc:
+            if tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
+            raise StorageError(f"Failed to save data to '{target_path}': {exc}") from exc
