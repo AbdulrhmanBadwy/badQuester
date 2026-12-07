@@ -1,6 +1,8 @@
-# badQuester
+# badQuester v1.0
 
 A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkinter** that turns everyday tasks and recurring habits into structured quests with fixed XP rewards, linear leveling, and calendar-based streaks.
+
+**Version:** 1.0 · **Data schema:** 1 · **Status:** Version 1 is implemented; future features below are proposals, not part of this release.
 
 ---
 
@@ -20,12 +22,29 @@ A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkin
   - Single-file UTF-8 JSON storage (`data.json`, schema version `1`) with atomic writes and strict corruption protection (corrupted files are never silently overwritten).
   - Edit player display name, export a validated JSON backup, or reset all progress with explicit confirmation.
 
+## Next Feature
+
+The next feature candidate is an **Achievements & Milestones** system, which is intentionally outside v1 scope. It could award badges for milestones such as reaching a level or maintaining a streak. This is a proposal for a future release, not functionality currently available.
+
+Other ideas listed in the implementation plan include multiple player profiles, cloud sync, subtasks, deadlines, priorities, and notifications.
+
 ---
 
 ## Prerequisites
 
 - **Python 3.10+** with **Tkinter** (included with standard Windows and macOS Python installers).
 - **Zero third-party dependencies** — uses Python's standard library only (`tkinter`, `json`, `datetime`, `uuid`, `pathlib`, `unittest`).
+
+## Technology
+
+| Area | Technology |
+|---|---|
+| Language | Python 3.10+ |
+| Desktop UI | Tkinter |
+| Persistence | UTF-8 JSON (`data.json`, schema version 1) |
+| Data models | Python dataclasses and type hints |
+| Tests | `unittest` |
+| Runtime dependencies | Python standard library only |
 
 ---
 
@@ -45,6 +64,16 @@ On first launch, `badQuester` automatically creates `data.json` in the project r
 python -m unittest discover -s tests -v
 ```
 
+## Contributing
+
+Contributions to bug fixes, usability, documentation, and future features are welcome. Before opening a pull request:
+
+1. Fork the repository and create a focused branch for your change.
+2. Keep business rules in `src/services/`, JSON access in `src/storage/`, and Tkinter presentation in `src/ui/`. UI code should call services rather than access `data.json` directly.
+3. Add or update focused `unittest` coverage for behavior changes.
+4. Run the full test suite with `python -m unittest discover -s tests -v`.
+5. Open a pull request describing the change and its test results. Do not include personal save data or unrelated generated files.
+
 ---
 
 ## Project Architecture & Structure
@@ -53,6 +82,67 @@ python -m unittest discover -s tests -v
 - **UI Layer (`src/ui/`)** — Tkinter screens and Neo-Brutalist components; communicates only with Services (never accesses `data.json` directly).
 - **Business Logic Layer (`src/services/`)** — Pure Python services with zero Tkinter dependency.
 - **Storage Layer (`src/storage/`)** — Sole owner of `data.json` reading, validation, and atomic writing.
+
+### Entity Relationships
+
+The project’s [Excalidraw sketch](structure.excalidraw) contains early planning notes. The diagram below reflects the implemented v1 JSON model and clarifies places where the sketch is outdated:
+
+```mermaid
+erDiagram
+    APP_DATA ||--|| PLAYER : contains
+    APP_DATA ||--o{ ACTIVE_QUEST : contains
+    APP_DATA ||--o{ QUEST_HISTORY : contains
+    APP_DATA ||--o{ DAILY_QUEST : contains
+    APP_DATA ||--o{ DAILY_COMPLETION : contains
+    ACTIVE_QUEST ||--o| QUEST_HISTORY : "completed into snapshot"
+    DAILY_QUEST ||--o{ DAILY_COMPLETION : "daily_quest_id"
+
+    APP_DATA {
+        int schema_version
+    }
+    PLAYER {
+        string name
+        datetime created_at
+    }
+    ACTIVE_QUEST {
+        string id
+        string title
+        string category
+        string difficulty
+        int xp_reward
+        datetime created_at
+    }
+    QUEST_HISTORY {
+        string id
+        string quest_id
+        string title_snapshot
+        string category_snapshot
+        string difficulty_snapshot
+        int xp_awarded
+        datetime completed_at
+        boolean is_hidden
+    }
+    DAILY_QUEST {
+        string id
+        string title
+        string category
+        string difficulty
+        int xp_reward
+        boolean is_active
+        datetime created_at
+    }
+    DAILY_COMPLETION {
+        string id
+        string daily_quest_id
+        date completed_date
+        int xp_awarded
+        datetime completed_at
+    }
+```
+
+`APP_DATA` is the single JSON document, not a separately stored database table. It contains one `PLAYER` profile and the four quest/history collections; there are no per-player foreign keys in v1. Completing a normal quest removes it from `ACTIVE_QUEST` and records its details as a snapshot in `QUEST_HISTORY` (`quest_id` identifies the original quest, which is no longer active). A `DAILY_QUEST` remains in its collection when deactivated, so its completion records continue to reference it. A daily quest can have many completion records, but at most one for each local calendar date.
+
+XP, level, and streak values are derived rather than stored on `PLAYER`: XP is summed from both history collections, level is calculated from total XP, and streak dates include completions from both normal and daily quests. Multiple completions on the same date count as one streak day. This corrects the early sketch’s implication that only daily completions maintain a streak. Hidden normal-quest history remains part of XP and statistics.
 
 ```text
 badQuester/

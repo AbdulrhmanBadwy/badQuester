@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Callable
 import tkinter as tk
 
@@ -208,31 +209,51 @@ class Sidebar(tk.Frame):
         brand_wrap = tk.Frame(parent, bg=CARD_BG, padx=18, pady=18)
         brand_wrap.pack(fill="x")
 
-        # Stitch geometric diamond emblem with 2px yellow hard shadow
-        logo_holder = tk.Frame(brand_wrap, bg=CARD_BG, width=42, height=42)
-        logo_holder.pack(side="left")
-        logo_holder.pack_propagate(False)
+        self._logo_photo: tk.PhotoImage | None = None
+        png_path = Path(__file__).resolve().parents[3] / "assets" / "icons" / "badquester.png"
+        logo_widget: tk.Widget
 
-        logo_canvas = tk.Canvas(
-            logo_holder,
-            width=42,
-            height=42,
-            bg=CARD_BG,
-            bd=0,
-            highlightthickness=0,
-            cursor="hand2",
-        )
-        logo_canvas.pack()
-        # Yellow 2px offset shadow + black emblem box
-        logo_canvas.create_rectangle(3, 3, 41, 41, fill=PRIMARY_YELLOW, outline="")
-        logo_canvas.create_rectangle(1, 1, 39, 39, fill=INK, outline=INK, width=2)
-        logo_canvas.create_polygon(
-            20, 6, 34, 20, 20, 34, 6, 20,
-            outline=PRIMARY_YELLOW,
-            fill="",
-            width=2,
-        )
-        logo_canvas.create_rectangle(16, 16, 24, 24, fill=PRIMARY_YELLOW, outline="")
+        if png_path.exists():
+            try:
+                raw_logo = tk.PhotoImage(file=str(png_path))
+                factor = max(1, raw_logo.width() // 42)
+                self._logo_photo = raw_logo.subsample(factor, factor)
+            except tk.TclError:
+                self._logo_photo = None
+
+        if self._logo_photo is not None:
+            logo_widget = tk.Label(
+                brand_wrap,
+                image=self._logo_photo,
+                bg=CARD_BG,
+                bd=0,
+                cursor="hand2",
+            )
+            logo_widget.pack(side="left")
+        else:
+            logo_holder = tk.Frame(brand_wrap, bg=CARD_BG, width=42, height=42)
+            logo_holder.pack(side="left")
+            logo_holder.pack_propagate(False)
+
+            logo_widget = tk.Canvas(
+                logo_holder,
+                width=42,
+                height=42,
+                bg=CARD_BG,
+                bd=0,
+                highlightthickness=0,
+                cursor="hand2",
+            )
+            logo_widget.pack()
+            logo_widget.create_rectangle(3, 3, 41, 41, fill=PRIMARY_YELLOW, outline="")
+            logo_widget.create_rectangle(1, 1, 39, 39, fill=INK, outline=INK, width=2)
+            logo_widget.create_polygon(
+                20, 6, 34, 20, 20, 34, 6, 20,
+                outline=PRIMARY_YELLOW,
+                fill="",
+                width=2,
+            )
+            logo_widget.create_rectangle(16, 16, 24, 24, fill=PRIMARY_YELLOW, outline="")
 
         text_box = tk.Frame(brand_wrap, bg=CARD_BG, cursor="hand2")
         text_box.pack(side="left", padx=(12, 0))
@@ -259,7 +280,7 @@ class Sidebar(tk.Frame):
         )
         version.pack(anchor="w")
 
-        for widget in (logo_canvas, text_box, title, version):
+        for widget in (logo_widget, text_box, title, version):
             widget.bind("<Button-1>", lambda _e: self._on_navigate("dashboard"))
 
         divider = tk.Frame(parent, bg=INK, height=BORDER_WIDTH)

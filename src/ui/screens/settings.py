@@ -299,8 +299,30 @@ class SettingsScreen(tk.Frame):
         BrutalistBadge(about_hdr, text="VERSION 1.0", variant="yellow").pack(side="right")
         tk.Frame(about_card.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 14))
 
+        about_title_row = tk.Frame(about_card.body, bg=CARD_BG)
+        about_title_row.pack(fill="x")
+
+        self._about_logo_photo: tk.PhotoImage | None = None
+        about_png = Path(__file__).resolve().parents[3] / "assets" / "icons" / "badquester.png"
+        if about_png.exists():
+            try:
+                raw = tk.PhotoImage(file=str(about_png))
+                factor = max(1, raw.width() // 48)
+                self._about_logo_photo = raw.subsample(factor, factor)
+                tk.Label(
+                    about_title_row,
+                    image=self._about_logo_photo,
+                    bg=CARD_BG,
+                    bd=0,
+                ).pack(side="left", padx=(0, 12))
+            except tk.TclError:
+                self._about_logo_photo = None
+
+        about_copy_box = tk.Frame(about_title_row, bg=CARD_BG)
+        about_copy_box.pack(side="left", fill="x", expand=True)
+
         tk.Label(
-            about_card.body,
+            about_copy_box,
             text="badQuester",
             font=ThemeFonts.headline_sm(),
             bg=CARD_BG,
@@ -309,7 +331,7 @@ class SettingsScreen(tk.Frame):
         ).pack(fill="x")
 
         tk.Label(
-            about_card.body,
+            about_copy_box,
             text=(
                 "badQuester turns everyday tasks and long-term goals into structured quests "
                 "with deterministic difficulty-based XP rewards, linear 100-XP leveling, and "
@@ -320,8 +342,8 @@ class SettingsScreen(tk.Frame):
             fg=MUTED_INK,
             anchor="w",
             justify="left",
-            wraplength=760,
-        ).pack(fill="x", pady=(6, 12))
+            wraplength=700,
+        ).pack(fill="x", pady=(4, 12))
 
         meta_row = tk.Frame(about_card.body, bg=CARD_BG)
         meta_row.pack(fill="x")

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ctypes
+from pathlib import Path
 from typing import Callable
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -78,6 +80,8 @@ class BadQuesterApp(tk.Tk):
         self.geometry("1280x800")
         self.minsize(980, 640)
         self.configure(bg=MAIN_BG)
+        self._window_icon_photo: tk.PhotoImage | None = None
+        self._apply_window_icon()
         self._configure_ttk_theme()
 
         self.current_screen_name: str = ""
@@ -91,6 +95,30 @@ class BadQuesterApp(tk.Tk):
     # ------------------------------------------------------------------
     # Shell Layout (Persistent Left Sidebar + Top Header + Screen Host)
     # ------------------------------------------------------------------
+
+    def _apply_window_icon(self) -> None:
+        """Apply badQuester desktop icon (.ico + .png) to title bar and Windows taskbar."""
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("badquester.desktop.v1")
+        except Exception:
+            pass
+
+        icons_dir = Path(__file__).resolve().parents[2] / "assets" / "icons"
+        ico_path = icons_dir / "badquester.ico"
+        png_path = icons_dir / "badquester.png"
+
+        if ico_path.exists():
+            try:
+                self.iconbitmap(default=str(ico_path))
+            except tk.TclError:
+                pass
+
+        if png_path.exists():
+            try:
+                self._window_icon_photo = tk.PhotoImage(file=str(png_path))
+                self.iconphoto(True, self._window_icon_photo)
+            except tk.TclError:
+                self._window_icon_photo = None
 
     def _configure_ttk_theme(self) -> None:
         """Apply crisp Neo-Brutalist styling to ttk.Combobox dropdown controls."""
