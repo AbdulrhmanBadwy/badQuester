@@ -1,0 +1,62 @@
+name: Build and Publish Windows Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-build.txt
+
+      - name: Run unit tests
+        shell: pwsh
+        run: python -m unittest discover -s tests
+
+      - name: Build executable and Inno Setup installer
+        shell: pwsh
+        run: .\build_windows.ps1
+
+      - name: Create GitHub Release with Installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $installer = Get-ChildItem "dist\installer\badQuester-setup-*.exe" | Select-Object -First 1
+          if (-not $installer) {
+            throw "Installer artifact not found in dist\installer."
+          }
+
+          $notes = @"
+          ## What's New in $tag
+
+          - **Redesigned Statistics & Progress Screen**: Matched the Stitch Neo-Brutalist layout with 6 core KPI cards, Weekly Activity (Mon–Sun) bar chart, 6-Week XP History bar chart, Category Distribution, and Activity Timeline.
+          - **Adaptive / Responsive UI**: Improved layouts across all screens so the app adapts cleanly from compact windows (820×600) up to full screen without clipping or overlapping controls.
+          - **Seamless In-Place Upgrades**: Installing $tag over v1.0.0 automatically closes any running instance, updates in the same directory, and preserves all saved quests, XP, history, and streaks (`%APPDATA%\badQuester\data.json`).
+
+          ## Upgrade Instructions (from v1.0.0)
+          Simply download and run ``$($installer.Name)``. Your existing progress and data are preserved automatically.
+          "@
+
+          gh release create $tag `
+            $installer.FullName `
+            --title "badQuester $tag" `
+            --notes $notes

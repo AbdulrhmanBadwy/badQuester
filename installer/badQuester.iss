@@ -1,14 +1,20 @@
 #define AppName "badQuester"
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 
 [Setup]
 AppId={{76E829A2-6FB4-4B3C-B8E7-B512D7D1E6C0}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=AbdulrhmanBadwy
+VersionInfoVersion={#AppVersion}.0
 DefaultDirName={localappdata}\Programs\badQuester
 DefaultGroupName=badQuester
 DisableProgramGroupPage=yes
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
+CloseApplications=force
+CloseApplicationsFilter=*.exe
+RestartApplications=no
 PrivilegesRequired=lowest
 OutputDir=..\dist\installer
 OutputBaseFilename=badQuester-setup-{#AppVersion}

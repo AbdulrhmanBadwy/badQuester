@@ -271,7 +271,7 @@ class Sidebar(tk.Frame):
 
         version = tk.Label(
             text_box,
-            text="QUEST CMD v1.0",
+            text="QUEST CMD v1.1",
             font=ThemeFonts.mono_sm(),
             bg=CARD_BG,
             fg=INK,
