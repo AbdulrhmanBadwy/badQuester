@@ -393,6 +393,7 @@ class PageHeaderBanner(tk.Frame):
         subtitle: str = "",
         cta_text: str | None = None,
         cta_command: Callable[[], None] | None = None,
+        right_badge_text: str | None = None,
         bg: str = MAIN_BG,
     ) -> None:
         super().__init__(parent, bg=bg, bd=0, highlightthickness=0)
@@ -462,6 +463,24 @@ class PageHeaderBanner(tk.Frame):
                 parent_bg=bg,
             )
             self.cta_button.pack(side="right", anchor="s", padx=(16, 0))
+
+        self.right_badge: BrutalistCard | None = None
+        if right_badge_text:
+            self.right_badge = BrutalistCard(
+                top_row,
+                bg=CARD_BG,
+                parent_bg=bg,
+                padding=(12, 6),
+                shadow_offset=CONTROL_SHADOW_OFFSET,
+            )
+            tk.Label(
+                self.right_badge.body,
+                text=right_badge_text.upper(),
+                font=ThemeFonts.mono_sm(),
+                bg=CARD_BG,
+                fg=INK,
+            ).pack()
+            self.right_badge.pack(side="right", anchor="s", padx=(16, 0))
 
         divider = tk.Frame(self, bg=INK, height=BORDER_WIDTH)
         divider.pack(fill="x", pady=(16, 0))

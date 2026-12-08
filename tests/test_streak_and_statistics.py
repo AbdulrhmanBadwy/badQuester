@@ -246,6 +246,26 @@ class TestStatisticsService(unittest.TestCase):
             ["Daily", "Daily", "Normal"],
         )
 
+        # Weekly activity (Dec 7, 2026 is a Monday -> 3 completions on MON, 0 others)
+        self.assertEqual(len(summary.weekly_activity), 7)
+        self.assertEqual(summary.weekly_activity[0].day_label, "MON")
+        self.assertTrue(summary.weekly_activity[0].is_today)
+        self.assertEqual(summary.weekly_activity[0].count, 3)
+        self.assertAlmostEqual(summary.weekly_activity_avg, 3 / 7.0)
+
+        # 6-week XP history (Dec 6 is prior ISO week W49 = 10 XP; Dec 7 is current W50 = 100 XP)
+        self.assertEqual(len(summary.xp_history_6_weeks), 6)
+        self.assertEqual(summary.xp_history_6_weeks[-1].xp, 100)
+        self.assertTrue(summary.xp_history_6_weeks[-1].is_current_week)
+        self.assertEqual(summary.xp_history_6_weeks[-2].xp, 10)
+        self.assertEqual(summary.xp_history_peak, 100)
+
+        # 7-day XP, 30-day completions, completion rate, and best streak label
+        self.assertEqual(summary.xp_last_7_days, 110)
+        self.assertEqual(summary.completions_last_30_days, 4)
+        self.assertAlmostEqual(summary.completion_rate, 80.0)  # 4 done / (4 done + 1 active normal)
+        self.assertEqual(summary.best_streak_label, "DEC 2026")
+
 
 if __name__ == "__main__":
     unittest.main()

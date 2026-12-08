@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING
 import tkinter as tk
 
 from src.ui.components import (
-    BrutalistBadge,
     BrutalistCard,
     BrutalistProgressBar,
     PageHeaderBanner,
@@ -16,39 +17,152 @@ from src.ui.components import (
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
-    ERROR_RED,
     INK,
     MAIN_BG,
     MUTED_INK,
+    ON_SUCCESS_BG,
     PRIMARY_YELLOW,
+    SECONDARY_BG,
     SECONDARY_BLUE,
+    SUCCESS_BG,
     SUCCESS_GREEN,
     ThemeFonts,
-    format_editorial_date,
-    format_xp,
 )
 
 if TYPE_CHECKING:
     from src.ui.app import BadQuesterApp
 
 
+GRAPH_GRID_COLOR = "#EBEBEB"
+GRAPH_GRID_STEP = 24
+
+
+@dataclass(frozen=True)
+class _BarSpec:
+    """Visual specification for a single vertical bar in a Brutalist bar chart."""
+
+    label: str
+    value: int
+    value_text: str
+    fill_color: str
+    emphasize_label: bool = False
+
+
+class _BrutalistBarChart(tk.Canvas):
+    """Neo-Brutalist vertical bar chart with 24px `.graph-grid` background and 2px ink borders."""
+
+    def __init__(
+        self,
+        parent: tk.Widget,
+        bars: list[_BarSpec],
+        height: int = 236,
+    ) -> None:
+        super().__init__(
+            parent,
+            height=height,
+            bg=CARD_BG,
+            bd=0,
+            highlightbackground=INK,
+            highlightcolor=INK,
+            highlightthickness=BORDER_WIDTH,
+        )
+        self._bars = bars
+        self.bind("<Configure>", self._redraw)
+
+    def _redraw(self, _event: tk.Event | None = None) -> None:  # type: ignore[type-arg]
+        self.delete("all")
+        width = max(0, self.winfo_width())
+        height = max(0, self.winfo_height())
+        if width <= 4 or height <= 4:
+            return
+
+        # 1. Subtle 24px `.graph-grid` background lines matching Stitch CSS
+        for x in range(GRAPH_GRID_STEP, width, GRAPH_GRID_STEP):
+            self.create_line(x, 0, x, height, fill=GRAPH_GRID_COLOR, width=1)
+        for y in range(GRAPH_GRID_STEP, height, GRAPH_GRID_STEP):
+            self.create_line(0, y, width, y, fill=GRAPH_GRID_COLOR, width=1)
+
+        if not self._bars:
+            return
+
+        pad_x = 18
+        pad_top = 18
+        pad_bottom = 14
+        value_label_h = 18
+        axis_label_h = 20
+        gap = 12 if len(self._bars) >= 7 else 16
+
+        count = len(self._bars)
+        usable_w = max(1, width - 2 * pad_x)
+        bar_w = max(12, int((usable_w - gap * (count - 1)) / count))
+        total_bars_w = bar_w * count + gap * (count - 1)
+        start_x = (width - total_bars_w) // 2
+
+        baseline_y = height - pad_bottom - axis_label_h
+        max_bar_h = max(20, baseline_y - (pad_top + value_label_h))
+        max_val = max((b.value for b in self._bars), default=0)
+
+        mono_font = ThemeFonts.mono_sm()
+        emphasis_font = (ThemeFonts.mono_family, 9, "bold")
+
+        for idx, bar in enumerate(self._bars):
+            x0 = start_x + idx * (bar_w + gap)
+            x1 = x0 + bar_w
+            cx = (x0 + x1) // 2
+
+            if max_val > 0 and bar.value > 0:
+                # Scale to at most 92% of max_bar_h so top label always has breathing room
+                bar_h = max(8, int(round((bar.value / max_val) * (max_bar_h * 0.92))))
+            else:
+                bar_h = 4
+
+            y1 = baseline_y
+            y0 = baseline_y - bar_h
+
+            # Value text above bar
+            self.create_text(
+                cx,
+                y0 - 8,
+                text=bar.value_text,
+                font=mono_font,
+                fill=INK,
+                anchor="s",
+            )
+
+            # Bar body with crisp 2px ink outline
+            fill = bar.fill_color if bar.value > 0 else SECONDARY_BG
+            self.create_rectangle(
+                x0,
+                y0,
+                x1,
+                y1,
+                fill=fill,
+                outline=INK,
+                width=BORDER_WIDTH,
+            )
+
+            # X-axis label below bar
+            self.create_text(
+                cx,
+                baseline_y + 12,
+                text=bar.label,
+                font=emphasis_font if bar.emphasize_label else mono_font,
+                fill=INK,
+                anchor="n",
+            )
+
+
 class StatisticsScreen(tk.Frame):
-    """Displays calculated XP, quest counts, streaks, category/difficulty bars, and timeline."""
+    """Displays Stitch-aligned telemetry: 6 KPIs, Weekly & 6-Week XP charts, Category bars, Timeline."""
 
     CATEGORY_BAR_COLORS: tuple[str, ...] = (
         PRIMARY_YELLOW,
         SECONDARY_BLUE,
         SUCCESS_GREEN,
+        INK,
         PRIMARY_YELLOW,
         SECONDARY_BLUE,
-        INK,
     )
-
-    DIFFICULTY_BAR_COLORS: dict[str, str] = {
-        "Easy": SUCCESS_GREEN,
-        "Medium": PRIMARY_YELLOW,
-        "Hard": ERROR_RED,
-    }
 
     def __init__(self, parent: tk.Widget, app: BadQuesterApp) -> None:
         super().__init__(parent, bg=MAIN_BG, bd=0, highlightthickness=0)
@@ -66,40 +180,71 @@ class StatisticsScreen(tk.Frame):
         for child in container.winfo_children():
             child.destroy()
 
-        summary = self.app.statistics_service.get_statistics_summary(recent_limit=10)
+        summary = self.app.statistics_service.get_statistics_summary(recent_limit=5)
         lp = summary.level_progress
         st = summary.streak
 
-        # 1. Stitch Header Banner
+        # 1. Stitch Page Title + Right Window Badge
         header = PageHeaderBanner(
             container,
             eyebrow="PERFORMANCE TELEMETRY",
             title_prefix="STATISTICS &",
             accent_word="PROGRESS",
-            subtitle="Historical XP, streak consistency, and completion distributions.",
+            right_badge_text="WINDOW: LAST 30 DAYS",
         )
-        header.pack(fill="x", pady=(0, 22))
+        header.pack(fill="x", pady=(0, 24))
 
-        # 2. 6 Core Metric Cards (Stitch 6-column KPI strip)
+        # 2. 6 Core Metric Cards (Exact Stitch 6-column KPI strip)
         metrics_grid = tk.Frame(container, bg=MAIN_BG)
-        metrics_grid.pack(fill="x", pady=(0, 22))
+        metrics_grid.pack(fill="x", pady=(0, 24))
         for col in range(6):
             metrics_grid.columnconfigure(col, weight=1, uniform="kpi")
 
-        kpis = [
-            ("TOTAL XP", f"{lp.total_xp:,}", f"{lp.xp_to_next_level} TO NEXT", CARD_BG),
+        kpis: list[tuple[str, str, str, str, bool]] = [
+            (
+                "TOTAL XP",
+                f"{lp.total_xp:,}",
+                f"+{summary.xp_last_7_days:,} WK",
+                CARD_BG,
+                True,
+            ),
             (
                 "LEVEL",
                 f"LVL {lp.current_level}",
                 f"{int(round(lp.progress_percentage))}% TO {lp.current_level + 1}",
                 PRIMARY_YELLOW,
+                False,
             ),
-            ("NORMAL DONE", str(summary.completed_normal_quests), "QUESTS", CARD_BG),
-            ("DAILY DONE", str(summary.daily_completions_count), "CHECK-INS", CARD_BG),
-            ("STREAK", f"{st.current_streak}D", "CURRENT", CARD_BG),
-            ("BEST STREAK", f"{st.longest_streak}D", "ALL-TIME", CARD_BG),
+            (
+                "COMPLETED",
+                str(summary.total_completions),
+                "QUESTS",
+                CARD_BG,
+                False,
+            ),
+            (
+                "COMPLETION",
+                f"{int(round(summary.completion_rate))}%",
+                f"+{summary.completions_last_30_days} IN 30D",
+                CARD_BG,
+                True,
+            ),
+            (
+                "STREAK",
+                f"{st.current_streak}D",
+                "CURRENT",
+                CARD_BG,
+                False,
+            ),
+            (
+                "BEST STREAK",
+                f"{st.longest_streak}D",
+                summary.best_streak_label,
+                CARD_BG,
+                False,
+            ),
         ]
-        for idx, (eyebrow, value, sub, card_color) in enumerate(kpis):
+        for idx, (eyebrow, value, sub, card_color, is_pill) in enumerate(kpis):
             card = BrutalistCard(
                 metrics_grid,
                 bg=card_color,
@@ -127,77 +272,117 @@ class StatisticsScreen(tk.Frame):
                 bg=card_color,
                 fg=INK,
                 anchor="w",
-            ).pack(fill="x", pady=(6, 4))
-            tk.Label(
-                card.body,
-                text=sub,
-                font=ThemeFonts.mono_sm(),
-                bg=card_color,
-                fg=INK,
-                anchor="w",
-            ).pack(fill="x")
+            ).pack(fill="x", pady=(8, 8))
 
-        # 3. XP Level Overview Card
-        xp_card = BrutalistCard(container, bg=CARD_BG, parent_bg=MAIN_BG, padding=20)
-        xp_card.pack(fill="x", pady=(0, 22))
+            if is_pill:
+                pill = tk.Frame(
+                    card.body,
+                    bg=SUCCESS_BG,
+                    highlightbackground=INK,
+                    highlightthickness=1,
+                    padx=6,
+                    pady=2,
+                )
+                pill.pack(anchor="w")
+                tk.Label(
+                    pill,
+                    text=sub,
+                    font=ThemeFonts.mono_sm(),
+                    bg=SUCCESS_BG,
+                    fg=ON_SUCCESS_BG,
+                ).pack()
+            else:
+                tk.Label(
+                    card.body,
+                    text=sub,
+                    font=ThemeFonts.mono_sm(),
+                    bg=card_color,
+                    fg=INK,
+                    anchor="w",
+                ).pack(fill="x")
 
-        xp_header = tk.Frame(xp_card.body, bg=CARD_BG)
-        xp_header.pack(fill="x", pady=(0, 10))
-        SectionEyebrow(xp_header, text="XP & LEVEL PROGRESSION", bg=CARD_BG).pack(side="left")
-        BrutalistBadge(
-            xp_header,
-            text=f"TOTAL COMPLETIONS: {summary.total_completions}",
-            variant="yellow",
-        ).pack(side="right")
+        # 3. Charts Row: Weekly Activity + XP History (6 Weeks)
+        charts_grid = tk.Frame(container, bg=MAIN_BG)
+        charts_grid.pack(fill="x", pady=(0, 24))
+        charts_grid.columnconfigure(0, weight=1, uniform="charts")
+        charts_grid.columnconfigure(1, weight=1, uniform="charts")
 
-        xp_meta = tk.Frame(xp_card.body, bg=CARD_BG)
-        xp_meta.pack(fill="x", pady=(0, 6))
-        tk.Label(
-            xp_meta,
-            text=(
-                f"LEVEL {lp.current_level}  ·  {format_xp(lp.total_xp)} TOTAL  "
-                f"({format_xp(lp.normal_quest_xp)} NORMAL + {format_xp(lp.daily_quest_xp)} DAILY)"
-            ),
-            font=ThemeFonts.mono_sm(),
-            bg=CARD_BG,
-            fg=INK,
-        ).pack(side="left")
-        tk.Label(
-            xp_meta,
-            text=(
-                f"{lp.xp_in_current_level} / 100 XP  "
-                f"({int(round(lp.progress_percentage))}%)  ·  "
-                f"{lp.xp_to_next_level} XP TO LVL {lp.current_level + 1}"
-            ),
-            font=ThemeFonts.mono_sm(),
-            bg=CARD_BG,
-            fg=INK,
-        ).pack(side="right")
+        # Left Chart: Weekly Activity (Tasks / Day)
+        weekly_card = BrutalistCard(charts_grid, bg=CARD_BG, parent_bg=MAIN_BG, padding=20)
+        weekly_card.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        self._build_section_card_header(
+            weekly_card.body,
+            "WEEKLY ACTIVITY (TASKS / DAY)",
+            f"AVG: {summary.weekly_activity_avg:.1f} / DAY",
+        )
+        weekly_bars: list[_BarSpec] = []
+        for point in summary.weekly_activity:
+            if point.is_today:
+                bar_color = INK
+            elif point.is_weekend:
+                bar_color = SECONDARY_BG
+            else:
+                bar_color = PRIMARY_YELLOW
+            weekly_bars.append(
+                _BarSpec(
+                    label=point.day_label,
+                    value=point.count,
+                    value_text=str(point.count),
+                    fill_color=bar_color,
+                    emphasize_label=point.is_today,
+                )
+            )
+        _BrutalistBarChart(weekly_card.body, bars=weekly_bars, height=236).pack(fill="x")
 
-        BrutalistProgressBar(
+        # Right Chart: XP History (6 Weeks)
+        xp_card = BrutalistCard(charts_grid, bg=CARD_BG, parent_bg=MAIN_BG, padding=20)
+        xp_card.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+        self._build_section_card_header(
             xp_card.body,
-            percentage=lp.progress_percentage,
-            height=16,
-            fill_color=PRIMARY_YELLOW,
-        ).pack(fill="x")
+            "XP HISTORY (6 WEEKS)",
+            f"PEAK: {summary.xp_history_peak:,} XP",
+        )
+        xp_bars: list[_BarSpec] = []
+        for point in summary.xp_history_6_weeks:
+            if point.is_current_week:
+                bar_color = INK
+            elif point.is_peak:
+                bar_color = PRIMARY_YELLOW
+            else:
+                bar_color = SECONDARY_BLUE
+            xp_bars.append(
+                _BarSpec(
+                    label=point.week_label,
+                    value=point.xp,
+                    value_text=f"{point.xp:,}",
+                    fill_color=bar_color,
+                    emphasize_label=point.is_current_week,
+                )
+            )
+        _BrutalistBarChart(xp_card.body, bars=xp_bars, height=236).pack(fill="x")
 
-        # 4. Two-Column Distribution Row: Category Distribution + Difficulty Distribution
-        dist_grid = tk.Frame(container, bg=MAIN_BG)
-        dist_grid.pack(fill="x", pady=(0, 22))
-        dist_grid.columnconfigure(0, weight=1, uniform="dist")
-        dist_grid.columnconfigure(1, weight=1, uniform="dist")
+        # 4. Bottom Row: Category Distribution + Activity Timeline
+        bottom_grid = tk.Frame(container, bg=MAIN_BG)
+        bottom_grid.pack(fill="x")
+        bottom_grid.columnconfigure(0, weight=1, uniform="bottom")
+        bottom_grid.columnconfigure(1, weight=1, uniform="bottom")
 
         total = summary.total_completions
 
         # Left: Category Distribution
-        cat_card = BrutalistCard(dist_grid, bg=CARD_BG, parent_bg=MAIN_BG, padding=20)
+        cat_card = BrutalistCard(bottom_grid, bg=CARD_BG, parent_bg=MAIN_BG, padding=20)
         cat_card.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
         self._build_section_card_header(
             cat_card.body,
             "CATEGORY DISTRIBUTION",
-            f"{total} COMPLETED",
+            f"{total} QUESTS",
         )
-        for idx, (category, count) in enumerate(summary.completions_by_category.items()):
+        sorted_categories = sorted(
+            summary.completions_by_category.items(),
+            key=lambda kv: kv[1],
+            reverse=True,
+        )
+        for idx, (category, count) in enumerate(sorted_categories):
             pct = (count / total * 100.0) if total > 0 else 0.0
             color = self.CATEGORY_BAR_COLORS[idx % len(self.CATEGORY_BAR_COLORS)]
             self._build_distribution_row(
@@ -207,98 +392,150 @@ class StatisticsScreen(tk.Frame):
                 bar_color=color,
             )
 
-        # Right: Difficulty Distribution
-        diff_card = BrutalistCard(dist_grid, bg=CARD_BG, parent_bg=MAIN_BG, padding=20)
-        diff_card.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
-        self._build_section_card_header(
-            diff_card.body,
-            "DIFFICULTY DISTRIBUTION",
-            "HISTORICAL AWARDS",
-        )
-        for difficulty, count in summary.completions_by_difficulty.items():
-            pct = (count / total * 100.0) if total > 0 else 0.0
-            color = self.DIFFICULTY_BAR_COLORS.get(difficulty, PRIMARY_YELLOW)
-            self._build_distribution_row(
-                diff_card.body,
-                label=f"{difficulty.upper()} ({count})",
-                pct=pct,
-                bar_color=color,
-            )
-
-        # Streak Sub-summary inside Difficulty card bottom space
-        streak_divider = tk.Frame(diff_card.body, bg=INK, height=BORDER_WIDTH)
-        streak_divider.pack(fill="x", pady=(14, 12))
-        streak_status = "COMPLETED TODAY" if st.completed_today else (
-            "ACTIVE FROM YESTERDAY" if st.is_active else "INACTIVE"
-        )
-        streak_variant = "success" if st.is_active else "neutral"
-        s_row = tk.Frame(diff_card.body, bg=CARD_BG)
-        s_row.pack(fill="x")
-        tk.Label(
-            s_row,
-            text=f"ACTIVE DAYS LOGGED: {st.total_streak_days}",
-            font=ThemeFonts.mono_sm(),
-            bg=CARD_BG,
-            fg=INK,
-        ).pack(side="left")
-        BrutalistBadge(s_row, text=streak_status, variant=streak_variant).pack(side="right")
-
-        # 5. Recent Completion Activity Timeline
-        activity_card = BrutalistCard(container, bg=CARD_BG, parent_bg=MAIN_BG, padding=20)
-        activity_card.pack(fill="x")
-        self._build_section_card_header(
-            activity_card.body,
-            "RECENT COMPLETION ACTIVITY",
-            f"LATEST {len(summary.recent_activity)}",
-        )
+        # Right: Activity Timeline (Stitch vertical-rail timeline)
+        timeline_card = BrutalistCard(bottom_grid, bg=CARD_BG, parent_bg=MAIN_BG, padding=20)
+        timeline_card.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+        self._build_timeline_header(timeline_card.body)
 
         if not summary.recent_activity:
             tk.Label(
-                activity_card.body,
-                text="No quests have been completed yet. Complete your first quest to populate telemetry.",
+                timeline_card.body,
+                text="No quests completed yet. Complete a quest to populate your timeline.",
                 font=ThemeFonts.body_md(),
                 bg=CARD_BG,
                 fg=MUTED_INK,
                 anchor="w",
+                justify="left",
+                wraplength=420,
             ).pack(fill="x", pady=(8, 4))
         else:
-            for item in summary.recent_activity:
-                row = tk.Frame(
-                    activity_card.body,
-                    bg=CARD_BG,
-                    highlightbackground=INK,
-                    highlightthickness=1,
-                    padx=12,
-                    pady=8,
+            timeline_list = tk.Frame(timeline_card.body, bg=CARD_BG)
+            timeline_list.pack(fill="both", expand=True)
+            for idx, item in enumerate(summary.recent_activity):
+                self._build_timeline_item(
+                    timeline_list,
+                    title=item.title,
+                    completed_at=item.completed_at,
+                    xp_awarded=item.xp_awarded,
+                    description=(
+                        f"Completed {item.difficulty.lower()} {item.quest_type.lower()} "
+                        f"quest in {item.category}."
+                    ),
+                    is_latest=(idx == 0),
+                    is_last=(idx == len(summary.recent_activity) - 1),
                 )
-                row.pack(fill="x", pady=(0, 8))
 
-                type_variant = "ink" if item.quest_type == "Daily" else "blue"
-                BrutalistBadge(row, text=item.quest_type, variant=type_variant).pack(
-                    side="left", padx=(0, 10)
-                )
-                tk.Label(
-                    row,
-                    text=item.title,
-                    font=ThemeFonts.label_md(),
-                    bg=CARD_BG,
-                    fg=INK,
-                    anchor="w",
-                ).pack(side="left", fill="x", expand=True)
+    def _build_timeline_header(self, parent: tk.Frame) -> None:
+        hdr = tk.Frame(parent, bg=CARD_BG)
+        hdr.pack(fill="x")
+        SectionEyebrow(hdr, text="ACTIVITY TIMELINE", bg=CARD_BG).pack(side="left")
 
-                tk.Label(
-                    row,
-                    text=f"{item.category.upper()} · {format_editorial_date(item.completed_at)}",
-                    font=ThemeFonts.mono_sm(),
-                    bg=CARD_BG,
-                    fg=MUTED_INK,
-                ).pack(side="right", padx=(10, 0))
+        link_wrap = tk.Frame(hdr, bg=CARD_BG, cursor="hand2")
+        link_wrap.pack(side="right")
+        link_lbl = tk.Label(
+            link_wrap,
+            text="VIEW ALL ->",
+            font=ThemeFonts.mono_sm(),
+            bg=CARD_BG,
+            fg=INK,
+            padx=4,
+            pady=1,
+            cursor="hand2",
+        )
+        link_lbl.pack()
+        underline = tk.Frame(link_wrap, bg=INK, height=BORDER_WIDTH)
+        underline.pack(fill="x")
 
-                BrutalistBadge(
-                    row,
-                    text=format_xp(item.xp_awarded, signed=True),
-                    variant="success",
-                ).pack(side="right")
+        def _on_click(_event: tk.Event) -> None:  # type: ignore[type-arg]
+            self.app.navigate("quests", tab="history")
+
+        def _on_enter(_event: tk.Event) -> None:  # type: ignore[type-arg]
+            link_lbl.configure(bg=PRIMARY_YELLOW)
+
+        def _on_leave(_event: tk.Event) -> None:  # type: ignore[type-arg]
+            link_lbl.configure(bg=CARD_BG)
+
+        for widget in (link_wrap, link_lbl, underline):
+            widget.bind("<Button-1>", _on_click)
+            widget.bind("<Enter>", _on_enter)
+            widget.bind("<Leave>", _on_leave)
+
+        tk.Frame(parent, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 16))
+
+    @staticmethod
+    def _build_timeline_item(
+        parent: tk.Frame,
+        title: str,
+        completed_at: str,
+        xp_awarded: int,
+        description: str,
+        is_latest: bool,
+        is_last: bool,
+    ) -> None:
+        row = tk.Frame(parent, bg=CARD_BG)
+        row.pack(fill="x")
+
+        # Left rail column (24px wide): 2px vertical line + 12x12 bordered square node
+        rail_col = tk.Frame(row, bg=CARD_BG, width=24)
+        rail_col.pack(side="left", fill="y", padx=(0, 12))
+        rail_col.pack_propagate(False)
+
+        rail_line = tk.Frame(rail_col, bg=INK, width=BORDER_WIDTH)
+        rail_line.place(x=11, y=0, relheight=1.0)
+
+        node_color = PRIMARY_YELLOW if is_latest else INK
+        node = tk.Frame(
+            rail_col,
+            width=12,
+            height=12,
+            bg=node_color,
+            highlightbackground=INK,
+            highlightthickness=BORDER_WIDTH,
+        )
+        node.place(x=6, y=4)
+
+        # Right content column
+        content = tk.Frame(row, bg=CARD_BG)
+        content.pack(side="left", fill="x", expand=True, pady=(0, 0 if is_last else 16))
+
+        top = tk.Frame(content, bg=CARD_BG)
+        top.pack(fill="x")
+
+        tk.Label(
+            top,
+            text=title.upper(),
+            font=ThemeFonts.label_md(),
+            bg=CARD_BG,
+            fg=INK,
+            anchor="w",
+        ).pack(side="left", fill="x", expand=True)
+
+        pill = tk.Frame(
+            top,
+            bg=SUCCESS_BG,
+            highlightbackground=INK,
+            highlightthickness=1,
+            padx=7,
+            pady=2,
+        )
+        pill.pack(side="right", padx=(8, 0))
+        tk.Label(
+            pill,
+            text=f"{_format_short_month_day(completed_at)} · +{xp_awarded:,} XP",
+            font=ThemeFonts.mono_sm(),
+            bg=SUCCESS_BG,
+            fg=ON_SUCCESS_BG,
+        ).pack()
+
+        tk.Label(
+            content,
+            text=description,
+            font=ThemeFonts.body_sm(),
+            bg=CARD_BG,
+            fg=INK,
+            anchor="w",
+            justify="left",
+        ).pack(fill="x", pady=(4, 0))
 
     @staticmethod
     def _build_section_card_header(parent: tk.Frame, title: str, right_meta: str) -> None:
@@ -312,7 +549,7 @@ class StatisticsScreen(tk.Frame):
             bg=CARD_BG,
             fg=INK,
         ).pack(side="right")
-        tk.Frame(parent, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 14))
+        tk.Frame(parent, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 16))
 
     @staticmethod
     def _build_distribution_row(
@@ -322,9 +559,9 @@ class StatisticsScreen(tk.Frame):
         bar_color: str,
     ) -> None:
         wrap = tk.Frame(parent, bg=CARD_BG)
-        wrap.pack(fill="x", pady=(0, 10))
+        wrap.pack(fill="x", pady=(0, 12))
         top = tk.Frame(wrap, bg=CARD_BG)
-        top.pack(fill="x", pady=(0, 4))
+        top.pack(fill="x", pady=(0, 5))
         tk.Label(
             top,
             text=label,
@@ -342,6 +579,15 @@ class StatisticsScreen(tk.Frame):
         BrutalistProgressBar(
             wrap,
             percentage=pct,
-            height=12,
+            height=16,
             fill_color=bar_color,
         ).pack(fill="x")
+
+
+def _format_short_month_day(iso_timestamp: str) -> str:
+    """Format ISO timestamp as 'DEC 01' for Stitch timeline badges."""
+    try:
+        dt = datetime.fromisoformat(iso_timestamp)
+        return dt.strftime("%b %d").upper()
+    except ValueError:
+        return iso_timestamp.upper()
