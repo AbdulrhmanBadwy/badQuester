@@ -78,7 +78,7 @@ class BadQuesterApp(tk.Tk):
 
         self.title("badQuester")
         self.geometry("1280x800")
-        self.minsize(980, 640)
+        self.minsize(820, 600)
         self.configure(bg=MAIN_BG)
         self._window_icon_photo: tk.PhotoImage | None = None
         self._apply_window_icon()
@@ -211,9 +211,14 @@ class BadQuesterApp(tk.Tk):
         header_inner = tk.Frame(header_wrap, bg=CARD_BG, padx=24, pady=12)
         header_inner.pack(fill="x")
 
+        # Right: [● SYSTEM ONLINE] + Operator Profile Chip (-> Settings)
+        # Packed first so right controls never clip when shrinking the window.
+        right_box = tk.Frame(header_inner, bg=CARD_BG)
+        right_box.pack(side="right", anchor="e")
+
         # Left: Dateline + Tactical Greeting
         left_box = tk.Frame(header_inner, bg=CARD_BG)
-        left_box.pack(side="left", anchor="w")
+        left_box.pack(side="left", anchor="w", fill="x", expand=True)
 
         self.dateline_label = tk.Label(
             left_box,
@@ -234,10 +239,6 @@ class BadQuesterApp(tk.Tk):
             anchor="w",
         )
         self.greeting_label.pack(anchor="w", pady=(2, 0))
-
-        # Right: [● SYSTEM ONLINE] + Operator Profile Chip (-> Settings)
-        right_box = tk.Frame(header_inner, bg=CARD_BG)
-        right_box.pack(side="right", anchor="e")
 
         offset = CONTROL_SHADOW_OFFSET
         chip_wrap = tk.Frame(right_box, bg=CARD_BG)
@@ -342,6 +343,19 @@ class BadQuesterApp(tk.Tk):
             bg=SECONDARY_BG,
             fg=INK,
         ).pack(side="left")
+
+        self._online_badge_visible = True
+
+        def _adapt_header(event: tk.Event) -> None:  # type: ignore[type-arg]
+            should_show = int(event.width) >= 680
+            if should_show != self._online_badge_visible:
+                self._online_badge_visible = should_show
+                if should_show:
+                    online_badge.pack(side="right", padx=(0, 12))
+                else:
+                    online_badge.pack_forget()
+
+        header_inner.bind("<Configure>", _adapt_header)
 
         bottom_border = tk.Frame(header_wrap, bg=INK, height=BORDER_WIDTH)
         bottom_border.pack(fill="x")

@@ -13,6 +13,7 @@ from src.ui.components import (
     PageHeaderBanner,
     ScrollableFrame,
     SectionEyebrow,
+    bind_dynamic_wrap,
 )
 from src.ui.theme import (
     BORDER_WIDTH,
@@ -43,6 +44,14 @@ class QuestDetailsScreen(tk.Frame):
 
         self.scroll = ScrollableFrame(self, bg=MAIN_BG, padding=28)
         self.scroll.pack(fill="both", expand=True)
+        self._compact_meta: bool = False
+        self.scroll.set_resize_callback(self._on_viewport_resize)
+
+    def _on_viewport_resize(self, width: int) -> None:
+        new_compact = width < 780
+        if new_compact != self._compact_meta and self.app.current_screen_name == "quest_details":
+            self._compact_meta = new_compact
+            self.refresh()
 
     def on_show(self, **context: object) -> None:
         if "quest_type" in context:
@@ -167,7 +176,7 @@ class QuestDetailsScreen(tk.Frame):
             pady=4,
         ).pack(side="right")
 
-        tk.Label(
+        title_lbl = tk.Label(
             dossier.body,
             text=quest.title.upper(),
             font=ThemeFonts.display_lg(),
@@ -175,15 +184,16 @@ class QuestDetailsScreen(tk.Frame):
             fg=INK,
             anchor="w",
             justify="left",
-            wraplength=820,
-        ).pack(fill="x", pady=(0, 10))
+        )
+        title_lbl.pack(fill="x", pady=(0, 10))
+        bind_dynamic_wrap(title_lbl, dossier.body, margin=48, min_wrap=200)
 
         desc_copy = (
             quest.description.strip()
             if quest.description and quest.description.strip()
             else "No description provided for this quest."
         )
-        tk.Label(
+        desc_lbl = tk.Label(
             dossier.body,
             text=desc_copy,
             font=ThemeFonts.body_lg(),
@@ -191,8 +201,9 @@ class QuestDetailsScreen(tk.Frame):
             fg=INK if (quest.description and quest.description.strip()) else MUTED_INK,
             anchor="w",
             justify="left",
-            wraplength=820,
-        ).pack(fill="x", pady=(0, 18))
+        )
+        desc_lbl.pack(fill="x", pady=(0, 18))
+        bind_dynamic_wrap(desc_lbl, dossier.body, margin=48, min_wrap=200)
 
         self._render_metadata_grid(
             dossier.body,
@@ -202,6 +213,7 @@ class QuestDetailsScreen(tk.Frame):
                 ("CREATED", format_editorial_date(quest.created_at)),
                 ("CURRENT STATUS", "ACTIVE"),
             ],
+            compact=self.scroll.viewport_width() < 780,
         )
 
         # Actions Card
@@ -309,7 +321,7 @@ class QuestDetailsScreen(tk.Frame):
             pady=4,
         ).pack(side="right")
 
-        tk.Label(
+        title_lbl = tk.Label(
             dossier.body,
             text=dq.title.upper(),
             font=ThemeFonts.display_lg(),
@@ -317,15 +329,16 @@ class QuestDetailsScreen(tk.Frame):
             fg=INK,
             anchor="w",
             justify="left",
-            wraplength=820,
-        ).pack(fill="x", pady=(0, 10))
+        )
+        title_lbl.pack(fill="x", pady=(0, 10))
+        bind_dynamic_wrap(title_lbl, dossier.body, margin=48, min_wrap=200)
 
         desc_copy = (
             dq.description.strip()
             if dq.description and dq.description.strip()
             else "No description provided for this daily quest."
         )
-        tk.Label(
+        desc_lbl = tk.Label(
             dossier.body,
             text=desc_copy,
             font=ThemeFonts.body_lg(),
@@ -333,8 +346,9 @@ class QuestDetailsScreen(tk.Frame):
             fg=INK if (dq.description and dq.description.strip()) else MUTED_INK,
             anchor="w",
             justify="left",
-            wraplength=820,
-        ).pack(fill="x", pady=(0, 18))
+        )
+        desc_lbl.pack(fill="x", pady=(0, 18))
+        bind_dynamic_wrap(desc_lbl, dossier.body, margin=48, min_wrap=200)
 
         self._render_metadata_grid(
             dossier.body,
@@ -344,6 +358,7 @@ class QuestDetailsScreen(tk.Frame):
                 ("CREATED", format_editorial_date(dq.created_at)),
                 ("TOTAL CHECK-INS", f"{len(completions)} DAYS"),
             ],
+            compact=self.scroll.viewport_width() < 780,
         )
 
         # Actions Card
@@ -428,14 +443,19 @@ class QuestDetailsScreen(tk.Frame):
     def _render_metadata_grid(
         parent: tk.Frame,
         items: list[tuple[str, str]],
+        compact: bool = False,
     ) -> None:
         tk.Frame(parent, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(0, 14))
         grid = tk.Frame(parent, bg=CARD_BG)
         grid.pack(fill="x")
+        cols = 2 if compact else len(items)
+        for c in range(cols):
+            grid.columnconfigure(c, weight=1, uniform="meta")
         for idx, (label, value) in enumerate(items):
-            grid.columnconfigure(idx, weight=1, uniform="meta")
+            r = idx // cols
+            c = idx % cols
             cell = tk.Frame(grid, bg=CARD_BG)
-            cell.grid(row=0, column=idx, sticky="w")
+            cell.grid(row=r, column=c, sticky="w", pady=(0, 10 if compact and r == 0 else 0))
             tk.Label(
                 cell,
                 text=label,

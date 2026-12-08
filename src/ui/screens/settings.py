@@ -16,6 +16,7 @@ from src.ui.components import (
     PageHeaderBanner,
     ScrollableFrame,
     SectionEyebrow,
+    bind_dynamic_wrap,
 )
 from src.ui.theme import (
     BORDER_WIDTH,
@@ -47,8 +48,17 @@ class SettingsScreen(tk.Frame):
 
         self.scroll = ScrollableFrame(self, bg=MAIN_BG, padding=28)
         self.scroll.pack(fill="both", expand=True)
+        self._compact: bool = False
+        self.scroll.set_resize_callback(self._on_viewport_resize)
+
+    def _on_viewport_resize(self, width: int) -> None:
+        new_compact = width < 780
+        if new_compact != self._compact and self.app.current_screen_name == "settings":
+            self._compact = new_compact
+            self.refresh()
 
     def on_show(self, **_context: object) -> None:
+        self._compact = self.scroll.viewport_width() < 780
         self.refresh()
         self.scroll.scroll_to_top()
 
@@ -56,6 +66,9 @@ class SettingsScreen(tk.Frame):
         container = self.scroll.content
         for child in container.winfo_children():
             child.destroy()
+
+        compact = self.scroll.viewport_width() < 780
+        self._compact = compact
 
         player = self.app.quest_service.get_player()
         summary = self.app.statistics_service.get_statistics_summary()
@@ -91,12 +104,18 @@ class SettingsScreen(tk.Frame):
 
         prof_grid = tk.Frame(prof_card.body, bg=CARD_BG)
         prof_grid.pack(fill="x", pady=(0, 14))
-        prof_grid.columnconfigure(0, weight=1, uniform="prof")
-        prof_grid.columnconfigure(1, weight=1, uniform="prof")
+        if compact:
+            prof_grid.columnconfigure(0, weight=1)
+        else:
+            prof_grid.columnconfigure(0, weight=1, uniform="prof")
+            prof_grid.columnconfigure(1, weight=1, uniform="prof")
 
         # Display Name Input
         name_col = tk.Frame(prof_grid, bg=CARD_BG)
-        name_col.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        if compact:
+            name_col.grid(row=0, column=0, sticky="nsew", pady=(0, 12))
+        else:
+            name_col.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
         tk.Label(
             name_col,
             text="PLAYER DISPLAY NAME *",
@@ -122,7 +141,10 @@ class SettingsScreen(tk.Frame):
 
         # Account Creation Date (Read-Only)
         created_col = tk.Frame(prof_grid, bg=CARD_BG)
-        created_col.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+        if compact:
+            created_col.grid(row=1, column=0, sticky="nsew")
+        else:
+            created_col.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
         tk.Label(
             created_col,
             text="ACCOUNT CREATED",
@@ -153,16 +175,7 @@ class SettingsScreen(tk.Frame):
         # Reassurance & Save Profile Row
         prof_footer = tk.Frame(prof_card.body, bg=CARD_BG)
         prof_footer.pack(fill="x")
-        tk.Label(
-            prof_footer,
-            text="Changing your player name does not affect quest history, XP, level, or streak.",
-            font=ThemeFonts.body_sm(),
-            bg=CARD_BG,
-            fg=MUTED_INK,
-            anchor="w",
-        ).pack(side="left")
-
-        BrutalistButton(
+        save_btn = BrutalistButton(
             prof_footer,
             text="SAVE PROFILE ->",
             command=self._handle_save_name,
@@ -170,7 +183,24 @@ class SettingsScreen(tk.Frame):
             padx=16,
             pady=8,
             parent_bg=CARD_BG,
-        ).pack(side="right")
+        )
+        reassure_lbl = tk.Label(
+            prof_footer,
+            text="Changing your player name does not affect quest history, XP, level, or streak.",
+            font=ThemeFonts.body_sm(),
+            bg=CARD_BG,
+            fg=MUTED_INK,
+            anchor="w",
+            justify="left",
+        )
+        if compact:
+            reassure_lbl.pack(fill="x", pady=(0, 10))
+            save_btn.pack(anchor="w")
+            bind_dynamic_wrap(reassure_lbl, prof_footer, margin=12, min_wrap=180)
+        else:
+            save_btn.pack(side="right", padx=(12, 0))
+            reassure_lbl.pack(side="left", fill="x", expand=True)
+            bind_dynamic_wrap(reassure_lbl, prof_footer, margin=180, min_wrap=180)
 
         # ------------------------------------------------------------------
         # Section 02: Data Management (Export JSON + Confirmation-Guarded Reset)
@@ -211,8 +241,16 @@ class SettingsScreen(tk.Frame):
         )
         export_box.pack(fill="x", pady=(0, 14))
 
+        export_btn = BrutalistButton(
+            export_box,
+            text="EXPORT DATA",
+            command=self._handle_export_data,
+            variant="yellow_hover",
+            padx=16,
+            pady=8,
+            parent_bg=SECONDARY_BG,
+        )
         export_text = tk.Frame(export_box, bg=SECONDARY_BG)
-        export_text.pack(side="left", fill="x", expand=True)
         tk.Label(
             export_text,
             text="EXPORT WORKSPACE DATA",
@@ -221,7 +259,7 @@ class SettingsScreen(tk.Frame):
             fg=INK,
             anchor="w",
         ).pack(fill="x")
-        tk.Label(
+        export_desc = tk.Label(
             export_text,
             text="Save a validated copy of your current JSON data file (quests, history, XP, and streaks) to a chosen location.",
             font=ThemeFonts.body_sm(),
@@ -229,18 +267,15 @@ class SettingsScreen(tk.Frame):
             fg=MUTED_INK,
             anchor="w",
             justify="left",
-            wraplength=580,
-        ).pack(fill="x", pady=(3, 0))
-
-        BrutalistButton(
-            export_box,
-            text="EXPORT DATA",
-            command=self._handle_export_data,
-            variant="yellow_hover",
-            padx=16,
-            pady=8,
-            parent_bg=SECONDARY_BG,
-        ).pack(side="right", padx=(14, 0))
+        )
+        export_desc.pack(fill="x", pady=(3, 0))
+        if compact:
+            export_text.pack(fill="x", pady=(0, 10))
+            export_btn.pack(anchor="w")
+        else:
+            export_btn.pack(side="right", padx=(14, 0))
+            export_text.pack(side="left", fill="x", expand=True)
+        bind_dynamic_wrap(export_desc, export_text, margin=8, min_wrap=180)
 
         # Box B: Reset Progress
         reset_box = tk.Frame(
@@ -253,8 +288,16 @@ class SettingsScreen(tk.Frame):
         )
         reset_box.pack(fill="x")
 
+        reset_btn = BrutalistButton(
+            reset_box,
+            text="RESET PROGRESS",
+            command=self._handle_reset_progress,
+            variant="destructive",
+            padx=16,
+            pady=8,
+            parent_bg=ERROR_BG,
+        )
         reset_text = tk.Frame(reset_box, bg=ERROR_BG)
-        reset_text.pack(side="left", fill="x", expand=True)
         tk.Label(
             reset_text,
             text="RESET ALL PROGRESS",
@@ -263,7 +306,7 @@ class SettingsScreen(tk.Frame):
             fg=INK,
             anchor="w",
         ).pack(fill="x")
-        tk.Label(
+        reset_desc = tk.Label(
             reset_text,
             text=(
                 f"Permanently erase {format_xp(lp.total_xp)}, your {st.current_streak}-day streak, "
@@ -274,18 +317,15 @@ class SettingsScreen(tk.Frame):
             fg=INK,
             anchor="w",
             justify="left",
-            wraplength=580,
-        ).pack(fill="x", pady=(3, 0))
-
-        BrutalistButton(
-            reset_box,
-            text="RESET PROGRESS",
-            command=self._handle_reset_progress,
-            variant="destructive",
-            padx=16,
-            pady=8,
-            parent_bg=ERROR_BG,
-        ).pack(side="right", padx=(14, 0))
+        )
+        reset_desc.pack(fill="x", pady=(3, 0))
+        if compact:
+            reset_text.pack(fill="x", pady=(0, 10))
+            reset_btn.pack(anchor="w")
+        else:
+            reset_btn.pack(side="right", padx=(14, 0))
+            reset_text.pack(side="left", fill="x", expand=True)
+        bind_dynamic_wrap(reset_desc, reset_text, margin=8, min_wrap=180)
 
         # ------------------------------------------------------------------
         # Section 03: About badQuester
@@ -330,7 +370,7 @@ class SettingsScreen(tk.Frame):
             anchor="w",
         ).pack(fill="x")
 
-        tk.Label(
+        about_desc = tk.Label(
             about_copy_box,
             text=(
                 "badQuester turns everyday tasks and long-term goals into structured quests "
@@ -342,8 +382,9 @@ class SettingsScreen(tk.Frame):
             fg=MUTED_INK,
             anchor="w",
             justify="left",
-            wraplength=700,
-        ).pack(fill="x", pady=(4, 12))
+        )
+        about_desc.pack(fill="x", pady=(4, 12))
+        bind_dynamic_wrap(about_desc, about_copy_box, margin=12, min_wrap=180)
 
         meta_row = tk.Frame(about_card.body, bg=CARD_BG)
         meta_row.pack(fill="x")

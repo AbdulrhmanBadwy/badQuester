@@ -52,12 +52,20 @@ class QuestFormScreen(tk.Frame):
 
         self.scroll = ScrollableFrame(self, bg=MAIN_BG, padding=28)
         self.scroll.pack(fill="both", expand=True)
+        self._compact_cls: bool = False
+        self.scroll.set_resize_callback(self._on_viewport_resize)
 
         self.description_text: tk.Text | None = None
         self.xp_preview_label: tk.Label | None = None
         self.error_frame: tk.Frame | None = None
         self.error_label: tk.Label | None = None
         self._first_section: tk.Widget | None = None
+
+    def _on_viewport_resize(self, width: int) -> None:
+        new_compact = width < 780
+        if new_compact != self._compact_cls and self.app.current_screen_name == "quest_form":
+            self._compact_cls = new_compact
+            self.refresh()
 
     def on_show(self, **context: object) -> None:
         mode = context.get("mode", "create")
@@ -287,14 +295,21 @@ class QuestFormScreen(tk.Frame):
         )
         tk.Frame(sec2.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 16))
 
+        self._compact_cls = self.scroll.viewport_width() < 780
         grid = tk.Frame(sec2.body, bg=CARD_BG)
         grid.pack(fill="x")
-        for col in range(3):
-            grid.columnconfigure(col, weight=1, uniform="cls")
+        if self._compact_cls:
+            grid.columnconfigure(0, weight=1)
+        else:
+            for col in range(3):
+                grid.columnconfigure(col, weight=1, uniform="cls")
 
         # Category
         cat_col = tk.Frame(grid, bg=CARD_BG)
-        cat_col.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        if self._compact_cls:
+            cat_col.grid(row=0, column=0, sticky="nsew", pady=(0, 12))
+        else:
+            cat_col.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
         tk.Label(
             cat_col,
             text="CATEGORY *",
@@ -314,7 +329,10 @@ class QuestFormScreen(tk.Frame):
 
         # Difficulty
         diff_col = tk.Frame(grid, bg=CARD_BG)
-        diff_col.grid(row=0, column=1, sticky="nsew", padx=10)
+        if self._compact_cls:
+            diff_col.grid(row=1, column=0, sticky="nsew", pady=(0, 12))
+        else:
+            diff_col.grid(row=0, column=1, sticky="nsew", padx=10)
         tk.Label(
             diff_col,
             text="DIFFICULTY *",
@@ -335,7 +353,10 @@ class QuestFormScreen(tk.Frame):
 
         # Fixed Automatic XP Preview
         xp_col = tk.Frame(grid, bg=CARD_BG)
-        xp_col.grid(row=0, column=2, sticky="nsew", padx=(10, 0))
+        if self._compact_cls:
+            xp_col.grid(row=2, column=0, sticky="nsew")
+        else:
+            xp_col.grid(row=0, column=2, sticky="nsew", padx=(10, 0))
         tk.Label(
             xp_col,
             text="XP REWARD (FIXED BY DIFFICULTY)",

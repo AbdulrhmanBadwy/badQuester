@@ -13,6 +13,7 @@ from src.ui.components import (
     PageHeaderBanner,
     ScrollableFrame,
     SectionEyebrow,
+    bind_dynamic_wrap,
 )
 from src.ui.theme import (
     BORDER_WIDTH,
@@ -167,11 +168,29 @@ class StatisticsScreen(tk.Frame):
     def __init__(self, parent: tk.Widget, app: BadQuesterApp) -> None:
         super().__init__(parent, bg=MAIN_BG, bd=0, highlightthickness=0)
         self.app = app
+        self._layout_mode: tuple[int, int] = (6, 2)
         self.scroll = ScrollableFrame(self, bg=MAIN_BG, padding=28)
         self.scroll.pack(fill="both", expand=True)
+        self.scroll.set_resize_callback(self._on_viewport_resize)
+
+    @staticmethod
+    def _compute_layout_mode(width: int) -> tuple[int, int]:
+        """Return (kpi_columns, split_columns) for the current viewport width."""
+        if width >= 1020:
+            return (6, 2)
+        if width >= 760:
+            return (3, 2)
+        return (2, 1)
+
+    def _on_viewport_resize(self, width: int) -> None:
+        new_mode = self._compute_layout_mode(width)
+        if new_mode != self._layout_mode and self.app.current_screen_name == "statistics":
+            self._layout_mode = new_mode
+            self.refresh()
 
     def on_show(self, **_context: object) -> None:
         """Rebuild telemetry view with latest calculated statistics."""
+        self._layout_mode = self._compute_layout_mode(self.scroll.viewport_width())
         self.refresh()
         self.scroll.scroll_to_top()
 
@@ -179,6 +198,9 @@ class StatisticsScreen(tk.Frame):
         container = self.scroll.content
         for child in container.winfo_children():
             child.destroy()
+
+        kpi_cols, split_cols = self._compute_layout_mode(self.scroll.viewport_width())
+        self._layout_mode = (kpi_cols, split_cols)
 
         summary = self.app.statistics_service.get_statistics_summary(recent_limit=5)
         lp = summary.level_progress
@@ -194,10 +216,10 @@ class StatisticsScreen(tk.Frame):
         )
         header.pack(fill="x", pady=(0, 24))
 
-        # 2. 6 Core Metric Cards (Exact Stitch 6-column KPI strip)
+        # 2. 6 Core Metric Cards (Responsive: 6 cols wide -> 3x2 medium -> 2x3 compact)
         metrics_grid = tk.Frame(container, bg=MAIN_BG)
         metrics_grid.pack(fill="x", pady=(0, 24))
-        for col in range(6):
+        for col in range(kpi_cols):
             metrics_grid.columnconfigure(col, weight=1, uniform="kpi")
 
         kpis: list[tuple[str, str, str, str, bool]] = [
@@ -244,7 +266,10 @@ class StatisticsScreen(tk.Frame):
                 False,
             ),
         ]
+        total_rows = (len(kpis) + kpi_cols - 1) // kpi_cols
         for idx, (eyebrow, value, sub, card_color, is_pill) in enumerate(kpis):
+            r = idx // kpi_cols
+            c = idx % kpi_cols
             card = BrutalistCard(
                 metrics_grid,
                 bg=card_color,
@@ -252,10 +277,11 @@ class StatisticsScreen(tk.Frame):
                 padding=14,
             )
             card.grid(
-                row=0,
-                column=idx,
+                row=r,
+                column=c,
                 sticky="nsew",
-                padx=(0 if idx == 0 else 6, 0 if idx == 5 else 6),
+                padx=(0 if c == 0 else 6, 0 if c == kpi_cols - 1 else 6),
+                pady=(0, 0 if r == total_rows - 1 else 12),
             )
             tk.Label(
                 card.body,
@@ -301,15 +327,18 @@ class StatisticsScreen(tk.Frame):
                     anchor="w",
                 ).pack(fill="x")
 
-        # 3. Charts Row: Weekly Activity + XP History (6 Weeks)
+        # 3. Charts Row: Weekly Activity + XP History (Responsive 2-col -> 1-col)
         charts_grid = tk.Frame(container, bg=MAIN_BG)
         charts_grid.pack(fill="x", pady=(0, 24))
-        charts_grid.columnconfigure(0, weight=1, uniform="charts")
-        charts_grid.columnconfigure(1, weight=1, uniform="charts")
+        for col in range(split_cols):
+            charts_grid.columnconfigure(col, weight=1, uniform="charts")
 
         # Left Chart: Weekly Activity (Tasks / Day)
         weekly_card = BrutalistCard(charts_grid, bg=CARD_BG, parent_bg=MAIN_BG, padding=20)
-        weekly_card.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        if split_cols == 2:
+            weekly_card.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        else:
+            weekly_card.grid(row=0, column=0, sticky="nsew", pady=(0, 18))
         self._build_section_card_header(
             weekly_card.body,
             "WEEKLY ACTIVITY (TASKS / DAY)",
@@ -336,7 +365,10 @@ class StatisticsScreen(tk.Frame):
 
         # Right Chart: XP History (6 Weeks)
         xp_card = BrutalistCard(charts_grid, bg=CARD_BG, parent_bg=MAIN_BG, padding=20)
-        xp_card.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+        if split_cols == 2:
+            xp_card.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+        else:
+            xp_card.grid(row=1, column=0, sticky="nsew")
         self._build_section_card_header(
             xp_card.body,
             "XP HISTORY (6 WEEKS)",
@@ -361,17 +393,20 @@ class StatisticsScreen(tk.Frame):
             )
         _BrutalistBarChart(xp_card.body, bars=xp_bars, height=236).pack(fill="x")
 
-        # 4. Bottom Row: Category Distribution + Activity Timeline
+        # 4. Bottom Row: Category Distribution + Activity Timeline (Responsive 2-col -> 1-col)
         bottom_grid = tk.Frame(container, bg=MAIN_BG)
         bottom_grid.pack(fill="x")
-        bottom_grid.columnconfigure(0, weight=1, uniform="bottom")
-        bottom_grid.columnconfigure(1, weight=1, uniform="bottom")
+        for col in range(split_cols):
+            bottom_grid.columnconfigure(col, weight=1, uniform="bottom")
 
         total = summary.total_completions
 
         # Left: Category Distribution
         cat_card = BrutalistCard(bottom_grid, bg=CARD_BG, parent_bg=MAIN_BG, padding=20)
-        cat_card.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        if split_cols == 2:
+            cat_card.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        else:
+            cat_card.grid(row=0, column=0, sticky="nsew", pady=(0, 18))
         self._build_section_card_header(
             cat_card.body,
             "CATEGORY DISTRIBUTION",
@@ -394,11 +429,14 @@ class StatisticsScreen(tk.Frame):
 
         # Right: Activity Timeline (Stitch vertical-rail timeline)
         timeline_card = BrutalistCard(bottom_grid, bg=CARD_BG, parent_bg=MAIN_BG, padding=20)
-        timeline_card.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+        if split_cols == 2:
+            timeline_card.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+        else:
+            timeline_card.grid(row=1, column=0, sticky="nsew")
         self._build_timeline_header(timeline_card.body)
 
         if not summary.recent_activity:
-            tk.Label(
+            empty_lbl = tk.Label(
                 timeline_card.body,
                 text="No quests completed yet. Complete a quest to populate your timeline.",
                 font=ThemeFonts.body_md(),
@@ -406,8 +444,9 @@ class StatisticsScreen(tk.Frame):
                 fg=MUTED_INK,
                 anchor="w",
                 justify="left",
-                wraplength=420,
-            ).pack(fill="x", pady=(8, 4))
+            )
+            empty_lbl.pack(fill="x", pady=(8, 4))
+            bind_dynamic_wrap(empty_lbl, timeline_card.body, margin=40, min_wrap=160)
         else:
             timeline_list = tk.Frame(timeline_card.body, bg=CARD_BG)
             timeline_list.pack(fill="both", expand=True)
@@ -501,15 +540,6 @@ class StatisticsScreen(tk.Frame):
         top = tk.Frame(content, bg=CARD_BG)
         top.pack(fill="x")
 
-        tk.Label(
-            top,
-            text=title.upper(),
-            font=ThemeFonts.label_md(),
-            bg=CARD_BG,
-            fg=INK,
-            anchor="w",
-        ).pack(side="left", fill="x", expand=True)
-
         pill = tk.Frame(
             top,
             bg=SUCCESS_BG,
@@ -528,6 +558,15 @@ class StatisticsScreen(tk.Frame):
         ).pack()
 
         tk.Label(
+            top,
+            text=title.upper(),
+            font=ThemeFonts.label_md(),
+            bg=CARD_BG,
+            fg=INK,
+            anchor="w",
+        ).pack(side="left", fill="x", expand=True)
+
+        desc_lbl = tk.Label(
             content,
             text=description,
             font=ThemeFonts.body_sm(),
@@ -535,7 +574,9 @@ class StatisticsScreen(tk.Frame):
             fg=INK,
             anchor="w",
             justify="left",
-        ).pack(fill="x", pady=(4, 0))
+        )
+        desc_lbl.pack(fill="x", pady=(4, 0))
+        bind_dynamic_wrap(desc_lbl, content, margin=8, min_wrap=140)
 
     @staticmethod
     def _build_section_card_header(parent: tk.Frame, title: str, right_meta: str) -> None:

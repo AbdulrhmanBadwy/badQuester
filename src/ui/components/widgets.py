@@ -401,6 +401,39 @@ class PageHeaderBanner(tk.Frame):
         top_row = tk.Frame(self, bg=bg)
         top_row.pack(fill="x")
 
+        # Pack right-side CTA / badge BEFORE left text so controls never clip on narrow windows
+        self.cta_button: BrutalistButton | None = None
+        if cta_text and cta_command is not None:
+            self.cta_button = BrutalistButton(
+                top_row,
+                text=cta_text,
+                command=cta_command,
+                variant="primary",
+                padx=18,
+                pady=10,
+                shadow_offset=CARD_SHADOW_OFFSET,
+                parent_bg=bg,
+            )
+            self.cta_button.pack(side="right", anchor="s", padx=(16, 0))
+
+        self.right_badge: BrutalistCard | None = None
+        if right_badge_text:
+            self.right_badge = BrutalistCard(
+                top_row,
+                bg=CARD_BG,
+                parent_bg=bg,
+                padding=(12, 6),
+                shadow_offset=CONTROL_SHADOW_OFFSET,
+            )
+            tk.Label(
+                self.right_badge.body,
+                text=right_badge_text.upper(),
+                font=ThemeFonts.mono_sm(),
+                bg=CARD_BG,
+                fg=INK,
+            ).pack()
+            self.right_badge.pack(side="right", anchor="s", padx=(16, 0))
+
         left = tk.Frame(top_row, bg=bg)
         left.pack(side="left", fill="x", expand=True, anchor="w")
 
@@ -448,39 +481,8 @@ class PageHeaderBanner(tk.Frame):
                 anchor="w",
                 justify="left",
             )
-            self.subtitle_label.pack(anchor="w", pady=(8, 0))
-
-        self.cta_button: BrutalistButton | None = None
-        if cta_text and cta_command is not None:
-            self.cta_button = BrutalistButton(
-                top_row,
-                text=cta_text,
-                command=cta_command,
-                variant="primary",
-                padx=18,
-                pady=10,
-                shadow_offset=CARD_SHADOW_OFFSET,
-                parent_bg=bg,
-            )
-            self.cta_button.pack(side="right", anchor="s", padx=(16, 0))
-
-        self.right_badge: BrutalistCard | None = None
-        if right_badge_text:
-            self.right_badge = BrutalistCard(
-                top_row,
-                bg=CARD_BG,
-                parent_bg=bg,
-                padding=(12, 6),
-                shadow_offset=CONTROL_SHADOW_OFFSET,
-            )
-            tk.Label(
-                self.right_badge.body,
-                text=right_badge_text.upper(),
-                font=ThemeFonts.mono_sm(),
-                bg=CARD_BG,
-                fg=INK,
-            ).pack()
-            self.right_badge.pack(side="right", anchor="s", padx=(16, 0))
+            self.subtitle_label.pack(fill="x", anchor="w", pady=(8, 0))
+            bind_dynamic_wrap(self.subtitle_label, left, margin=8, min_wrap=180)
 
         divider = tk.Frame(self, bg=INK, height=BORDER_WIDTH)
         divider.pack(fill="x", pady=(16, 0))
@@ -575,10 +577,15 @@ class BrutalistTabs(tk.Frame):
 
 
 class ScrollableFrame(tk.Frame):
-    """Vertical scrollable container styled with Stitch MAIN_BG."""
+    """Vertical scrollable container styled with Stitch MAIN_BG and responsive resize hooks."""
 
     def __init__(self, parent: tk.Widget, bg: str = MAIN_BG, padding: int = 28) -> None:
         super().__init__(parent, bg=bg, bd=0, highlightthickness=0)
+
+        self._base_padding = padding
+        self._last_width: int = 0
+        self._resize_after_id: str | None = None
+        self._resize_callback: Callable[[int], None] | None = None
 
         self.canvas = tk.Canvas(self, bg=bg, bd=0, highlightthickness=0)
         self.scrollbar = tk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
@@ -594,6 +601,23 @@ class ScrollableFrame(tk.Frame):
         self.canvas.bind("<Configure>", self._on_canvas_configure)
         self._ensure_root_wheel_binding()
 
+    def set_resize_callback(self, callback: Callable[[int], None] | None) -> None:
+        """Register a debounced callback invoked with viewport width when resized."""
+        self._resize_callback = callback
+
+    def viewport_width(self, default: int = 1000) -> int:
+        """Return current inner viewport width in pixels, falling back before first layout."""
+        w = self.canvas.winfo_width()
+        if w > 10:
+            return w
+        if self._last_width > 10:
+            return self._last_width
+        root = self.winfo_toplevel()
+        rw = root.winfo_width()
+        if rw > 300:
+            return max(400, rw - 270)
+        return default
+
     def scroll_to_top(self) -> None:
         self.canvas.yview_moveto(0.0)
 
@@ -601,7 +625,31 @@ class ScrollableFrame(tk.Frame):
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
 
     def _on_canvas_configure(self, event: tk.Event) -> None:  # type: ignore[type-arg]
-        self.canvas.itemconfigure(self._window_id, width=event.width)
+        width = max(1, int(event.width))
+        self.canvas.itemconfigure(self._window_id, width=width)
+
+        # Tighten horizontal padding slightly on compact windows to maximize content room
+        target_pad = 16 if width < 720 else self._base_padding
+        if int(self.content.cget("padx")) != target_pad:
+            self.content.configure(padx=target_pad, pady=target_pad)
+
+        if width != self._last_width:
+            self._last_width = width
+            if self._resize_callback is not None:
+                if self._resize_after_id is not None:
+                    try:
+                        self.after_cancel(self._resize_after_id)
+                    except tk.TclError:
+                        pass
+                self._resize_after_id = self.after(
+                    50, lambda w=width: self._fire_resize(w)
+                )
+
+    def _fire_resize(self, width: int) -> None:
+        self._resize_after_id = None
+        if not self.winfo_exists() or self._resize_callback is None:
+            return
+        self._resize_callback(width)
 
     def _ensure_root_wheel_binding(self) -> None:
         root = self.winfo_toplevel()
@@ -630,6 +678,24 @@ class ScrollableFrame(tk.Frame):
         delta = int(-1 * (event.delta / 120)) if event.delta else 0
         if delta != 0:
             self.canvas.yview_scroll(delta, "units")
+
+
+def bind_dynamic_wrap(
+    label: tk.Label,
+    container: tk.Widget,
+    margin: int = 16,
+    min_wrap: int = 140,
+) -> None:
+    """Keep a tk.Label's wraplength synced to its container width so text never clips."""
+
+    def _update(event: tk.Event) -> None:  # type: ignore[type-arg]
+        if not label.winfo_exists():
+            return
+        target = max(min_wrap, int(event.width) - margin)
+        if int(label.cget("wraplength") or 0) != target:
+            label.configure(wraplength=target)
+
+    container.bind("<Configure>", _update, add="+")
 
 
 def _widget_bg(widget: tk.Misc) -> str:
