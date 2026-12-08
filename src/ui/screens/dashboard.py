@@ -15,6 +15,7 @@ from src.ui.components import (
     QuestCard,
     ScrollableFrame,
     SectionEyebrow,
+    bind_dynamic_wrap,
 )
 from src.ui.theme import (
     BORDER_WIDTH,
@@ -42,10 +43,28 @@ class DashboardScreen(tk.Frame):
     def __init__(self, parent: tk.Widget, app: BadQuesterApp) -> None:
         super().__init__(parent, bg=MAIN_BG, bd=0, highlightthickness=0)
         self.app = app
+        self._layout_mode: tuple[int, int, int] = (3, 2, 2)
         self.scroll = ScrollableFrame(self, bg=MAIN_BG, padding=28)
         self.scroll.pack(fill="both", expand=True)
+        self.scroll.set_resize_callback(self._on_viewport_resize)
+
+    @staticmethod
+    def _compute_layout_mode(width: int) -> tuple[int, int, int]:
+        """Return (progress_cols, workspace_cols, active_quest_cols) for viewport width."""
+        if width >= 1060:
+            return (3, 2, 2)
+        if width >= 820:
+            return (3, 2, 1)
+        return (1, 1, 1)
+
+    def _on_viewport_resize(self, width: int) -> None:
+        new_mode = self._compute_layout_mode(width)
+        if new_mode != self._layout_mode and self.app.current_screen_name == "dashboard":
+            self._layout_mode = new_mode
+            self.refresh()
 
     def on_show(self, **_context: object) -> None:
+        self._layout_mode = self._compute_layout_mode(self.scroll.viewport_width())
         self.refresh()
         self.scroll.scroll_to_top()
 
@@ -53,6 +72,9 @@ class DashboardScreen(tk.Frame):
         container = self.scroll.content
         for child in container.winfo_children():
             child.destroy()
+
+        prog_cols, ws_cols, aq_cols = self._compute_layout_mode(self.scroll.viewport_width())
+        self._layout_mode = (prog_cols, ws_cols, aq_cols)
 
         player = self.app.quest_service.get_player()
         summary = self.app.statistics_service.get_statistics_summary(recent_limit=5)
@@ -106,12 +128,15 @@ class DashboardScreen(tk.Frame):
 
         cards_row = tk.Frame(container, bg=MAIN_BG)
         cards_row.pack(fill="x", pady=(0, 24))
-        for col in range(3):
+        for col in range(prog_cols):
             cards_row.columnconfigure(col, weight=1, uniform="prog")
 
         # Card 1: Current Level & XP Progress
         lvl_card = BrutalistCard(cards_row, bg=CARD_BG, parent_bg=MAIN_BG, padding=18)
-        lvl_card.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        if prog_cols == 3:
+            lvl_card.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        else:
+            lvl_card.grid(row=0, column=0, sticky="nsew", pady=(0, 12))
 
         lvl_top = tk.Frame(lvl_card.body, bg=CARD_BG)
         lvl_top.pack(fill="x", pady=(0, 10))
@@ -169,7 +194,10 @@ class DashboardScreen(tk.Frame):
 
         # Card 2: Current & Longest Streak + Last 7 Days Strip
         streak_card = BrutalistCard(cards_row, bg=CARD_BG, parent_bg=MAIN_BG, padding=18)
-        streak_card.grid(row=0, column=1, sticky="nsew", padx=8)
+        if prog_cols == 3:
+            streak_card.grid(row=0, column=1, sticky="nsew", padx=8)
+        else:
+            streak_card.grid(row=1, column=0, sticky="nsew", pady=(0, 12))
 
         st_top = tk.Frame(streak_card.body, bg=CARD_BG)
         st_top.pack(fill="x", pady=(0, 10))
@@ -249,7 +277,10 @@ class DashboardScreen(tk.Frame):
 
         # Card 3: Total XP & Quest Completion Summary
         tot_card = BrutalistCard(cards_row, bg=CARD_BG, parent_bg=MAIN_BG, padding=18)
-        tot_card.grid(row=0, column=2, sticky="nsew", padx=(8, 0))
+        if prog_cols == 3:
+            tot_card.grid(row=0, column=2, sticky="nsew", padx=(8, 0))
+        else:
+            tot_card.grid(row=2, column=0, sticky="nsew")
 
         tot_top = tk.Frame(tot_card.body, bg=CARD_BG)
         tot_top.pack(fill="x", pady=(0, 10))
@@ -309,12 +340,18 @@ class DashboardScreen(tk.Frame):
         # ------------------------------------------------------------------
         main_grid = tk.Frame(container, bg=MAIN_BG)
         main_grid.pack(fill="x")
-        main_grid.columnconfigure(0, weight=3)
-        main_grid.columnconfigure(1, weight=2)
+        if ws_cols == 2:
+            main_grid.columnconfigure(0, weight=3)
+            main_grid.columnconfigure(1, weight=2)
+        else:
+            main_grid.columnconfigure(0, weight=1)
 
         # Left Column: Active Normal Quests Summary
         left_col = tk.Frame(main_grid, bg=MAIN_BG)
-        left_col.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+        if ws_cols == 2:
+            left_col.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+        else:
+            left_col.grid(row=0, column=0, sticky="nsew", pady=(0, 20))
 
         aq_hdr = tk.Frame(left_col, bg=MAIN_BG)
         aq_hdr.pack(fill="x", pady=(0, 10))
@@ -352,7 +389,7 @@ class DashboardScreen(tk.Frame):
                 fg=INK,
                 anchor="w",
             ).pack(fill="x")
-            tk.Label(
+            empty_desc = tk.Label(
                 empty_aq.body,
                 text=(
                     "Every great achievement starts with a single quest. "
@@ -363,8 +400,9 @@ class DashboardScreen(tk.Frame):
                 fg=MUTED_INK,
                 anchor="w",
                 justify="left",
-                wraplength=500,
-            ).pack(fill="x", pady=(6, 14))
+            )
+            empty_desc.pack(fill="x", pady=(6, 14))
+            bind_dynamic_wrap(empty_desc, empty_aq.body, margin=48, min_wrap=180)
             BrutalistButton(
                 empty_aq.body,
                 text="+ CREATE FIRST QUEST",
@@ -377,13 +415,13 @@ class DashboardScreen(tk.Frame):
         else:
             aq_grid = tk.Frame(left_col, bg=MAIN_BG)
             aq_grid.pack(fill="x")
-            aq_grid.columnconfigure(0, weight=1, uniform="dash_aq")
-            aq_grid.columnconfigure(1, weight=1, uniform="dash_aq")
+            for c_i in range(aq_cols):
+                aq_grid.columnconfigure(c_i, weight=1, uniform="dash_aq")
 
             for idx, quest in enumerate(active_quests[:4]):
                 qid = quest.id
-                row_i = idx // 2
-                col_i = idx % 2
+                row_i = idx // aq_cols
+                col_i = idx % aq_cols
                 card = QuestCard(
                     aq_grid,
                     title=quest.title,
@@ -424,11 +462,13 @@ class DashboardScreen(tk.Frame):
                     ],
                     parent_bg=MAIN_BG,
                 )
+                pad_l = 0 if col_i == 0 else 6
+                pad_r = 0 if col_i == aq_cols - 1 else 6
                 card.grid(
                     row=row_i,
                     column=col_i,
                     sticky="nsew",
-                    padx=(0 if col_i == 0 else 6, 0 if col_i == 1 else 6),
+                    padx=(pad_l, pad_r),
                     pady=(0, 12),
                 )
 
@@ -443,7 +483,10 @@ class DashboardScreen(tk.Frame):
 
         # Right Column: Daily Quests Summary + Recent Activity
         right_col = tk.Frame(main_grid, bg=MAIN_BG)
-        right_col.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
+        if ws_cols == 2:
+            right_col.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
+        else:
+            right_col.grid(row=1, column=0, sticky="nsew")
 
         # E. Daily Quests Summary Card
         daily_card = BrutalistCard(right_col, bg=CARD_BG, parent_bg=MAIN_BG, padding=18)

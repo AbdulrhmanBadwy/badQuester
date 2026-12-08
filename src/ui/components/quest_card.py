@@ -10,6 +10,7 @@ from src.ui.components.widgets import (
     BrutalistButton,
     BrutalistCard,
     BrutalistProgressBar,
+    bind_dynamic_wrap,
 )
 from src.ui.theme import (
     BORDER_WIDTH,
@@ -72,6 +73,11 @@ class QuestCard(BrutalistCard):
         top_row = tk.Frame(top_section, bg=surface_bg)
         top_row.pack(fill="x", pady=(0, 10))
 
+        xp_variant = "white" if completed_surface else "yellow"
+        BrutalistBadge(top_row, text=format_xp(xp_value, signed=True), variant=xp_variant).pack(
+            side="right", padx=(6, 0)
+        )
+
         tags_left = tk.Frame(top_row, bg=surface_bg)
         tags_left.pack(side="left", fill="x", expand=True)
 
@@ -89,12 +95,7 @@ class QuestCard(BrutalistCard):
                 side="left", padx=(0, 6)
             )
 
-        xp_variant = "white" if completed_surface else "yellow"
-        BrutalistBadge(top_row, text=format_xp(xp_value, signed=True), variant=xp_variant).pack(
-            side="right"
-        )
-
-        # 2. Title & Optional Description
+        # 2. Title & Optional Description (dynamically wrapped to card width)
         title_cursor = "hand2" if on_open is not None else "arrow"
         self.title_label = tk.Label(
             top_section,
@@ -108,6 +109,7 @@ class QuestCard(BrutalistCard):
             cursor=title_cursor,
         )
         self.title_label.pack(fill="x", anchor="w")
+        bind_dynamic_wrap(self.title_label, self.body, margin=36, min_wrap=160)
         if on_open is not None:
             self.title_label.bind("<Button-1>", lambda _e: on_open())
 
@@ -126,6 +128,7 @@ class QuestCard(BrutalistCard):
                 wraplength=wraplength,
             )
             desc_label.pack(fill="x", anchor="w", pady=(5, 0))
+            bind_dynamic_wrap(desc_label, self.body, margin=36, min_wrap=160)
 
         # Bottom Section (Progress Bar + Footer Divider + Status & Actions)
         bottom_section = tk.Frame(self.body, bg=surface_bg)

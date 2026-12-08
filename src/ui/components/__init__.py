@@ -11,6 +11,7 @@ from src.ui.components.widgets import (
     PageHeaderBanner,
     ScrollableFrame,
     SectionEyebrow,
+    bind_dynamic_wrap,
 )
 
 __all__ = [
@@ -24,4 +25,5 @@ __all__ = [
     "ScrollableFrame",
     "SectionEyebrow",
     "Sidebar",
+    "bind_dynamic_wrap",
 ]

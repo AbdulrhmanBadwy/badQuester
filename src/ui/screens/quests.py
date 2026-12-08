@@ -52,9 +52,13 @@ class QuestsScreen(tk.Frame):
         self.category_var = tk.StringVar(value="All Categories")
         self.difficulty_var = tk.StringVar(value="All Difficulties")
         self.daily_status_var = tk.StringVar(value="All Statuses")
+        self._grid_columns: int = self.GRID_COLUMNS
+        self._compact_controls: bool = False
+        self._compact_filters: bool = False
 
         self.scroll = ScrollableFrame(self, bg=MAIN_BG, padding=28)
         self.scroll.pack(fill="both", expand=True)
+        self.scroll.set_resize_callback(self._on_viewport_resize)
 
         self._build_static_chrome()
 
@@ -74,11 +78,11 @@ class QuestsScreen(tk.Frame):
         self.header.pack(fill="x", pady=(0, 18))
 
         # 2. Top Controls Row: Section Tabs (All / Normal / Daily / Completed) + Quick Create
-        top_controls = tk.Frame(container, bg=MAIN_BG)
-        top_controls.pack(fill="x", pady=(0, 14))
+        self.top_controls = tk.Frame(container, bg=MAIN_BG)
+        self.top_controls.pack(fill="x", pady=(0, 14))
 
         self.tabs = BrutalistTabs(
-            top_controls,
+            self.top_controls,
             tabs=[
                 ("all", "ALL (0)"),
                 ("normal", "NORMAL (0)"),
@@ -89,12 +93,10 @@ class QuestsScreen(tk.Frame):
             initial_key=self.active_tab,
             parent_bg=MAIN_BG,
         )
-        self.tabs.pack(side="left")
 
-        quick_btns = tk.Frame(top_controls, bg=MAIN_BG)
-        quick_btns.pack(side="right")
+        self.quick_btns = tk.Frame(self.top_controls, bg=MAIN_BG)
         BrutalistButton(
-            quick_btns,
+            self.quick_btns,
             text="+ NORMAL",
             command=lambda: self.app.navigate(
                 "quest_form", mode="create", quest_type="Normal", return_to="quests"
@@ -105,7 +107,7 @@ class QuestsScreen(tk.Frame):
             parent_bg=MAIN_BG,
         ).pack(side="left", padx=(0, 8))
         BrutalistButton(
-            quick_btns,
+            self.quick_btns,
             text="+ DAILY",
             command=lambda: self.app.navigate(
                 "quest_form", mode="create", quest_type="Daily", return_to="quests"
@@ -116,82 +118,79 @@ class QuestsScreen(tk.Frame):
             parent_bg=MAIN_BG,
         ).pack(side="left")
 
-        # 3. Filter Bar Card (Search + Category + Difficulty + Daily Status)
+        # 3. Filter Bar Card (Search + Category + Difficulty + Daily Status + Reset)
         self.filter_card = BrutalistCard(container, bg=CARD_BG, parent_bg=MAIN_BG, padding=14)
         self.filter_card.pack(fill="x", pady=(0, 18))
 
-        f_row = tk.Frame(self.filter_card.body, bg=CARD_BG)
-        f_row.pack(fill="x")
+        self.filter_grid = tk.Frame(self.filter_card.body, bg=CARD_BG)
+        self.filter_grid.pack(fill="x")
 
         # Search input
-        search_box = tk.Frame(f_row, bg=CARD_BG)
-        search_box.pack(side="left", padx=(0, 12))
+        self.search_box = tk.Frame(self.filter_grid, bg=CARD_BG)
         tk.Label(
-            search_box,
+            self.search_box,
             text="SEARCH",
             font=ThemeFonts.label_eyebrow(),
             bg=CARD_BG,
             fg=INK,
         ).pack(anchor="w", pady=(0, 3))
         search_entry = tk.Entry(
-            search_box,
+            self.search_box,
             textvariable=self.search_var,
             font=ThemeFonts.body_md(),
             bg=MAIN_BG,
             fg=INK,
             relief="flat",
-            width=24,
+            width=20,
             highlightbackground=INK,
             highlightcolor=INK,
             highlightthickness=BORDER_WIDTH,
         )
-        search_entry.pack(ipady=4)
+        search_entry.pack(fill="x", ipady=4)
         search_entry.bind("<KeyRelease>", lambda _e: self._render_list())
 
         # Category filter
-        cat_box = tk.Frame(f_row, bg=CARD_BG)
-        cat_box.pack(side="left", padx=(0, 12))
+        self.cat_box = tk.Frame(self.filter_grid, bg=CARD_BG)
         tk.Label(
-            cat_box,
+            self.cat_box,
             text="CATEGORY",
             font=ThemeFonts.label_eyebrow(),
             bg=CARD_BG,
             fg=INK,
         ).pack(anchor="w", pady=(0, 3))
         self.category_combo = ttk.Combobox(
-            cat_box,
+            self.cat_box,
             textvariable=self.category_var,
             values=["All Categories", *QUEST_CATEGORIES],
             state="readonly",
-            width=16,
+            width=15,
             font=ThemeFonts.body_md(),
         )
-        self.category_combo.pack(ipady=3)
+        self.category_combo.pack(fill="x", ipady=3)
         self.category_combo.bind("<<ComboboxSelected>>", lambda _e: self._render_list())
 
         # Difficulty filter
-        diff_box = tk.Frame(f_row, bg=CARD_BG)
-        diff_box.pack(side="left", padx=(0, 12))
+        self.diff_box = tk.Frame(self.filter_grid, bg=CARD_BG)
         tk.Label(
-            diff_box,
+            self.diff_box,
             text="DIFFICULTY",
             font=ThemeFonts.label_eyebrow(),
             bg=CARD_BG,
             fg=INK,
         ).pack(anchor="w", pady=(0, 3))
         self.difficulty_combo = ttk.Combobox(
-            diff_box,
+            self.diff_box,
             textvariable=self.difficulty_var,
             values=["All Difficulties", *DIFFICULTY_XP.keys()],
             state="readonly",
-            width=15,
+            width=14,
             font=ThemeFonts.body_md(),
         )
-        self.difficulty_combo.pack(ipady=3)
+        self.difficulty_combo.pack(fill="x", ipady=3)
         self.difficulty_combo.bind("<<ComboboxSelected>>", lambda _e: self._render_list())
 
         # Daily completion status filter (shown when Daily Quests tab is active)
-        self.daily_status_box = tk.Frame(f_row, bg=CARD_BG)
+        self.daily_status_box = tk.Frame(self.filter_grid, bg=CARD_BG)
         tk.Label(
             self.daily_status_box,
             text="TODAY'S STATUS",
@@ -204,32 +203,71 @@ class QuestsScreen(tk.Frame):
             textvariable=self.daily_status_var,
             values=list(self.DAILY_STATUS_OPTIONS),
             state="readonly",
-            width=17,
+            width=16,
             font=ThemeFonts.body_md(),
         )
-        self.daily_status_combo.pack(ipady=3)
+        self.daily_status_combo.pack(fill="x", ipady=3)
         self.daily_status_combo.bind("<<ComboboxSelected>>", lambda _e: self._render_list())
 
         # Reset filters button
+        self.reset_btn_wrap = tk.Frame(self.filter_grid, bg=CARD_BG)
         BrutalistButton(
-            f_row,
+            self.reset_btn_wrap,
             text="RESET",
             command=self._reset_filters,
             variant="secondary",
             padx=10,
             pady=5,
             parent_bg=CARD_BG,
-        ).pack(side="right", anchor="s")
+        ).pack(anchor="e")
 
         # 4. Dynamic Cards Grid Container
         self.list_container = tk.Frame(container, bg=MAIN_BG)
         self.list_container.pack(fill="x")
+
+        self._apply_responsive_chrome(self.scroll.viewport_width())
+
+    def _on_viewport_resize(self, width: int) -> None:
+        if self.app.current_screen_name != "quests":
+            return
+        new_cols = 2 if width >= 860 else 1
+        new_compact_ctrl = width < 820
+        new_compact_filt = width < 960
+        chrome_changed = (
+            new_compact_ctrl != self._compact_controls
+            or new_compact_filt != self._compact_filters
+        )
+        grid_changed = new_cols != self._grid_columns
+
+        if chrome_changed:
+            self._apply_responsive_chrome(width)
+        if grid_changed:
+            self._grid_columns = new_cols
+            self._render_list()
+
+    def _apply_responsive_chrome(self, width: int) -> None:
+        self._compact_controls = width < 820
+        self._compact_filters = width < 960
+        self._grid_columns = 2 if width >= 860 else 1
+
+        # Layout top controls (tabs + quick create)
+        self.tabs.pack_forget()
+        self.quick_btns.pack_forget()
+        if self._compact_controls:
+            self.tabs.pack(anchor="w", pady=(0, 8))
+            self.quick_btns.pack(anchor="w")
+        else:
+            self.quick_btns.pack(side="right")
+            self.tabs.pack(side="left")
+
+        self._sync_filter_controls()
 
     def on_show(self, **context: object) -> None:
         tab = context.get("tab")
         if isinstance(tab, str) and tab in ("all", "normal", "daily", "history"):
             self.active_tab = tab
             self.tabs.select(tab, notify=False)
+        self._apply_responsive_chrome(self.scroll.viewport_width())
         self.refresh()
         self.scroll.scroll_to_top()
 
@@ -255,10 +293,44 @@ class QuestsScreen(tk.Frame):
         self._render_list()
 
     def _sync_filter_controls(self) -> None:
-        if self.active_tab == "daily":
-            self.daily_status_box.pack(side="left", padx=(0, 12))
+        for w in (
+            self.search_box,
+            self.cat_box,
+            self.diff_box,
+            self.daily_status_box,
+            self.reset_btn_wrap,
+        ):
+            w.grid_forget()
+
+        for col in range(5):
+            self.filter_grid.columnconfigure(col, weight=0)
+
+        show_daily = self.active_tab == "daily"
+        if not self._compact_filters:
+            # Single horizontal row on wide windows
+            self.filter_grid.columnconfigure(0, weight=2)
+            self.filter_grid.columnconfigure(1, weight=1)
+            self.filter_grid.columnconfigure(2, weight=1)
+            self.search_box.grid(row=0, column=0, sticky="ew", padx=(0, 10))
+            self.cat_box.grid(row=0, column=1, sticky="ew", padx=(0, 10))
+            self.diff_box.grid(row=0, column=2, sticky="ew", padx=(0, 10))
+            if show_daily:
+                self.filter_grid.columnconfigure(3, weight=1)
+                self.daily_status_box.grid(row=0, column=3, sticky="ew", padx=(0, 10))
+                self.reset_btn_wrap.grid(row=0, column=4, sticky="se")
+            else:
+                self.reset_btn_wrap.grid(row=0, column=3, sticky="se")
         else:
-            self.daily_status_box.pack_forget()
+            # 2-row compact grid on smaller windows so nothing clips
+            self.filter_grid.columnconfigure(0, weight=1)
+            self.filter_grid.columnconfigure(1, weight=1)
+            self.filter_grid.columnconfigure(2, weight=0)
+            self.search_box.grid(row=0, column=0, columnspan=2, sticky="ew", padx=(0, 10), pady=(0, 10))
+            self.reset_btn_wrap.grid(row=0, column=2, sticky="se", pady=(0, 10))
+            self.cat_box.grid(row=1, column=0, sticky="ew", padx=(0, 10))
+            self.diff_box.grid(row=1, column=1, columnspan=2, sticky="ew")
+            if show_daily:
+                self.daily_status_box.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(10, 0))
 
     def _update_tab_counts(self) -> None:
         normal_count = len(self.app.quest_service.get_active_quests())
@@ -305,9 +377,12 @@ class QuestsScreen(tk.Frame):
         self,
         card_factories: list[Callable[[tk.Widget], QuestCard]],
     ) -> None:
-        cols = self.GRID_COLUMNS
-        for col in range(cols):
-            self.list_container.columnconfigure(col, weight=1, uniform="quest_grid")
+        cols = self._grid_columns
+        for col in range(2):
+            if col < cols:
+                self.list_container.columnconfigure(col, weight=1, uniform="quest_grid")
+            else:
+                self.list_container.columnconfigure(col, weight=0, uniform="")
 
         for idx, factory in enumerate(card_factories):
             row = idx // cols

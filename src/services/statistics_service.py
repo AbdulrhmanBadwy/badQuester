@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, datetime
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 
 from src.models.daily_quest import DailyQuest
 from src.models.quest import DIFFICULTY_XP, QUEST_CATEGORIES
@@ -30,6 +30,27 @@ class ActivityItem:
 
 
 @dataclass(frozen=True)
+class DailyActivityPoint:
+    """Single day bucket for the 7-day weekly activity bar chart."""
+
+    day_label: str  # "MON".."SUN"
+    iso_date: str
+    count: int
+    is_today: bool
+    is_weekend: bool
+
+
+@dataclass(frozen=True)
+class WeeklyXPPoint:
+    """Single ISO-week bucket for the 6-week XP history bar chart."""
+
+    week_label: str  # e.g. "W49"
+    xp: int
+    is_current_week: bool
+    is_peak: bool
+
+
+@dataclass(frozen=True)
 class StatisticsSummary:
     """Complete calculated statistics snapshot for Dashboard and Statistics screens."""
 
@@ -45,6 +66,14 @@ class StatisticsSummary:
     completions_by_category: dict[str, int]
     completions_by_difficulty: dict[str, int]
     recent_activity: list[ActivityItem]
+    xp_last_7_days: int = 0
+    completion_rate: float = 0.0
+    completions_last_30_days: int = 0
+    best_streak_label: str = "ALL-TIME"
+    weekly_activity: list[DailyActivityPoint] = field(default_factory=list)
+    weekly_activity_avg: float = 0.0
+    xp_history_6_weeks: list[WeeklyXPPoint] = field(default_factory=list)
+    xp_history_peak: int = 0
 
 
 class StatisticsService:
@@ -148,6 +177,118 @@ class StatisticsService:
             return items[:limit]
         return items
 
+    @staticmethod
+    def _collect_completion_events(data: AppData) -> list[tuple[date, int]]:
+        """Return (local_date, xp_awarded) tuples for all normal and daily completions."""
+        events: list[tuple[date, int]] = []
+        for record in data.quest_history:
+            events.append((datetime.fromisoformat(record.completed_at).date(), record.xp_awarded))
+        for record in data.daily_completions:
+            events.append((date.fromisoformat(record.completed_date), record.xp_awarded))
+        return events
+
+    @classmethod
+    def calculate_weekly_activity(
+        cls,
+        data: AppData,
+        today: date | datetime | str | None = None,
+    ) -> tuple[list[DailyActivityPoint], float]:
+        """Calculate Mon..Sun daily completion counts for the week containing `today`."""
+        ref_today = StreakService._resolve_today(today)
+        monday = ref_today - timedelta(days=ref_today.weekday())
+        day_labels = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
+
+        counts_by_day: dict[date, int] = {}
+        for event_date, _xp in cls._collect_completion_events(data):
+            counts_by_day[event_date] = counts_by_day.get(event_date, 0) + 1
+
+        points: list[DailyActivityPoint] = []
+        total_week = 0
+        for offset in range(7):
+            day = monday + timedelta(days=offset)
+            count = counts_by_day.get(day, 0)
+            total_week += count
+            points.append(
+                DailyActivityPoint(
+                    day_label=day_labels[offset],
+                    iso_date=day.isoformat(),
+                    count=count,
+                    is_today=(day == ref_today),
+                    is_weekend=(offset >= 5),
+                )
+            )
+        return points, total_week / 7.0
+
+    @classmethod
+    def calculate_xp_history_6_weeks(
+        cls,
+        data: AppData,
+        today: date | datetime | str | None = None,
+    ) -> tuple[list[WeeklyXPPoint], int]:
+        """Calculate XP totals for the 6 ISO weeks ending with `today`'s ISO week."""
+        ref_today = StreakService._resolve_today(today)
+        current_monday = ref_today - timedelta(days=ref_today.weekday())
+        week_mondays = [current_monday - timedelta(weeks=5 - idx) for idx in range(6)]
+        xp_by_monday: dict[date, int] = {m: 0 for m in week_mondays}
+
+        for event_date, xp in cls._collect_completion_events(data):
+            event_monday = event_date - timedelta(days=event_date.weekday())
+            if event_monday in xp_by_monday:
+                xp_by_monday[event_monday] += xp
+
+        raw_values = [xp_by_monday[m] for m in week_mondays]
+        peak_xp = max(raw_values) if raw_values else 0
+
+        # Highlight the earliest peak week if peak_xp > 0 (preferring a non-current week if tied,
+        # matching Stitch where current week uses ink and peak week uses yellow).
+        peak_idx: int | None = None
+        if peak_xp > 0:
+            non_current_peaks = [
+                idx for idx, val in enumerate(raw_values[:-1]) if val == peak_xp
+            ]
+            if non_current_peaks:
+                peak_idx = non_current_peaks[-1]
+            else:
+                peak_idx = 5
+
+        points: list[WeeklyXPPoint] = []
+        for idx, monday in enumerate(week_mondays):
+            iso_week = monday.isocalendar().week
+            points.append(
+                WeeklyXPPoint(
+                    week_label=f"W{iso_week:02d}",
+                    xp=raw_values[idx],
+                    is_current_week=(idx == 5),
+                    is_peak=(idx == peak_idx),
+                )
+            )
+        return points, peak_xp
+
+    @staticmethod
+    def calculate_best_streak_label(data: AppData) -> str:
+        """Return 'MMM YYYY' for when the longest streak ended, or 'ALL-TIME' if empty."""
+        unique_dates = StreakService.collect_unique_completion_dates(
+            quest_history=data.quest_history,
+            daily_completions=data.daily_completions,
+        )
+        if not unique_dates:
+            return "ALL-TIME"
+
+        longest = 1
+        best_end = unique_dates[0]
+        current_run = 1
+        for idx in range(1, len(unique_dates)):
+            if unique_dates[idx] - unique_dates[idx - 1] == timedelta(days=1):
+                current_run += 1
+                if current_run >= longest:
+                    longest = current_run
+                    best_end = unique_dates[idx]
+            else:
+                current_run = 1
+                if longest == 1:
+                    best_end = unique_dates[idx]
+        return best_end.strftime("%b %Y").upper()
+
     @classmethod
     def calculate_summary_from_data(
         cls,
@@ -172,6 +313,27 @@ class StatisticsService:
 
         completed_normal = len(data.quest_history)
         daily_count = len(data.daily_completions)
+        total_completions = completed_normal + daily_count
+
+        events = cls._collect_completion_events(data)
+        cutoff_7d = ref_today - timedelta(days=6)
+        cutoff_30d = ref_today - timedelta(days=29)
+        xp_last_7_days = sum(
+            xp for ev_date, xp in events if cutoff_7d <= ev_date <= ref_today
+        )
+        completions_last_30_days = sum(
+            1 for ev_date, _xp in events if cutoff_30d <= ev_date <= ref_today
+        )
+
+        pending_daily_today = max(0, len(active_daily_ids) - active_daily_completed_today)
+        total_tracked = total_completions + len(data.quests) + pending_daily_today
+        completion_rate = (
+            (total_completions / total_tracked * 100.0) if total_tracked > 0 else 0.0
+        )
+
+        weekly_activity, weekly_avg = cls.calculate_weekly_activity(data, today=ref_today)
+        xp_history, xp_peak = cls.calculate_xp_history_6_weeks(data, today=ref_today)
+        best_streak_label = cls.calculate_best_streak_label(data)
 
         return StatisticsSummary(
             level_progress=level_progress,
@@ -182,10 +344,18 @@ class StatisticsService:
             daily_completions_today=len(completed_today_records),
             completed_normal_quests=completed_normal,
             daily_completions_count=daily_count,
-            total_completions=completed_normal + daily_count,
+            total_completions=total_completions,
             completions_by_category=cls.calculate_category_counts(data),
             completions_by_difficulty=cls.calculate_difficulty_counts(data),
             recent_activity=cls.build_recent_activity(data, limit=recent_limit),
+            xp_last_7_days=xp_last_7_days,
+            completion_rate=completion_rate,
+            completions_last_30_days=completions_last_30_days,
+            best_streak_label=best_streak_label,
+            weekly_activity=weekly_activity,
+            weekly_activity_avg=weekly_avg,
+            xp_history_6_weeks=xp_history,
+            xp_history_peak=xp_peak,
         )
 
     # ------------------------------------------------------------------
