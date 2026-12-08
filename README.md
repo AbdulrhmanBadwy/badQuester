@@ -1,13 +1,14 @@
-# badQuester v1.0
+# badQuester v1.1
 
 A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkinter** that turns everyday tasks and recurring habits into structured quests with fixed XP rewards, linear leveling, and calendar-based streaks.
 
-**Version:** 1.0 · **Data schema:** 1 · **Status:** Version 1 is implemented; future features below are proposals, not part of this release.
+**Version:** 1.1.0 · **Data schema:** 1 · **Status:** Released (`v1.1.0`) — see the Roadmap below for features planned in upcoming releases.
 
 ---
 
-## Version 1 Features
+## Implemented Features (v1.0 & v1.1)
 
+### Core Productivity & Gamification (v1.0)
 - **Dashboard:** Player progress card (Level, Total XP, progress bar, XP to next level), Daily Streak card with a 7-day completion strip, Active Normal Quests summary, Daily Progress checklist, and Recent Activity feed.
 - **Normal Quests:** Create, edit, inspect, filter (search, category, difficulty), delete, and complete one-time quests. Completing a normal quest archives an immutable snapshot in Completed History.
 - **Daily Quests:** Create, edit, inspect, filter (including today's completion status), complete once per local calendar day, deactivate (preserving past completions), and reactivate recurring daily quests.
@@ -15,18 +16,27 @@ A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkin
 - **Fixed XP & Level Progression:**
   - `Easy` = **10 XP**, `Medium` = **25 XP**, `Hard` = **50 XP** (non-customizable).
   - Linear **100 XP per level** (`0–99` = Level 1, `100–199` = Level 2, etc.) with multi-level jump support and level-up notifications.
-- **Streaks & Telemetry:**
-  - Local calendar-day streaks counting both normal and daily quest completions (multiple completions on the same day count as 1 streak day; missing a full calendar day resets Current Streak to `0` while preserving Longest Streak).
-  - Full **Statistics & Progress** screen showing KPI cards, XP breakdown, category & difficulty distributions, and recent completion timeline.
+- **Streaks:** Local calendar-day streaks counting both normal and daily quest completions (multiple completions on the same day count as 1 streak day; missing a full calendar day resets Current Streak to `0` while preserving Longest Streak).
 - **Settings & Safe JSON Persistence:**
   - Single-file UTF-8 JSON storage (`data.json`, schema version `1`) with atomic writes and strict corruption protection (corrupted files are never silently overwritten).
   - Edit player display name, export a validated JSON backup, or reset all progress with explicit confirmation.
 
-## Next Feature
+### New in v1.1.0
+- **Redesigned Statistics & Progress Screen:** Modeled directly after the Google Stitch Neo-Brutalist layout — featuring a 6-card KPI strip (`TOTAL XP` with weekly delta, `LEVEL`, `COMPLETED`, `COMPLETION %`, `STREAK`, `BEST STREAK`), **Weekly Activity (Mon–Sun)** bar chart, **6-Week XP History** bar chart, sorted **Category Distribution** bars, and a vertical-rail **Activity Timeline** with quick link to history.
+- **Adaptive / Responsive UI:** Dynamic text wrapping and responsive multi-column breakpoints across all 6 screens so layouts scale cleanly from compact windows (`820×600`) up to full-screen displays without clipping or overlapping controls.
+- **Seamless In-Place Windows Upgrades & Automated Releases:** Installing a newer release automatically closes any running instance, updates in the same directory, and preserves `%APPDATA%\badQuester\data.json`. Tagged releases (`v*`) automatically build and publish Windows installers via GitHub Actions.
 
-The next feature candidate is an **Achievements & Milestones** system, which is intentionally outside v1 scope. It could award badges for milestones such as reaching a level or maintaining a streak. This is a proposal for a future release, not functionality currently available.
+---
 
-Other ideas listed in the implementation plan include multiple player profiles, cloud sync, subtasks, deadlines, priorities, and notifications.
+## Roadmap (Planned for Next Releases)
+
+The following features are planned for upcoming versions (not yet implemented in v1.1.0):
+
+- [ ] **Quest Deadlines & Urgency Progress Bar:** Add optional deadlines to quests with a countdown progress bar showing remaining time (e.g., days left) and red urgency highlighting when a deadline is imminent (e.g., 1 day remaining or overdue).
+- [ ] **Achievements System:** Unlockable milestones and badges for level targets, streak milestones, and quest completion feats (following the Stitch Achievements design).
+- [ ] **Sound & Celebration Feedback:** Tactile audio feedback with distinct sounds for regular UI clicks, quest deletion, and quest completion — paired with a celebration effect when completing quests or leveling up.
+- [ ] **Optional Subtasks with Split XP:** Allow quests to optionally include subtasks (matching the Stitch design), automatically dividing the quest's XP reward (e.g., `25 XP`) across its subtasks as each one is checked off.
+- [ ] **Optional Multi-Day Quest Timeline:** Support optional start-to-end date ranges on longer quests so subtasks can be tracked over a defined timeframe (both timelines and subtasks remain optional per quest).
 
 ---
 
@@ -66,14 +76,16 @@ python -m unittest discover -s tests -v
 
 ## Install on Windows
 
-The Windows installer creates a Start Menu shortcut and can optionally create a desktop shortcut. It installs per-user and does not require administrator access. The app stores your save data at `%APPDATA%\badQuester\data.json`; uninstalling the app leaves that data in place.
+Download the latest Windows setup installer (`badQuester-setup-1.1.0.exe`) directly from the [GitHub Releases](https://github.com/AbdulrhmanBadwy/badQuester/releases/latest) page.
+
+The Windows installer creates a Start Menu shortcut and can optionally create a desktop shortcut. It installs per-user and does not require administrator access. The app stores your save data at `%APPDATA%\badQuester\data.json`; upgrading over an older version (e.g., `v1.0.0` → `v1.1.0`) or uninstalling the app preserves your saved data automatically.
 
 To build the installer from the repository:
 
 1. Install [Inno Setup](https://jrsoftware.org/isinfo.php).
 2. Install the build dependency: `python -m pip install -r requirements-build.txt`.
 3. Run `.\build_windows.ps1` from PowerShell in the repository directory.
-4. Run `dist\installer\badQuester-setup-1.0.0.exe` and follow the setup prompts.
+4. Run `dist\installer\badQuester-setup-1.1.0.exe` and follow the setup prompts.
 
 The script also creates `dist\badQuester.exe`. The installer and executable are local build outputs and are not checked into the repository.
 
@@ -166,6 +178,9 @@ badQuester/
 ├── build_windows.ps1                    # Build the Windows executable and installer
 ├── installer/
 │   └── badQuester.iss                   # Inno Setup installer definition
+├── .github/
+│   └── workflows/
+│       └── release.yml                  # Automated Windows build & GitHub Release workflow
 ├── README.md                            # Project documentation & usage guide
 ├── assets/
 │   └── icons/
