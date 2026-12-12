@@ -39,9 +39,9 @@ class TestPhase6UINavigation(unittest.TestCase):
             self.app.destroy()
         self._tmp_dir.cleanup()
 
-    def test_single_window_and_all_six_screens_navigable(self) -> None:
+    def test_single_window_and_all_seven_screens_navigable(self) -> None:
         self.assertEqual(self.app.current_screen_name, "dashboard")
-        self.assertEqual(len(self.app.screens), 6)
+        self.assertEqual(len(self.app.screens), 7)
 
         for screen_name in BadQuesterApp.SCREEN_NAMES:
             self.app.navigate(screen_name)

@@ -1,0 +1,350 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QUEST — Quest Details</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="e6b9a6093faab8d7===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'main-bg': '#FAF7F0',
+        'card-bg': '#FFFFFF',
+        'secondary-bg': '#F3F4F6',
+        'ink': '#0A0A0A',
+        'on-ink': '#FFFFFF',
+        'primary-yellow': '#FFD400',
+        'on-primary-yellow': '#0A0A0A',
+        'secondary-blue': '#2563EB',
+        'on-secondary-blue': '#FFFFFF',
+        'success-green': '#16A34A',
+        'success-bg': '#DCFCE7',
+        'on-success-bg': '#0A0A0A',
+        'error-red': '#DC2626',
+        'on-error-red': '#FFFFFF',
+        'error-bg': '#FEE2E2',
+        'on-error-bg': '#0A0A0A',
+      },
+      borderRadius: {
+        'none': '0px',
+        'DEFAULT': '0px',
+        'sm': '0px',
+        'md': '0px',
+        'lg': '0px',
+        'xl': '0px',
+        'full': '0px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Space Grotesk"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-1px', fontWeight: '800' }],
+        'display-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-eyebrow': ['11px', { lineHeight: '16px', letterSpacing: '1.5px', fontWeight: '700' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.25px', fontWeight: '700' }],
+        'mono-lg': ['28px', { lineHeight: '32px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'mono-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=Space+Grotesk:wght@700;800&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-main-bg text-ink font-body antialiased selection:bg-primary-yellow selection:text-ink">
+  <div class="min-h-screen flex flex-col lg:flex-row">
+
+    <div id="sidebar-backdrop" class="hidden fixed inset-0 bg-ink/40 z-30 lg:hidden" onclick="toggleSidebar()"></div>
+
+    <!-- Persistent Left Sidebar -->
+    <aside id="app-sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 min-h-screen bg-card-bg border-r-2 border-ink flex flex-col justify-between shrink-0 transform -translate-x-full lg:translate-x-0 transition-transform duration-state-change">
+      <div>
+        <div class="p-6 border-b-2 border-ink flex items-center justify-between">
+          <a href="../dashboard/Dashboard.html" class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-ink text-primary-yellow border-2 border-ink flex items-center justify-center shadow-[2px_2px_0px_#FFD400]">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter">
+                <polygon points="12 2 22 12 12 22 2 12 12 2"></polygon>
+                <rect x="9" y="9" width="6" height="6" fill="currentColor"></rect>
+              </svg>
+            </div>
+            <div>
+              <span class="font-display text-headline-md tracking-tight block leading-none" data-design-text-token="headline-md">QUEST</span>
+              <span class="font-mono text-mono-sm text-ink block mt-1" data-design-text-token="mono-sm">CMD v2.4</span>
+            </div>
+          </a>
+          <button type="button" class="lg:hidden p-1.5 border-2 border-ink bg-card-bg" onclick="toggleSidebar()" aria-label="Close navigation">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+
+        <nav aria-label="Primary Navigation" class="p-4 flex flex-col gap-2">
+          <a href="../dashboard/Dashboard.html" class="flex items-center gap-3 px-4 py-3 bg-card-bg text-ink border-2 border-transparent hover:border-ink hover:bg-secondary-bg font-label text-label-md uppercase transition-colors duration-state-change">
+            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
+            <span data-design-text-token="label-md">Dashboard</span>
+          </a>
+          <a href="../quest-management/QuestManagement.html" class="flex items-center gap-3 px-4 py-3 bg-primary-yellow text-on-primary-yellow border-2 border-ink shadow-[2px_2px_0px_#0A0A0A] font-label text-label-md uppercase">
+            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="12" cy="12" r="10"></circle><line x1="22" y1="12" x2="18" y2="12"></line><line x1="6" y1="12" x2="2" y2="12"></line><line x1="12" y1="6" x2="12" y2="2"></line><line x1="12" y1="22" x2="12" y2="18"></line></svg>
+            <span data-design-text-token="label-md">My Quests</span>
+          </a>
+          <a href="../statistics/StatisticsProgress.html" class="flex items-center gap-3 px-4 py-3 bg-card-bg text-ink border-2 border-transparent hover:border-ink hover:bg-secondary-bg font-label text-label-md uppercase transition-colors duration-state-change">
+            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+            <span data-design-text-token="label-md">Statistics</span>
+          </a>
+          <a href="../achievements/Achievements.html" class="flex items-center gap-3 px-4 py-3 bg-card-bg text-ink border-2 border-transparent hover:border-ink hover:bg-secondary-bg font-label text-label-md uppercase transition-colors duration-state-change">
+            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"></path></svg>
+            <span data-design-text-token="label-md">Achievements</span>
+          </a>
+          <a href="../settings/Settings.html" class="flex items-center gap-3 px-4 py-3 bg-card-bg text-ink border-2 border-transparent hover:border-ink hover:bg-secondary-bg font-label text-label-md uppercase transition-colors duration-state-change">
+            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            <span data-design-text-token="label-md">Settings</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-4 border-t-2 border-ink bg-main-bg">
+        <div class="p-3 bg-card-bg border-2 border-ink shadow-[2px_2px_0px_#0A0A0A]">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-headline text-label-eyebrow uppercase" data-design-text-token="label-eyebrow">OPERATOR LVL 14</span>
+            <span class="font-mono text-mono-sm bg-primary-yellow px-1.5 py-0.5 border border-ink tabular-nums" data-design-text-token="mono-sm">78%</span>
+          </div>
+          <div class="w-full h-2.5 bg-secondary-bg border-2 border-ink mb-2">
+            <div class="h-full bg-primary-yellow border-r-2 border-ink" style="width: 78%;"></div>
+          </div>
+          <div class="flex items-center justify-between font-mono text-mono-sm tabular-nums">
+            <span data-design-text-token="mono-sm">12,450 XP</span>
+            <span data-design-text-token="mono-sm">18D STREAK</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+      <!-- Contextual Header -->
+      <header class="bg-card-bg border-b-2 border-ink px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <button type="button" onclick="toggleSidebar()" class="lg:hidden p-2 bg-card-bg border-2 border-ink shadow-[2px_2px_0px_#0A0A0A]" aria-label="Open navigation">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          <a href="../quest-management/QuestManagement.html" class="inline-flex items-center gap-2 px-3 py-1.5 bg-card-bg border-2 border-ink shadow-[2px_2px_0px_#0A0A0A] hover:bg-primary-yellow font-mono text-mono-sm uppercase">
+            <span data-design-text-token="mono-sm">&lt;- BACK TO QUESTS</span>
+          </a>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <a href="../create-quest/CreateEditQuest.html" class="px-4 py-2 bg-card-bg border-2 border-ink shadow-[2px_2px_0px_#0A0A0A] hover:bg-secondary-bg font-label text-label-md uppercase">
+            <span data-design-text-token="label-md">Edit</span>
+          </a>
+          <button type="button" onclick="document.getElementById(&#39;delete-modal&#39;).classList.remove(&#39;hidden&#39;)" class="px-4 py-2 bg-error-red text-on-error-red border-2 border-ink shadow-[2px_2px_0px_#0A0A0A] hover:bg-ink font-label text-label-md uppercase cursor-pointer">
+            <span data-design-text-token="label-md">Delete</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Workspace -->
+      <main class="flex-1 p-6 lg:p-8 max-w-[1040px] w-full mx-auto flex flex-col gap-6">
+
+        <!-- Completed Success State Banner (toggled on Complete Quest) -->
+        <section id="quest-success-banner" class="hidden bg-success-bg border-2 border-ink shadow-[4px_4px_0px_#0A0A0A] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div class="w-12 h-12 bg-success-green text-on-ink border-2 border-ink flex items-center justify-center shrink-0">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            </div>
+            <div>
+              <span class="font-headline text-label-eyebrow uppercase" data-design-text-token="label-eyebrow">MISSION ACCOMPLISHED</span>
+              <h2 class="font-headline text-headline-md uppercase" data-design-text-token="headline-md">QUEST COMPLETED · +350 XP AWARDED</h2>
+            </div>
+          </div>
+          <span class="px-4 py-2 bg-card-bg border-2 border-ink font-mono text-mono-md tabular-nums shrink-0" data-design-text-token="mono-md">TOTAL: 12,800 XP</span>
+        </section>
+
+        <!-- Quest Header Card -->
+        <section class="bg-card-bg border-2 border-ink shadow-[4px_4px_0px_#0A0A0A] p-6 lg:p-8 flex flex-col gap-6">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-1 bg-error-bg text-on-error-bg border-2 border-ink font-mono text-mono-sm uppercase" data-design-text-token="mono-sm">HIGH PRIORITY</span>
+              <span class="px-2.5 py-1 bg-secondary-bg text-ink border-2 border-ink font-mono text-mono-sm uppercase" data-design-text-token="mono-sm">ENGINEERING</span>
+              <span id="status-badge" class="px-2.5 py-1 bg-secondary-blue text-on-secondary-blue border-2 border-ink font-mono text-mono-sm uppercase" data-design-text-token="mono-sm">ACTIVE</span>
+            </div>
+            <span class="px-3 py-1.5 bg-primary-yellow border-2 border-ink font-mono text-mono-md tabular-nums" data-design-text-token="mono-md">+350 XP REWARD</span>
+          </div>
+
+          <div>
+            <h1 class="font-display text-display-lg-mobile md:text-display-lg uppercase tracking-tight mb-3" data-design-text-token="display-lg">
+              SHIP API V2 RATE LIMITER
+            </h1>
+            <p class="font-body text-body-lg text-ink max-w-prose text-pretty" data-design-text-token="body-lg">
+              Implement Redis token-bucket middleware across all public REST endpoints, add per-tenant burst quotas, and verify 99.9th percentile latency under 10k req/s load testing before the Q4 release freeze.
+            </p>
+          </div>
+
+          <!-- Metadata Grid -->
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t-2 border-ink">
+            <div>
+              <span class="font-headline text-label-eyebrow uppercase block" data-design-text-token="label-eyebrow">CREATED</span>
+              <span class="font-mono text-mono-md tabular-nums" data-design-text-token="mono-md">NOV 28, 2026</span>
+            </div>
+            <div>
+              <span class="font-headline text-label-eyebrow uppercase block" data-design-text-token="label-eyebrow">DEADLINE</span>
+              <span class="font-mono text-mono-md tabular-nums" data-design-text-token="mono-md">DEC 06, 2026</span>
+            </div>
+            <div>
+              <span class="font-headline text-label-eyebrow uppercase block" data-design-text-token="label-eyebrow">PROGRESS</span>
+              <span id="progress-text" class="font-mono text-mono-md tabular-nums" data-design-text-token="mono-md">75%</span>
+            </div>
+            <div>
+              <span class="font-headline text-label-eyebrow uppercase block" data-design-text-token="label-eyebrow">SUBTASKS</span>
+              <span id="subtasks-count" class="font-mono text-mono-md tabular-nums" data-design-text-token="mono-md">3 / 4 DONE</span>
+            </div>
+          </div>
+
+          <div class="w-full h-4 bg-secondary-bg border-2 border-ink">
+            <div id="progress-bar" class="h-full bg-primary-yellow border-r-2 border-ink transition-all duration-state-change" style="width: 75%;"></div>
+          </div>
+        </section>
+
+        <!-- Subtasks Checklist -->
+        <section class="bg-card-bg border-2 border-ink shadow-[4px_4px_0px_#0A0A0A] p-6 lg:p-8 flex flex-col gap-4">
+          <div class="flex items-center justify-between border-b-2 border-ink pb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 bg-primary-yellow border-2 border-ink inline-block"></span>
+              <h2 class="font-headline text-label-eyebrow uppercase" data-design-text-token="label-eyebrow">SUBTASKS CHECKLIST</h2>
+            </div>
+            <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">CLICK TO TOGGLE</span>
+          </div>
+
+          <ul class="flex flex-col gap-3" id="subtask-list">
+            <li class="flex items-center gap-4 p-4 bg-success-bg border-2 border-ink">
+              <input type="checkbox" checked onchange="recalcProgress()" class="subtask-cb w-5 h-5 text-ink border-2 border-ink rounded-none focus:ring-0 cursor-pointer">
+              <span class="font-body text-body-md line-through flex-1" data-design-text-token="body-md">Design Redis Lua script for atomic token-bucket refill</span>
+              <span class="font-mono text-mono-sm uppercase" data-design-text-token="mono-sm">DONE</span>
+            </li>
+            <li class="flex items-center gap-4 p-4 bg-success-bg border-2 border-ink">
+              <input type="checkbox" checked onchange="recalcProgress()" class="subtask-cb w-5 h-5 text-ink border-2 border-ink rounded-none focus:ring-0 cursor-pointer">
+              <span class="font-body text-body-md line-through flex-1" data-design-text-token="body-md">Wire middleware into Express &amp; gRPC gateway</span>
+              <span class="font-mono text-mono-sm uppercase" data-design-text-token="mono-sm">DONE</span>
+            </li>
+            <li class="flex items-center gap-4 p-4 bg-success-bg border-2 border-ink">
+              <input type="checkbox" checked onchange="recalcProgress()" class="subtask-cb w-5 h-5 text-ink border-2 border-ink rounded-none focus:ring-0 cursor-pointer">
+              <span class="font-body text-body-md line-through flex-1" data-design-text-token="body-md">Emit X-RateLimit-Remaining and Retry-After headers</span>
+              <span class="font-mono text-mono-sm uppercase" data-design-text-token="mono-sm">DONE</span>
+            </li>
+            <li class="flex items-center gap-4 p-4 bg-card-bg border-2 border-ink hover:bg-main-bg">
+              <input type="checkbox" onchange="recalcProgress()" class="subtask-cb w-5 h-5 text-ink border-2 border-ink rounded-none focus:ring-0 cursor-pointer">
+              <span class="font-body text-body-md flex-1" data-design-text-token="body-md">Run k6 10k req/s load test in staging &amp; archive report</span>
+              <span class="font-mono text-mono-sm uppercase" data-design-text-token="mono-sm">PENDING</span>
+            </li>
+          </ul>
+
+          <div class="pt-4 border-t-2 border-ink flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+            <span class="font-body text-body-sm text-ink" data-design-text-token="body-sm">Completing this quest awards +350 XP and advances Level 14 to 86%.</span>
+            <button type="button" onclick="completeQuest()" class="px-6 py-3.5 bg-primary-yellow text-on-primary-yellow border-2 border-ink shadow-[4px_4px_0px_#0A0A0A] hover:bg-ink hover:text-primary-yellow active:translate-x-[2px] active:translate-y-[2px] active:shadow-none font-label text-label-md uppercase cursor-pointer">
+              <span data-design-text-token="label-md">Complete Quest -&gt;</span>
+            </button>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="delete-modal" class="hidden fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4">
+    <div class="bg-card-bg border-2 border-ink shadow-[4px_4px_0px_#0A0A0A] max-w-md w-full p-6 flex flex-col gap-4">
+      <div class="flex items-center justify-between border-b-2 border-ink pb-3">
+        <span class="font-headline text-label-eyebrow uppercase text-error-red" data-design-text-token="label-eyebrow">CONFIRM DELETION</span>
+        <button type="button" onclick="document.getElementById(&#39;delete-modal&#39;).classList.add(&#39;hidden&#39;)" class="p-1 border-2 border-ink bg-card-bg" aria-label="Close modal">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <h2 class="font-headline text-headline-sm uppercase" data-design-text-token="headline-sm">Delete &#34;Ship API v2 Rate Limiter&#34;?</h2>
+      <p class="font-body text-body-md text-ink" data-design-text-token="body-md">
+        This action removes the quest and all 4 subtasks permanently. Any unearned XP will not be awarded.
+      </p>
+      <div class="flex justify-end gap-3 pt-2">
+        <button type="button" onclick="document.getElementById(&#39;delete-modal&#39;).classList.add(&#39;hidden&#39;)" class="px-4 py-2 bg-card-bg border-2 border-ink shadow-[2px_2px_0px_#0A0A0A] font-label text-label-md uppercase cursor-pointer">Cancel</button>
+        <a href="../quest-management/QuestManagement.html" class="px-4 py-2 bg-error-red text-on-error-red border-2 border-ink shadow-[2px_2px_0px_#0A0A0A] font-label text-label-md uppercase">Delete Quest</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function toggleSidebar() {
+      document.getElementById('app-sidebar').classList.toggle('-translate-x-full');
+      document.getElementById('sidebar-backdrop').classList.toggle('hidden');
+    }
+
+    function recalcProgress() {
+      const cbs = document.querySelectorAll('.subtask-cb');
+      let done = 0;
+      cbs.forEach(cb => {
+        const li = cb.closest('li');
+        const label = li.querySelector('span:nth-child(2)');
+        const status = li.querySelector('span:nth-child(3)');
+        if (cb.checked) {
+          done++;
+          li.classList.remove('bg-card-bg');
+          li.classList.add('bg-success-bg');
+          label.classList.add('line-through');
+          status.textContent = 'DONE';
+        } else {
+          li.classList.add('bg-card-bg');
+          li.classList.remove('bg-success-bg');
+          label.classList.remove('line-through');
+          status.textContent = 'PENDING';
+        }
+      });
+      const pct = Math.round((done / cbs.length) * 100);
+      document.getElementById('progress-text').textContent = pct + '%';
+      document.getElementById('subtasks-count').textContent = done + ' / ' + cbs.length + ' DONE';
+      document.getElementById('progress-bar').style.width = pct + '%';
+    }
+
+    function completeQuest() {
+      document.querySelectorAll('.subtask-cb').forEach(cb => { cb.checked = true; });
+      recalcProgress();
+      document.getElementById('quest-success-banner').classList.remove('hidden');
+      const badge = document.getElementById('status-badge');
+      badge.textContent = 'COMPLETED';
+      badge.className = 'px-2.5 py-1 bg-ink text-on-ink border-2 border-ink font-mono text-mono-sm uppercase';
+    }
+  </script>
+
+
+</body></html>

@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 
 from src.models.daily_quest import DailyQuest
 from src.models.quest import DIFFICULTY_XP, QUEST_CATEGORIES
+from src.services.achievement_service import AchievementService, AchievementSummary
 from src.services.quest_service import QuestServiceError
 from src.services.streak_service import StreakInfo, StreakService
 from src.services.xp_service import LevelProgress, XPService
@@ -74,10 +75,13 @@ class StatisticsSummary:
     weekly_activity_avg: float = 0.0
     xp_history_6_weeks: list[WeeklyXPPoint] = field(default_factory=list)
     xp_history_peak: int = 0
+    achievement_summary: AchievementSummary | None = None
+    overdue_quests_count: int = 0
+    due_soon_quests_count: int = 0
 
 
 class StatisticsService:
-    """Aggregates XP, streak, quest counts, breakdowns, and recent activity."""
+    """Aggregates XP, streak, quest counts, breakdowns, achievements, and recent activity."""
 
     def __init__(self, storage: JsonManager | None = None) -> None:
         self._storage: JsonManager = storage if storage is not None else JsonManager()
@@ -112,8 +116,6 @@ class StatisticsService:
             counts[record.difficulty] = counts.get(record.difficulty, 0) + 1
 
         for record in data.daily_completions:
-            # Derive historical difficulty from xp_awarded so later quest edits
-            # do not retroactively alter historical difficulty breakdowns.
             difficulty = XP_TO_DIFFICULTY.get(record.xp_awarded)
             if difficulty is None:
                 dq = daily_map.get(record.daily_quest_id)
@@ -178,13 +180,49 @@ class StatisticsService:
         return items
 
     @staticmethod
-    def _collect_completion_events(data: AppData) -> list[tuple[date, int]]:
-        """Return (local_date, xp_awarded) tuples for all normal and daily completions."""
+    def _collect_task_completion_dates(data: AppData) -> list[date]:
+        """Return local dates for all full quest and daily quest completions."""
+        dates: list[date] = []
+        for record in data.quest_history:
+            dates.append(datetime.fromisoformat(record.completed_at).date())
+        for record in data.daily_completions:
+            dates.append(date.fromisoformat(record.completed_date))
+        return dates
+
+    @staticmethod
+    def _collect_xp_events(data: AppData) -> list[tuple[date, int]]:
+        """Return (local_date, xp_awarded) tuples summing strictly to total XP."""
         events: list[tuple[date, int]] = []
         for record in data.quest_history:
-            events.append((datetime.fromisoformat(record.completed_at).date(), record.xp_awarded))
+            if record.subtasks:
+                for st in record.subtasks:
+                    ev_dt = (
+                        datetime.fromisoformat(st.completed_at).date()
+                        if st.completed_at
+                        else datetime.fromisoformat(record.completed_at).date()
+                    )
+                    events.append((ev_dt, st.xp_share))
+            else:
+                events.append(
+                    (datetime.fromisoformat(record.completed_at).date(), record.xp_awarded)
+                )
+
         for record in data.daily_completions:
             events.append((date.fromisoformat(record.completed_date), record.xp_awarded))
+
+        for quest in data.quests:
+            for st in quest.subtasks:
+                if st.is_completed and st.xp_share > 0:
+                    ev_dt = (
+                        datetime.fromisoformat(st.completed_at).date()
+                        if st.completed_at
+                        else datetime.fromisoformat(quest.created_at).date()
+                    )
+                    events.append((ev_dt, st.xp_share))
+
+        for ach in data.achievements:
+            events.append((datetime.fromisoformat(ach.unlocked_at).date(), ach.xp_awarded))
+
         return events
 
     @classmethod
@@ -199,7 +237,7 @@ class StatisticsService:
         day_labels = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
 
         counts_by_day: dict[date, int] = {}
-        for event_date, _xp in cls._collect_completion_events(data):
+        for event_date in cls._collect_task_completion_dates(data):
             counts_by_day[event_date] = counts_by_day.get(event_date, 0) + 1
 
         points: list[DailyActivityPoint] = []
@@ -231,7 +269,7 @@ class StatisticsService:
         week_mondays = [current_monday - timedelta(weeks=5 - idx) for idx in range(6)]
         xp_by_monday: dict[date, int] = {m: 0 for m in week_mondays}
 
-        for event_date, xp in cls._collect_completion_events(data):
+        for event_date, xp in cls._collect_xp_events(data):
             event_monday = event_date - timedelta(days=event_date.weekday())
             if event_monday in xp_by_monday:
                 xp_by_monday[event_monday] += xp
@@ -239,8 +277,6 @@ class StatisticsService:
         raw_values = [xp_by_monday[m] for m in week_mondays]
         peak_xp = max(raw_values) if raw_values else 0
 
-        # Highlight the earliest peak week if peak_xp > 0 (preferring a non-current week if tied,
-        # matching Stitch where current week uses ink and peak week uses yellow).
         peak_idx: int | None = None
         if peak_xp > 0:
             non_current_peaks = [
@@ -270,6 +306,7 @@ class StatisticsService:
         unique_dates = StreakService.collect_unique_completion_dates(
             quest_history=data.quest_history,
             daily_completions=data.daily_completions,
+            active_quests=data.quests,
         )
         if not unique_dates:
             return "ALL-TIME"
@@ -302,6 +339,15 @@ class StatisticsService:
 
         level_progress = XPService.calculate_progress_from_data(data)
         streak_info = StreakService.calculate_streak_from_data(data, today=ref_today)
+        ach_summary = AchievementService.calculate_summary_from_data(data, today=ref_today)
+
+        active_non_archived_quests = [q for q in data.quests if not q.is_archived]
+        overdue_count = sum(
+            1 for q in active_non_archived_quests if q.urgency_state(ref_today) == "overdue"
+        )
+        due_soon_count = sum(
+            1 for q in active_non_archived_quests if q.urgency_state(ref_today) == "due_soon"
+        )
 
         active_daily_ids = {dq.id for dq in data.daily_quests if dq.is_active}
         completed_today_records = [
@@ -315,18 +361,19 @@ class StatisticsService:
         daily_count = len(data.daily_completions)
         total_completions = completed_normal + daily_count
 
-        events = cls._collect_completion_events(data)
+        xp_events = cls._collect_xp_events(data)
+        task_dates = cls._collect_task_completion_dates(data)
         cutoff_7d = ref_today - timedelta(days=6)
         cutoff_30d = ref_today - timedelta(days=29)
         xp_last_7_days = sum(
-            xp for ev_date, xp in events if cutoff_7d <= ev_date <= ref_today
+            xp for ev_date, xp in xp_events if cutoff_7d <= ev_date <= ref_today
         )
         completions_last_30_days = sum(
-            1 for ev_date, _xp in events if cutoff_30d <= ev_date <= ref_today
+            1 for ev_date in task_dates if cutoff_30d <= ev_date <= ref_today
         )
 
         pending_daily_today = max(0, len(active_daily_ids) - active_daily_completed_today)
-        total_tracked = total_completions + len(data.quests) + pending_daily_today
+        total_tracked = total_completions + len(active_non_archived_quests) + pending_daily_today
         completion_rate = (
             (total_completions / total_tracked * 100.0) if total_tracked > 0 else 0.0
         )
@@ -338,7 +385,7 @@ class StatisticsService:
         return StatisticsSummary(
             level_progress=level_progress,
             streak=streak_info,
-            active_normal_quests_count=len(data.quests),
+            active_normal_quests_count=len(active_non_archived_quests),
             active_daily_quests_count=len(active_daily_ids),
             active_daily_completed_today=active_daily_completed_today,
             daily_completions_today=len(completed_today_records),
@@ -356,6 +403,9 @@ class StatisticsService:
             weekly_activity_avg=weekly_avg,
             xp_history_6_weeks=xp_history,
             xp_history_peak=xp_peak,
+            achievement_summary=ach_summary,
+            overdue_quests_count=overdue_count,
+            due_soon_quests_count=due_soon_count,
         )
 
     # ------------------------------------------------------------------

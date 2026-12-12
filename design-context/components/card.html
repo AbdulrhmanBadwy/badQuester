@@ -1,0 +1,100 @@
+<!-- Variant: Elevated -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <!-- COMPONENT: card-elevated -->
+      <article
+        data-component-id="card-elevated"
+        data-component-type="card"
+        data-component-variant="elevated"
+        class="bg-card-bg border-2 border-ink rounded-none shadow-[4px_4px_0px_#0A0A0A] p-6 flex flex-col justify-between gap-4"
+      >
+        <header class="flex items-center justify-between gap-2">
+          <span class="font-headline text-label-eyebrow uppercase" data-design-text-token="label-eyebrow">CURRENT LEVEL</span>
+          <span class="px-2 py-0.5 bg-primary-yellow border-2 border-ink font-mono text-mono-sm" data-design-text-token="mono-sm">LVL 14</span>
+        </header>
+        <div>
+          <p class="font-mono text-mono-lg tabular-nums" data-design-text-token="mono-lg">12,450 XP</p>
+          <p class="font-body text-body-sm text-ink mt-1" data-design-text-token="body-sm">550 XP to Level 15</p>
+        </div>
+        <div class="w-full h-3 bg-secondary-bg border-2 border-ink">
+          <div class="h-full bg-primary-yellow border-r-2 border-ink" style="width: 78%;"></div>
+        </div>
+      </article>
+    </div>
+
+<!-- Variant: Action -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <!-- COMPONENT: card-action -->
+      <article
+        data-component-id="card-action"
+        data-component-type="card"
+        data-component-variant="action"
+        class="bg-card-bg border-2 border-ink rounded-none shadow-[4px_4px_0px_#0A0A0A] p-6 flex flex-col justify-between gap-4"
+      >
+        <header class="flex items-start justify-between gap-3">
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 bg-error-bg text-on-error-bg border-2 border-ink font-mono text-mono-sm uppercase" data-design-text-token="mono-sm">HIGH</span>
+              <span class="px-2 py-0.5 bg-secondary-bg text-ink border-2 border-ink font-mono text-mono-sm uppercase" data-design-text-token="mono-sm">ENGINEERING</span>
+            </div>
+            <h3 class="font-headline text-headline-sm mt-1" data-design-text-token="headline-sm">Ship API v2 Rate Limiter</h3>
+          </div>
+          <span class="px-2 py-1 bg-primary-yellow border-2 border-ink font-mono text-mono-sm whitespace-nowrap" data-design-text-token="mono-sm">+350 XP</span>
+        </header>
+        <div>
+          <p class="font-body text-body-md text-ink" data-design-text-token="body-md">Implement Redis token-bucket middleware and add integration tests before release freeze.</p>
+        </div>
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between font-mono text-mono-sm">
+            <span data-design-text-token="mono-sm">PROGRESS: 75%</span>
+            <span data-design-text-token="mono-sm">DUE DEC 06</span>
+          </div>
+          <div class="w-full h-3 bg-secondary-bg border-2 border-ink">
+            <div class="h-full bg-primary-yellow border-r-2 border-ink" style="width: 75%;"></div>
+          </div>
+        </div>
+        <footer class="pt-3 border-t-2 border-ink flex items-center justify-between gap-2">
+          <span class="font-mono text-mono-sm text-ink" data-design-text-token="mono-sm">3/4 SUBTASKS</span>
+          <button type="button" class="px-3 py-1.5 bg-primary-yellow text-on-primary-yellow border-2 border-ink shadow-[2px_2px_0px_#0A0A0A] font-label text-label-md uppercase">
+            <span data-design-text-token="label-md">Inspect -&gt;</span>
+          </button>
+        </footer>
+      </article>
+    </div>
+
+<!-- Variant: Interactive -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <!-- COMPONENT: card-interactive -->
+      <a
+        href="#"
+        data-component-id="card-interactive"
+        data-component-type="card"
+        data-component-variant="interactive"
+        class="bg-card-bg border-2 border-ink rounded-none shadow-[4px_4px_0px_#0A0A0A] p-6 flex flex-col gap-3 hover:bg-primary-yellow transition-colors duration-state-change"
+      >
+        <header class="flex items-center justify-between">
+          <h3 class="font-headline text-headline-sm" data-design-text-token="headline-sm">Daily Deep Work Block</h3>
+          <i data-lucide="arrow-up-right" class="w-5 h-5"></i>
+        </header>
+        <div>
+          <p class="font-body text-body-md" data-design-text-token="body-md">Complete 90 minutes of uninterrupted architecture review.</p>
+        </div>
+      </a>
+
+      <!-- COMPONENT: card-interactive-2 -->
+      <div
+        role="button"
+        tabindex="0"
+        data-component-id="card-interactive-2"
+        data-component-type="card"
+        data-component-variant="interactive"
+        class="bg-card-bg border-2 border-ink rounded-none shadow-[4px_4px_0px_#0A0A0A] p-6 flex flex-col gap-3 hover:bg-secondary-bg transition-colors duration-state-change cursor-pointer"
+      >
+        <header class="flex items-center justify-between">
+          <h3 class="font-headline text-headline-sm" data-design-text-token="headline-sm">Log Daily Check-In</h3>
+          <i data-lucide="check-square" class="w-5 h-5"></i>
+        </header>
+        <div>
+          <p class="font-body text-body-md" data-design-text-token="body-md">Mark today's streak active and claim +50 XP bonus.</p>
+        </div>
+      </div>
+    </div>

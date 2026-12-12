@@ -140,12 +140,13 @@ class TestJsonManager(unittest.TestCase):
         self.assertFalse(self.manager.exists())
         data = self.manager.load()
         self.assertTrue(self.manager.exists())
-        self.assertEqual(data.schema_version, 1)
+        self.assertEqual(data.schema_version, 2)
         self.assertEqual(data.player.name, "Player")
         self.assertEqual(data.quests, [])
         self.assertEqual(data.quest_history, [])
         self.assertEqual(data.daily_quests, [])
         self.assertEqual(data.daily_completions, [])
+        self.assertEqual(data.achievements, [])
 
     def test_spec_sample_json_loads_and_survives_restart(self) -> None:
         spec_sample = {
@@ -203,7 +204,18 @@ class TestJsonManager(unittest.TestCase):
 
         restarted_manager = JsonManager(self.data_path)
         loaded = restarted_manager.load()
-        self.assertEqual(loaded.to_dict(), spec_sample)
+        self.assertEqual(loaded.schema_version, 2)
+        self.assertEqual(loaded.player.name, "Player")
+        self.assertEqual(loaded.player.created_at, "2026-12-07T10:00:00")
+        self.assertEqual(loaded.player.theme_preference, "cream")
+        self.assertEqual([q.to_dict() for q in loaded.quests], spec_sample["quests"])
+        self.assertEqual([qh.to_dict() for qh in loaded.quest_history], spec_sample["quest_history"])
+        self.assertEqual([dq.to_dict() for dq in loaded.daily_quests], spec_sample["daily_quests"])
+        self.assertEqual(
+            [dc.to_dict() for dc in loaded.daily_completions],
+            spec_sample["daily_completions"],
+        )
+        self.assertEqual(loaded.achievements, [])
 
     def test_daily_quest_difficulty_edit_preserves_old_completion_xp(self) -> None:
         now = datetime(2026, 12, 7, 12, 0, 0)

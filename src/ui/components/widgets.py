@@ -13,7 +13,7 @@ from src.ui.theme import (
     ERROR_BG,
     ERROR_RED,
     INK,
-    MAIN_BG,
+    MODAL_BACKDROP_BG,
     MUTED_INK,
     ON_ERROR_BG,
     ON_ERROR_RED,
@@ -26,6 +26,7 @@ from src.ui.theme import (
     SECONDARY_BLUE,
     SUCCESS_BG,
     ThemeFonts,
+    get_main_bg,
 )
 
 
@@ -88,7 +89,6 @@ class BrutalistButton(tk.Frame):
     """Tactile Neo-Brutalist button with 2px border, 2px hard shadow, and mechanical click."""
 
     VARIANTS: dict[str, tuple[str, str, str, str]] = {
-        # variant: (default_bg, default_fg, hover_bg, hover_fg)
         "primary": (PRIMARY_YELLOW, ON_PRIMARY_YELLOW, INK, PRIMARY_YELLOW),
         "secondary": (CARD_BG, INK, SECONDARY_BG, INK),
         "yellow_hover": (CARD_BG, INK, PRIMARY_YELLOW, ON_PRIMARY_YELLOW),
@@ -145,18 +145,15 @@ class BrutalistButton(tk.Frame):
         self._apply_visual_state()
 
     def set_text(self, text: str) -> None:
-        """Update button label text (displayed uppercase per Stitch guidelines)."""
         self._label.configure(text=text.upper())
 
     def set_enabled(self, enabled: bool) -> None:
-        """Enable or disable button interaction and shadow elevation."""
         self._enabled = enabled
         self._pressed = False
         self._hovered = False
         self._apply_visual_state()
 
     def set_variant(self, variant: str) -> None:
-        """Switch button color variant dynamically."""
         if variant in self.VARIANTS:
             self._variant = variant
             self._apply_visual_state()
@@ -289,7 +286,6 @@ class BrutalistBadge(tk.Frame):
         self._label.pack()
 
     def set_badge(self, text: str, variant: str | None = None) -> None:
-        """Update badge text and optionally switch variant."""
         if variant is not None and variant in self.BADGE_STYLES:
             bg, fg = self.BADGE_STYLES[variant]
             self.configure(bg=bg)
@@ -323,7 +319,6 @@ class BrutalistProgressBar(tk.Canvas):
         self.bind("<Configure>", self._redraw)
 
     def set_progress(self, percentage: float, fill_color: str | None = None) -> None:
-        """Update percentage (0..100) and redraw."""
         self._percentage = max(0.0, min(100.0, float(percentage)))
         if fill_color is not None:
             self._fill_color = fill_color
@@ -345,14 +340,147 @@ class BrutalistProgressBar(tk.Canvas):
             self.create_line(fill_w, 0, fill_w, height, fill=INK, width=BORDER_WIDTH)
 
 
+class BrutalistCheckbox(tk.Canvas):
+    """Sharp 0px-radius 20x20 Neo-Brutalist checkbox with 2px miter checkmark."""
+
+    def __init__(
+        self,
+        parent: tk.Widget,
+        checked: bool = False,
+        on_toggle: Callable[[bool], None] | None = None,
+        size: int = 20,
+        enabled: bool = True,
+    ) -> None:
+        super().__init__(
+            parent,
+            width=size,
+            height=size,
+            bg=PRIMARY_YELLOW if checked else CARD_BG,
+            bd=0,
+            highlightbackground=INK,
+            highlightcolor=INK,
+            highlightthickness=BORDER_WIDTH,
+            cursor="hand2" if enabled else "arrow",
+        )
+        self._checked = bool(checked)
+        self._on_toggle = on_toggle
+        self._size = size
+        self._enabled = enabled
+        self.bind("<Button-1>", self._handle_click)
+        self.bind("<Configure>", lambda _e: self._redraw())
+        self._redraw()
+
+    @property
+    def checked(self) -> bool:
+        return self._checked
+
+    def set_checked(self, checked: bool) -> None:
+        self._checked = bool(checked)
+        self._redraw()
+
+    def toggle(self) -> None:
+        if not self._enabled:
+            return
+        self._checked = not self._checked
+        self._redraw()
+        if self._on_toggle is not None:
+            self._on_toggle(self._checked)
+
+    def _handle_click(self, _event: tk.Event) -> None:  # type: ignore[type-arg]
+        self.toggle()
+
+    def _redraw(self) -> None:
+        self.delete("all")
+        fill = PRIMARY_YELLOW if self._checked else (CARD_BG if self._enabled else SECONDARY_BG)
+        self.configure(bg=fill)
+        if self._checked:
+            s = self._size
+            self.create_line(
+                int(s * 0.22),
+                int(s * 0.52),
+                int(s * 0.44),
+                int(s * 0.74),
+                int(s * 0.80),
+                int(s * 0.26),
+                fill=INK,
+                width=2,
+            )
+
+
+class BrutalistToggle(tk.Canvas):
+    """Sharp 0px mechanical ON/OFF switch for Stitch Notification Preferences."""
+
+    def __init__(
+        self,
+        parent: tk.Widget,
+        value: bool = True,
+        on_change: Callable[[bool], None] | None = None,
+        width: int = 48,
+        height: int = 24,
+    ) -> None:
+        super().__init__(
+            parent,
+            width=width,
+            height=height,
+            bg=PRIMARY_YELLOW if value else SECONDARY_BG,
+            bd=0,
+            highlightbackground=INK,
+            highlightcolor=INK,
+            highlightthickness=BORDER_WIDTH,
+            cursor="hand2",
+        )
+        self._value = bool(value)
+        self._on_change = on_change
+        self._toggle_w = width
+        self._toggle_h = height
+        self.bind("<Button-1>", self._on_click)
+        self.bind("<Configure>", lambda _e: self._redraw())
+        self._redraw()
+
+    @property
+    def value(self) -> bool:
+        return self._value
+
+    def set_value(self, value: bool, notify: bool = False) -> None:
+        self._value = bool(value)
+        self._redraw()
+        if notify and self._on_change is not None:
+            self._on_change(self._value)
+
+    def toggle(self) -> None:
+        self.set_value(not self._value, notify=True)
+
+    def _on_click(self, _event: tk.Event) -> None:  # type: ignore[type-arg]
+        self.toggle()
+
+    def _redraw(self) -> None:
+        self.delete("all")
+        bg = PRIMARY_YELLOW if self._value else SECONDARY_BG
+        self.configure(bg=bg)
+        pad = 3
+        thumb_w = (self._toggle_w // 2) - pad - 1
+        x0 = (self._toggle_w - pad - thumb_w) if self._value else pad
+        x1 = x0 + thumb_w
+        self.create_rectangle(
+            x0,
+            pad,
+            x1,
+            self._toggle_h - pad,
+            fill=INK if self._value else CARD_BG,
+            outline=INK,
+            width=2,
+        )
+
+
 class SectionEyebrow(tk.Frame):
-    """Stitch section header eyebrow: 12x12 yellow 2px-bordered square + uppercase label."""
+    """Stitch section header eyebrow: 12x12 bordered square + uppercase label."""
 
     def __init__(
         self,
         parent: tk.Widget,
         text: str,
         bg: str | None = None,
+        square_color: str = PRIMARY_YELLOW,
     ) -> None:
         resolved_bg = bg if bg is not None else _widget_bg(parent)
         super().__init__(parent, bg=resolved_bg, bd=0, highlightthickness=0)
@@ -361,7 +489,7 @@ class SectionEyebrow(tk.Frame):
             self,
             width=12,
             height=12,
-            bg=PRIMARY_YELLOW,
+            bg=square_color,
             highlightbackground=INK,
             highlightthickness=BORDER_WIDTH,
         )
@@ -382,7 +510,7 @@ class SectionEyebrow(tk.Frame):
 
 
 class PageHeaderBanner(tk.Frame):
-    """Stitch hero/page title block with eyebrow, yellow-underlined headline, and CTA slot."""
+    """Stitch hero/page title block with eyebrow, yellow-underlined headline, and CTA/stat slots."""
 
     def __init__(
         self,
@@ -394,14 +522,15 @@ class PageHeaderBanner(tk.Frame):
         cta_text: str | None = None,
         cta_command: Callable[[], None] | None = None,
         right_badge_text: str | None = None,
-        bg: str = MAIN_BG,
+        right_stats: list[tuple[str, str, str]] | None = None,
+        bg: str | None = None,
     ) -> None:
-        super().__init__(parent, bg=bg, bd=0, highlightthickness=0)
+        resolved_bg = bg if bg is not None else get_main_bg()
+        super().__init__(parent, bg=resolved_bg, bd=0, highlightthickness=0)
 
-        top_row = tk.Frame(self, bg=bg)
+        top_row = tk.Frame(self, bg=resolved_bg)
         top_row.pack(fill="x")
 
-        # Pack right-side CTA / badge BEFORE left text so controls never clip on narrow windows
         self.cta_button: BrutalistButton | None = None
         if cta_text and cta_command is not None:
             self.cta_button = BrutalistButton(
@@ -412,7 +541,7 @@ class PageHeaderBanner(tk.Frame):
                 padx=18,
                 pady=10,
                 shadow_offset=CARD_SHADOW_OFFSET,
-                parent_bg=bg,
+                parent_bg=resolved_bg,
             )
             self.cta_button.pack(side="right", anchor="s", padx=(16, 0))
 
@@ -421,7 +550,7 @@ class PageHeaderBanner(tk.Frame):
             self.right_badge = BrutalistCard(
                 top_row,
                 bg=CARD_BG,
-                parent_bg=bg,
+                parent_bg=resolved_bg,
                 padding=(12, 6),
                 shadow_offset=CONTROL_SHADOW_OFFSET,
             )
@@ -434,13 +563,42 @@ class PageHeaderBanner(tk.Frame):
             ).pack()
             self.right_badge.pack(side="right", anchor="s", padx=(16, 0))
 
-        left = tk.Frame(top_row, bg=bg)
+        if right_stats:
+            stats_wrap = tk.Frame(top_row, bg=resolved_bg)
+            stats_wrap.pack(side="right", anchor="s", padx=(16, 0))
+            for idx, (stat_lbl, stat_val, stat_bg) in enumerate(right_stats):
+                chip = BrutalistCard(
+                    stats_wrap,
+                    bg=stat_bg,
+                    parent_bg=resolved_bg,
+                    padding=(14, 8),
+                    shadow_offset=CONTROL_SHADOW_OFFSET,
+                )
+                chip.pack(side="left", padx=(10 if idx > 0 else 0, 0))
+                tk.Label(
+                    chip.body,
+                    text=stat_lbl.upper(),
+                    font=ThemeFonts.label_eyebrow(),
+                    bg=stat_bg,
+                    fg=INK,
+                    anchor="w",
+                ).pack(anchor="w")
+                tk.Label(
+                    chip.body,
+                    text=stat_val.upper(),
+                    font=ThemeFonts.mono_md(),
+                    bg=stat_bg,
+                    fg=INK,
+                    anchor="w",
+                ).pack(anchor="w", pady=(2, 0))
+
+        left = tk.Frame(top_row, bg=resolved_bg)
         left.pack(side="left", fill="x", expand=True, anchor="w")
 
-        self.eyebrow_widget = SectionEyebrow(left, text=eyebrow, bg=bg)
+        self.eyebrow_widget = SectionEyebrow(left, text=eyebrow, bg=resolved_bg)
         self.eyebrow_widget.pack(anchor="w", pady=(0, 6))
 
-        headline_row = tk.Frame(left, bg=bg)
+        headline_row = tk.Frame(left, bg=resolved_bg)
         headline_row.pack(anchor="w")
 
         if title_prefix.strip():
@@ -448,21 +606,21 @@ class PageHeaderBanner(tk.Frame):
                 headline_row,
                 text=f"{title_prefix.strip().upper()} ",
                 font=ThemeFonts.display_lg(),
-                bg=bg,
+                bg=resolved_bg,
                 fg=INK,
             )
             self.prefix_label.pack(side="left", anchor="s")
         else:
             self.prefix_label = None
 
-        accent_box = tk.Frame(headline_row, bg=bg)
+        accent_box = tk.Frame(headline_row, bg=resolved_bg)
         accent_box.pack(side="left", anchor="s")
 
         self.accent_label = tk.Label(
             accent_box,
             text=accent_word.strip().upper(),
             font=ThemeFonts.display_lg(),
-            bg=bg,
+            bg=resolved_bg,
             fg=INK,
         )
         self.accent_label.pack(anchor="w")
@@ -476,7 +634,7 @@ class PageHeaderBanner(tk.Frame):
                 left,
                 text=subtitle,
                 font=ThemeFonts.body_lg(),
-                bg=bg,
+                bg=resolved_bg,
                 fg=INK,
                 anchor="w",
                 justify="left",
@@ -494,17 +652,21 @@ class BrutalistTabs(tk.Frame):
     def __init__(
         self,
         parent: tk.Widget,
-        tabs: list[tuple[str, str]],
+        tabs: list[tuple[str, str]] | list[tuple[str, str, str]],
         on_select: Callable[[str], None],
         initial_key: str | None = None,
         parent_bg: str | None = None,
+        padx: int = 14,
+        pady: int = 8,
     ) -> None:
         resolved_parent_bg = parent_bg if parent_bg is not None else _widget_bg(parent)
         super().__init__(parent, bg=resolved_parent_bg, bd=0, highlightthickness=0)
 
         self._on_select = on_select
         self._active_key = initial_key if initial_key is not None else (tabs[0][0] if tabs else "")
+        self._tab_frames: dict[str, tk.Frame] = {}
         self._tab_labels: dict[str, tk.Label] = {}
+        self._tab_icons: dict[str, tuple[tk.Canvas, str]] = {}
 
         offset = CONTROL_SHADOW_OFFSET
         shadow = tk.Frame(self, bg=INK, bd=0, highlightthickness=0)
@@ -527,20 +689,47 @@ class BrutalistTabs(tk.Frame):
         strip.pack(padx=(0, offset), pady=(0, offset))
         strip.lift()
 
-        for idx, (key, title) in enumerate(tabs):
+        for idx, item in enumerate(tabs):
+            key = item[0]
+            title = item[1]
+            icon_kind = item[2] if len(item) > 2 else ""
+
+            cell = tk.Frame(strip, bg=CARD_BG, padx=padx, pady=pady, cursor="hand2")
+            right_gap = BORDER_WIDTH if idx < len(tabs) - 1 else 0
+            cell.pack(side="left", padx=(0, right_gap))
+
+            widgets_to_bind: list[tk.Widget] = [cell]
+            if icon_kind:
+                icon_cv = tk.Canvas(
+                    cell,
+                    width=14,
+                    height=14,
+                    bg=CARD_BG,
+                    bd=0,
+                    highlightthickness=0,
+                    cursor="hand2",
+                )
+                icon_cv.pack(side="left", padx=(0, 6 if title else 0))
+                self._tab_icons[key] = (icon_cv, icon_kind)
+                widgets_to_bind.append(icon_cv)
+
             lbl = tk.Label(
-                strip,
+                cell,
                 text=title.upper(),
                 font=ThemeFonts.label_md(),
-                padx=14,
-                pady=8,
+                bg=CARD_BG,
+                fg=INK,
                 cursor="hand2",
             )
-            right_gap = BORDER_WIDTH if idx < len(tabs) - 1 else 0
-            lbl.pack(side="left", padx=(0, right_gap))
-            lbl.bind("<Button-1>", lambda _e, k=key: self.select(k))
-            lbl.bind("<Enter>", lambda _e, k=key: self._on_hover(k, True))
-            lbl.bind("<Leave>", lambda _e, k=key: self._on_hover(k, False))
+            lbl.pack(side="left")
+            widgets_to_bind.append(lbl)
+
+            for w in widgets_to_bind:
+                w.bind("<Button-1>", lambda _e, k=key: self.select(k))
+                w.bind("<Enter>", lambda _e, k=key: self._on_hover(k, True))
+                w.bind("<Leave>", lambda _e, k=key: self._on_hover(k, False))
+
+            self._tab_frames[key] = cell
             self._tab_labels[key] = lbl
 
         self._refresh_styles()
@@ -564,49 +753,197 @@ class BrutalistTabs(tk.Frame):
     def _on_hover(self, key: str, entering: bool) -> None:
         if key == self._active_key:
             return
+        bg = SECONDARY_BG if entering else CARD_BG
+        cell = self._tab_frames.get(key)
         lbl = self._tab_labels.get(key)
+        if cell is not None:
+            cell.configure(bg=bg)
         if lbl is not None:
-            lbl.configure(bg=SECONDARY_BG if entering else CARD_BG)
+            lbl.configure(bg=bg)
+        if key in self._tab_icons:
+            cv, kind = self._tab_icons[key]
+            cv.configure(bg=bg)
+            _draw_tab_icon(cv, kind, INK)
 
     def _refresh_styles(self) -> None:
         for key, lbl in self._tab_labels.items():
-            if key == self._active_key:
-                lbl.configure(bg=PRIMARY_YELLOW, fg=ON_PRIMARY_YELLOW)
-            else:
-                lbl.configure(bg=CARD_BG, fg=INK)
+            is_active = key == self._active_key
+            bg = PRIMARY_YELLOW if is_active else CARD_BG
+            fg = ON_PRIMARY_YELLOW if is_active else INK
+            cell = self._tab_frames[key]
+            cell.configure(bg=bg)
+            lbl.configure(bg=bg, fg=fg)
+            if key in self._tab_icons:
+                cv, kind = self._tab_icons[key]
+                cv.configure(bg=bg)
+                _draw_tab_icon(cv, kind, fg)
+
+
+class BrutalistModal(tk.Frame):
+    """In-window Neo-Brutalist confirmation modal matching Stitch Delete/Reset overlays.
+
+    Lives inside the single root `tk.Tk` window without spawning any `tk.Toplevel`.
+    """
+
+    def __init__(self, root: tk.Misc) -> None:
+        super().__init__(root, bg=MODAL_BACKDROP_BG, bd=0, highlightthickness=0)
+        self.is_open: bool = False
+        self.result: bool = False
+        self.result_var = tk.BooleanVar(master=root, value=False)
+        self._on_decision: Callable[[bool], None] | None = None
+
+        self._center_wrap = tk.Frame(self, bg=MODAL_BACKDROP_BG, padx=24, pady=24)
+        self._center_wrap.place(relx=0.5, rely=0.5, anchor="center")
+
+        self.card = BrutalistCard(
+            self._center_wrap,
+            bg=CARD_BG,
+            parent_bg=MODAL_BACKDROP_BG,
+            padding=24,
+            shadow_offset=CARD_SHADOW_OFFSET,
+        )
+        self.card.pack()
+
+        hdr = tk.Frame(self.card.body, bg=CARD_BG)
+        hdr.pack(fill="x", pady=(0, 10))
+        self.eyebrow_badge = BrutalistBadge(hdr, text="CONFIRM ACTION", variant="error")
+        self.eyebrow_badge.pack(side="left")
+
+        self.title_label = tk.Label(
+            self.card.body,
+            text="",
+            font=ThemeFonts.headline_lg(),
+            bg=CARD_BG,
+            fg=INK,
+            anchor="w",
+            justify="left",
+            wraplength=440,
+        )
+        self.title_label.pack(fill="x", pady=(0, 10))
+
+        tk.Frame(self.card.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(0, 12))
+
+        self.message_label = tk.Label(
+            self.card.body,
+            text="",
+            font=ThemeFonts.body_md(),
+            bg=CARD_BG,
+            fg=INK,
+            anchor="w",
+            justify="left",
+            wraplength=440,
+        )
+        self.message_label.pack(fill="x", pady=(0, 20))
+
+        btn_row = tk.Frame(self.card.body, bg=CARD_BG)
+        btn_row.pack(fill="x")
+
+        self.confirm_button = BrutalistButton(
+            btn_row,
+            text="CONFIRM",
+            command=self.confirm,
+            variant="destructive",
+            padx=16,
+            pady=9,
+            parent_bg=CARD_BG,
+        )
+        self.confirm_button.pack(side="right")
+
+        self.cancel_button = BrutalistButton(
+            btn_row,
+            text="CANCEL",
+            command=self.cancel,
+            variant="secondary",
+            padx=16,
+            pady=9,
+            parent_bg=CARD_BG,
+        )
+        self.cancel_button.pack(side="right", padx=(0, 12))
+
+    def show(
+        self,
+        title: str,
+        message: str,
+        *,
+        confirm_text: str = "CONFIRM",
+        cancel_text: str = "CANCEL",
+        variant: str = "destructive",
+        eyebrow: str = "DESTRUCTIVE ACTION",
+        on_decision: Callable[[bool], None] | None = None,
+    ) -> None:
+        self.is_open = True
+        self.result = False
+        self._on_decision = on_decision
+
+        badge_var = "error" if variant == "destructive" else "yellow"
+        self.eyebrow_badge.set_badge(eyebrow, variant=badge_var)
+        self.title_label.configure(text=title.upper())
+        self.message_label.configure(text=message)
+        self.confirm_button.set_text(confirm_text)
+        self.confirm_button.set_variant(variant)
+        self.cancel_button.set_text(cancel_text)
+
+        self.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
+        self.lift()
+
+    def hide(self) -> None:
+        self.is_open = False
+        self.place_forget()
+
+    def confirm(self) -> None:
+        self._resolve(True)
+
+    def cancel(self) -> None:
+        self._resolve(False)
+
+    def _resolve(self, accepted: bool) -> None:
+        if not self.is_open:
+            return
+        self.result = accepted
+        cb = self._on_decision
+        self._on_decision = None
+        self.hide()
+        self.result_var.set(accepted)
+        if cb is not None:
+            cb(accepted)
 
 
 class ScrollableFrame(tk.Frame):
-    """Vertical scrollable container styled with Stitch MAIN_BG and responsive resize hooks."""
+    """Vertical scrollable container styled with active theme bg and responsive resize hooks."""
 
-    def __init__(self, parent: tk.Widget, bg: str = MAIN_BG, padding: int = 28) -> None:
-        super().__init__(parent, bg=bg, bd=0, highlightthickness=0)
+    def __init__(self, parent: tk.Widget, bg: str | None = None, padding: int = 28) -> None:
+        resolved_bg = bg if bg is not None else get_main_bg()
+        super().__init__(parent, bg=resolved_bg, bd=0, highlightthickness=0)
 
         self._base_padding = padding
         self._last_width: int = 0
         self._resize_after_id: str | None = None
         self._resize_callback: Callable[[int], None] | None = None
 
-        self.canvas = tk.Canvas(self, bg=bg, bd=0, highlightthickness=0)
+        self.canvas = tk.Canvas(self, bg=resolved_bg, bd=0, highlightthickness=0)
         self.scrollbar = tk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=self.scrollbar.set)
 
         self.scrollbar.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
 
-        self.content = tk.Frame(self.canvas, bg=bg, padx=padding, pady=padding)
+        self.content = tk.Frame(self.canvas, bg=resolved_bg, padx=padding, pady=padding)
         self._window_id = self.canvas.create_window((0, 0), window=self.content, anchor="nw")
 
         self.content.bind("<Configure>", self._on_content_configure)
         self.canvas.bind("<Configure>", self._on_canvas_configure)
         self._ensure_root_wheel_binding()
 
+    def set_bg(self, color: str) -> None:
+        """Update scrollable background surface when theme preference changes."""
+        self.configure(bg=color)
+        self.canvas.configure(bg=color)
+        self.content.configure(bg=color)
+
     def set_resize_callback(self, callback: Callable[[int], None] | None) -> None:
-        """Register a debounced callback invoked with viewport width when resized."""
         self._resize_callback = callback
 
     def viewport_width(self, default: int = 1000) -> int:
-        """Return current inner viewport width in pixels, falling back before first layout."""
         w = self.canvas.winfo_width()
         if w > 10:
             return w
@@ -628,7 +965,6 @@ class ScrollableFrame(tk.Frame):
         width = max(1, int(event.width))
         self.canvas.itemconfigure(self._window_id, width=width)
 
-        # Tighten horizontal padding slightly on compact windows to maximize content room
         target_pad = 16 if width < 720 else self._base_padding
         if int(self.content.cget("padx")) != target_pad:
             self.content.configure(padx=target_pad, pady=target_pad)
@@ -680,6 +1016,70 @@ class ScrollableFrame(tk.Frame):
             self.canvas.yview_scroll(delta, "units")
 
 
+def draw_achievement_icon(canvas: tk.Canvas, kind: str, stroke: str = INK) -> None:
+    """Draw crisp 2px geometric Lucide-style badge icons (never emojis)."""
+    canvas.delete("all")
+    w = int(canvas.cget("width") or 24)
+    h = int(canvas.cget("height") or 24)
+    cx, cy = w // 2, h // 2
+
+    if kind == "flame":
+        canvas.create_polygon(
+            cx, 3, w - 5, cy + 1, cx + 3, h - 3, cx - 3, h - 3, 5, cy + 1,
+            outline=stroke, fill="", width=2,
+        )
+        canvas.create_line(cx, cy, cx, h - 4, fill=stroke, width=2)
+    elif kind == "shield":
+        canvas.create_polygon(
+            cx, 3, w - 4, 6, w - 5, cy + 3, cx, h - 3, 5, cy + 3, 4, 6,
+            outline=stroke, fill="", width=2,
+        )
+    elif kind == "crown":
+        canvas.create_polygon(
+            3, h - 5, 4, 7, cx - 3, cy + 1, cx, 5, cx + 3, cy + 1, w - 4, 7, w - 3, h - 5,
+            outline=stroke, fill="", width=2,
+        )
+    elif kind == "zap":
+        canvas.create_polygon(
+            cx + 2, 2, 5, cy + 1, cx, cy + 1, cx - 2, h - 2, w - 5, cy - 1, cx, cy - 1,
+            outline=stroke, fill="", width=2,
+        )
+    elif kind == "clock":
+        canvas.create_rectangle(4, 4, w - 4, h - 4, outline=stroke, width=2)
+        canvas.create_line(cx, 7, cx, cy, cx + 4, cy, fill=stroke, width=2)
+    elif kind == "check":
+        canvas.create_rectangle(3, 3, w - 3, h - 3, outline=stroke, width=2)
+        canvas.create_line(6, cy, cx - 1, h - 6, w - 5, 6, fill=stroke, width=2)
+    elif kind == "star":
+        canvas.create_polygon(
+            cx, 3, cx + 3, cy - 2, w - 3, cy - 2, cx + 4, cy + 2,
+            w - 5, h - 3, cx, h - 7, 5, h - 3, cx - 4, cy + 2, 3, cy - 2, cx - 3, cy - 2,
+            outline=stroke, fill="", width=2,
+        )
+    elif kind == "cpu":
+        canvas.create_rectangle(6, 6, w - 6, h - 6, outline=stroke, width=2)
+        for off in (-3, 3):
+            canvas.create_line(cx + off, 2, cx + off, 6, fill=stroke, width=2)
+            canvas.create_line(cx + off, h - 6, cx + off, h - 2, fill=stroke, width=2)
+            canvas.create_line(2, cy + off, 6, cy + off, fill=stroke, width=2)
+            canvas.create_line(w - 6, cy + off, w - 2, cy + off, fill=stroke, width=2)
+    else:  # "target" default
+        canvas.create_rectangle(4, 4, w - 4, h - 4, outline=stroke, width=2)
+        canvas.create_rectangle(cx - 2, cy - 2, cx + 2, cy + 2, fill=stroke, outline=stroke)
+
+
+def _draw_tab_icon(canvas: tk.Canvas, kind: str, stroke: str) -> None:
+    canvas.delete("all")
+    if kind == "grid":
+        canvas.create_rectangle(1, 1, 6, 6, outline=stroke, width=2)
+        canvas.create_rectangle(8, 1, 13, 6, outline=stroke, width=2)
+        canvas.create_rectangle(1, 8, 6, 13, outline=stroke, width=2)
+        canvas.create_rectangle(8, 8, 13, 13, outline=stroke, width=2)
+    elif kind == "list":
+        for y in (3, 7, 11):
+            canvas.create_line(1, y, 13, y, fill=stroke, width=2)
+
+
 def bind_dynamic_wrap(
     label: tk.Label,
     container: tk.Widget,
@@ -703,4 +1103,4 @@ def _widget_bg(widget: tk.Misc) -> str:
     try:
         return str(widget.cget("bg"))
     except tk.TclError:
-        return MAIN_BG
+        return get_main_bg()

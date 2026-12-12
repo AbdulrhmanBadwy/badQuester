@@ -9,6 +9,7 @@ from tkinter import messagebox
 from typing import Callable
 
 from src.services import (
+    AchievementService,
     QuestService,
     StatisticsService,
     StreakService,
@@ -47,12 +48,14 @@ def main(
     xp_service = XPService(storage)
     streak_service = StreakService(storage)
     statistics_service = StatisticsService(storage)
+    achievement_service = AchievementService(storage)
 
     app = BadQuesterApp(
         quest_service=quest_service,
         xp_service=xp_service,
         streak_service=streak_service,
         statistics_service=statistics_service,
+        achievement_service=achievement_service,
     )
     if run_loop:
         app.run()

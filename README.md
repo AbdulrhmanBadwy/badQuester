@@ -1,8 +1,8 @@
-# badQuester v1.1
+# badQuester v2.0
 
-A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkinter** that turns everyday tasks and recurring habits into structured quests with fixed XP rewards, linear leveling, and calendar-based streaks.
+A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkinter** that turns everyday tasks and recurring habits into structured quests with split-XP subtasks, deadlines, milestone achievements, linear leveling, and calendar-based streaks.
 
-**Version:** 1.1.0 · **Data schema:** 1 · **Status:** Released (`v1.1.0`) — see the Roadmap below for features planned in upcoming releases.
+**Version:** 2.0.0 · **Data schema:** 2 (auto-upgrades v1 saves) · **Status:** Full Google Stitch 7-Screen & System Parity
 
 ---
 
@@ -28,15 +28,19 @@ A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkin
 
 ---
 
-## Roadmap (Planned for Next Releases)
+### New in v2.0.0 (Google Stitch 7-Screen & System Parity)
+- **7-Screen Navigation & Achievements Screen (`06 — Achievements`):** Full 12-badge milestone system with geometric vector emblems, bonus XP rewards (`+25` to `+200 XP`), unlocked archive, and locked targets with live progress bars — surfaced across the Sidebar, Dashboard (`Recent Achievements`), and Statistics (`Achievement Timeline`).
+- **Optional Subtasks with Deterministic Split XP:** Break normal quests into checkable subtasks in the 4-section Create/Edit form and toggle them live on Quest Details; the quest's difficulty XP (`10 / 25 / 50 XP`) divides cleanly across subtasks with zero double-counting on quest completion.
+- **Multi-Day Timelines, Deadlines & Urgency Highlighting:** Optional `Start Date` and `Deadline` fields with elapsed timeframe progress bars and red `OVERDUE` / `DUE SOON` highlighting on Dashboard, My Quests, and Quest Details.
+- **Archived Tab, Sort & Grid / List View Toggle:** Archive/restore quests without losing history, sort by `Newest`, `Difficulty`, `Deadline`, or `XP Reward`, and switch between 2-column **Grid** cards and compact **List** rows.
+- **Extended Settings, Live Theme Switcher & Custom Modals:** Extended Operator Profile (`Display Name`, `Handle`, `Role / Rank Title`, `Email`), live theme switching between **Archival Cream (`#FAF7F0`)** and **High-Contrast Paper (`#FFFFFF`)**, in-app Notification toggles, `MISSION ACCOMPLISHED` celebration banner, and in-window Neo-Brutalist confirmation modals (zero extra OS popup windows).
+- **Seamless `v1 → v2` Schema Upgrade:** Existing `data.json` (`schema_version: 1`) files automatically load and upgrade cleanly to `schema_version: 2`.
 
-The following features are planned for upcoming versions (not yet implemented in v1.1.0):
+---
 
-- [ ] **Quest Deadlines & Urgency Progress Bar:** Add optional deadlines to quests with a countdown progress bar showing remaining time (e.g., days left) and red urgency highlighting when a deadline is imminent (e.g., 1 day remaining or overdue).
-- [ ] **Achievements System:** Unlockable milestones and badges for level targets, streak milestones, and quest completion feats (following the Stitch Achievements design).
-- [ ] **Sound & Celebration Feedback:** Tactile audio feedback with distinct sounds for regular UI clicks, quest deletion, and quest completion — paired with a celebration effect when completing quests or leveling up.
-- [ ] **Optional Subtasks with Split XP:** Allow quests to optionally include subtasks (matching the Stitch design), automatically dividing the quest's XP reward (e.g., `25 XP`) across its subtasks as each one is checked off.
-- [ ] **Optional Multi-Day Quest Timeline:** Support optional start-to-end date ranges on longer quests so subtasks can be tracked over a defined timeframe (both timelines and subtasks remain optional per quest).
+## Roadmap (Future Enhancements)
+
+- [ ] **Sound Feedback:** Optional tactile audio effects for UI clicks, subtask checks, quest deletion, and milestone celebrations.
 
 ---
 

@@ -1,8 +1,15 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "player": {
     "name": "badWayer",
-    "created_at": "2026-12-07T14:38:57"
+    "created_at": "2026-12-07T14:38:57",
+    "handle": "@operator",
+    "role_title": "Tactical Architect",
+    "email": "",
+    "theme_preference": "cream",
+    "notify_daily_briefing": true,
+    "notify_streak_alert": true,
+    "notify_xp_milestone": true
   },
   "quests": [
     {
@@ -38,5 +45,6 @@
     }
   ],
   "daily_quests": [],
-  "daily_completions": []
+  "daily_completions": [],
+  "achievements": []
 }

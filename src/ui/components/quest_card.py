@@ -1,4 +1,4 @@
-"""Reusable quest card component modeled after Google Stitch `QuestManagement.html`."""
+"""Reusable quest card component supporting Stitch Grid & List modes, subtasks, and deadlines."""
 
 from __future__ import annotations
 
@@ -15,21 +15,23 @@ from src.ui.components.widgets import (
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
+    ERROR_RED,
     INK,
-    MAIN_BG,
     MUTED_INK,
     PRIMARY_YELLOW,
+    SECONDARY_BG,
     SUCCESS_BG,
     SUCCESS_GREEN,
     ThemeFonts,
     difficulty_badge_variant,
     format_editorial_date,
     format_xp,
+    get_main_bg,
 )
 
 
 class QuestCard(BrutalistCard):
-    """Equal-height tactical quest card matching the Stitch MCP grid card layout."""
+    """Tactical quest card matching Stitch Grid and List layouts with subtasks & urgency."""
 
     def __init__(
         self,
@@ -43,29 +45,100 @@ class QuestCard(BrutalistCard):
         quest_type_label: str | None = None,
         description: str = "",
         meta_text: str = "",
+        meta_urgent: bool = False,
+        subtask_summary: str = "",
         progress_percentage: float | None = None,
         progress_label: str = "",
+        progress_fill_color: str | None = None,
         completed_surface: bool = False,
+        archived_surface: bool = False,
+        layout_mode: str = "grid",
         actions: list[tuple[str, str, Callable[[], None], bool]] | None = None,
         on_open: Callable[[], None] | None = None,
         wraplength: int = 380,
-        parent_bg: str = MAIN_BG,
+        parent_bg: str | None = None,
     ) -> None:
-        """Initialize a QuestCard.
+        resolved_parent_bg = parent_bg if parent_bg is not None else get_main_bg()
+        if completed_surface:
+            surface_bg = SUCCESS_BG
+        elif archived_surface:
+            surface_bg = SECONDARY_BG
+        else:
+            surface_bg = CARD_BG
 
-        `actions` is a list of `(button_text, variant, callback, enabled)` tuples.
-        """
-        surface_bg = SUCCESS_BG if completed_surface else CARD_BG
+        pad = (16, 12) if layout_mode == "list" else 16
         super().__init__(
             parent,
             bg=surface_bg,
-            parent_bg=parent_bg,
-            padding=16,
+            parent_bg=resolved_parent_bg,
+            padding=pad,
         )
         self._surface_bg = surface_bg
         self._on_open = on_open
 
-        # Top Section (packed at top so bottom footer stays aligned across grid rows)
+        if layout_mode == "list":
+            self._build_list_layout(
+                title=title,
+                category=category,
+                difficulty=difficulty,
+                xp_value=xp_value,
+                status_label=status_label,
+                status_variant=status_variant,
+                quest_type_label=quest_type_label,
+                meta_text=meta_text,
+                meta_urgent=meta_urgent,
+                subtask_summary=subtask_summary,
+                progress_percentage=progress_percentage,
+                progress_fill_color=progress_fill_color,
+                completed_surface=completed_surface,
+                actions=actions,
+                on_open=on_open,
+            )
+        else:
+            self._build_grid_layout(
+                title=title,
+                category=category,
+                difficulty=difficulty,
+                xp_value=xp_value,
+                status_label=status_label,
+                status_variant=status_variant,
+                quest_type_label=quest_type_label,
+                description=description,
+                meta_text=meta_text,
+                meta_urgent=meta_urgent,
+                subtask_summary=subtask_summary,
+                progress_percentage=progress_percentage,
+                progress_label=progress_label,
+                progress_fill_color=progress_fill_color,
+                completed_surface=completed_surface,
+                actions=actions,
+                on_open=on_open,
+                wraplength=wraplength,
+            )
+
+    def _build_grid_layout(
+        self,
+        *,
+        title: str,
+        category: str,
+        difficulty: str,
+        xp_value: int,
+        status_label: str,
+        status_variant: str,
+        quest_type_label: str | None,
+        description: str,
+        meta_text: str,
+        meta_urgent: bool,
+        subtask_summary: str,
+        progress_percentage: float | None,
+        progress_label: str,
+        progress_fill_color: str | None,
+        completed_surface: bool,
+        actions: list[tuple[str, str, Callable[[], None], bool]] | None,
+        on_open: Callable[[], None] | None,
+        wraplength: int,
+    ) -> None:
+        surface_bg = self._surface_bg
         top_section = tk.Frame(self.body, bg=surface_bg)
         top_section.pack(side="top", fill="x")
 
@@ -95,7 +168,7 @@ class QuestCard(BrutalistCard):
                 side="left", padx=(0, 6)
             )
 
-        # 2. Title & Optional Description (dynamically wrapped to card width)
+        # 2. Title & Optional Description
         title_cursor = "hand2" if on_open is not None else "arrow"
         self.title_label = tk.Label(
             top_section,
@@ -130,7 +203,7 @@ class QuestCard(BrutalistCard):
             desc_label.pack(fill="x", anchor="w", pady=(5, 0))
             bind_dynamic_wrap(desc_label, self.body, margin=36, min_wrap=160)
 
-        # Bottom Section (Progress Bar + Footer Divider + Status & Actions)
+        # Bottom Section
         bottom_section = tk.Frame(self.body, bg=surface_bg)
         bottom_section.pack(side="bottom", fill="x", pady=(12, 0))
 
@@ -139,10 +212,14 @@ class QuestCard(BrutalistCard):
             prog_meta = tk.Frame(bottom_section, bg=surface_bg)
             prog_meta.pack(fill="x", pady=(0, 5))
 
-            left_caption = progress_label.upper() if progress_label else (
-                f"{int(round(progress_percentage))}% COMPLETE"
-                if progress_percentage is not None
-                else ""
+            left_caption = (
+                progress_label.upper()
+                if progress_label
+                else (
+                    f"PROGRESS: {int(round(progress_percentage))}%"
+                    if progress_percentage is not None
+                    else ""
+                )
             )
             if left_caption:
                 tk.Label(
@@ -159,12 +236,20 @@ class QuestCard(BrutalistCard):
                     text=meta_text.upper(),
                     font=ThemeFonts.mono_sm(),
                     bg=surface_bg,
-                    fg=MUTED_INK,
+                    fg=ERROR_RED if meta_urgent else MUTED_INK,
                 ).pack(side="right")
 
             if progress_percentage is not None:
-                bar_fill = SUCCESS_GREEN if completed_surface else PRIMARY_YELLOW
-                track_bg = CARD_BG if completed_surface else MAIN_BG
+                bar_fill = (
+                    progress_fill_color
+                    if progress_fill_color is not None
+                    else (
+                        SUCCESS_GREEN
+                        if completed_surface
+                        else (ERROR_RED if meta_urgent else PRIMARY_YELLOW)
+                    )
+                )
+                track_bg = CARD_BG if completed_surface else SECONDARY_BG
                 BrutalistProgressBar(
                     bottom_section,
                     percentage=progress_percentage,
@@ -173,16 +258,26 @@ class QuestCard(BrutalistCard):
                     track_color=track_bg,
                 ).pack(fill="x", pady=(0, 10))
 
-        # 4. Footer Divider + Status Badge + Action Buttons
+        # 4. Footer Divider + Status/Subtasks + Action Buttons
         divider = tk.Frame(bottom_section, bg=INK, height=BORDER_WIDTH)
         divider.pack(fill="x", pady=(0, 10))
 
         footer = tk.Frame(bottom_section, bg=surface_bg)
         footer.pack(fill="x")
 
-        BrutalistBadge(footer, text=status_label, variant=status_variant).pack(
+        left_foot = tk.Frame(footer, bg=surface_bg)
+        left_foot.pack(side="left", anchor="w")
+        BrutalistBadge(left_foot, text=status_label, variant=status_variant).pack(
             side="left", anchor="w"
         )
+        if subtask_summary:
+            tk.Label(
+                left_foot,
+                text=subtask_summary.upper(),
+                font=ThemeFonts.mono_sm(),
+                bg=surface_bg,
+                fg=INK,
+            ).pack(side="left", padx=(8, 0))
 
         if actions:
             btn_row = tk.Frame(footer, bg=surface_bg)
@@ -199,6 +294,128 @@ class QuestCard(BrutalistCard):
                     enabled=is_enabled,
                     parent_bg=surface_bg,
                 ).pack(side="left", padx=(left_pad, 0))
+
+    def _build_list_layout(
+        self,
+        *,
+        title: str,
+        category: str,
+        difficulty: str,
+        xp_value: int,
+        status_label: str,
+        status_variant: str,
+        quest_type_label: str | None,
+        meta_text: str,
+        meta_urgent: bool,
+        subtask_summary: str,
+        progress_percentage: float | None,
+        progress_fill_color: str | None,
+        completed_surface: bool,
+        actions: list[tuple[str, str, Callable[[], None], bool]] | None,
+        on_open: Callable[[], None] | None,
+    ) -> None:
+        surface_bg = self._surface_bg
+        row = tk.Frame(self.body, bg=surface_bg)
+        row.pack(fill="x")
+
+        # Right: XP + Action buttons packed first so controls never clip
+        right = tk.Frame(row, bg=surface_bg)
+        right.pack(side="right", padx=(12, 0))
+
+        if actions:
+            for idx, (btn_text, btn_variant, callback, is_enabled) in enumerate(actions):
+                BrutalistButton(
+                    right,
+                    text=btn_text,
+                    command=callback,
+                    variant=btn_variant,
+                    padx=8,
+                    pady=3,
+                    enabled=is_enabled,
+                    parent_bg=surface_bg,
+                ).pack(side="left", padx=(6 if idx > 0 else 0, 0))
+
+        xp_variant = "white" if completed_surface else "yellow"
+        BrutalistBadge(right, text=format_xp(xp_value, signed=True), variant=xp_variant).pack(
+            side="left", padx=(10, 0)
+        )
+
+        # Left: Badges + Title + Subtask/Due metadata
+        left = tk.Frame(row, bg=surface_bg)
+        left.pack(side="left", fill="x", expand=True)
+
+        badges = tk.Frame(left, bg=surface_bg)
+        badges.pack(anchor="w", pady=(0, 4))
+        BrutalistBadge(badges, text=status_label, variant=status_variant).pack(
+            side="left", padx=(0, 6)
+        )
+        diff_variant = "white" if completed_surface else difficulty_badge_variant(difficulty)
+        BrutalistBadge(badges, text=difficulty, variant=diff_variant).pack(
+            side="left", padx=(0, 6)
+        )
+        BrutalistBadge(
+            badges,
+            text=category,
+            variant="white" if completed_surface else "neutral",
+        ).pack(side="left", padx=(0, 6))
+        if quest_type_label:
+            BrutalistBadge(
+                badges,
+                text=quest_type_label,
+                variant="ink" if quest_type_label.upper() == "DAILY" else "white",
+            ).pack(side="left", padx=(0, 6))
+
+        if subtask_summary:
+            tk.Label(
+                badges,
+                text=subtask_summary.upper(),
+                font=ThemeFonts.mono_sm(),
+                bg=surface_bg,
+                fg=INK,
+            ).pack(side="left", padx=(6, 0))
+
+        if meta_text:
+            tk.Label(
+                badges,
+                text=f"· {meta_text.upper()}",
+                font=ThemeFonts.mono_sm(),
+                bg=surface_bg,
+                fg=ERROR_RED if meta_urgent else MUTED_INK,
+            ).pack(side="left", padx=(6, 0))
+
+        title_cursor = "hand2" if on_open is not None else "arrow"
+        self.title_label = tk.Label(
+            left,
+            text=title,
+            font=ThemeFonts.headline_sm(),
+            bg=surface_bg,
+            fg=INK,
+            anchor="w",
+            justify="left",
+            cursor=title_cursor,
+        )
+        self.title_label.pack(fill="x", anchor="w")
+        bind_dynamic_wrap(self.title_label, left, margin=16, min_wrap=180)
+        if on_open is not None:
+            self.title_label.bind("<Button-1>", lambda _e: on_open())
+
+        if progress_percentage is not None:
+            bar_fill = (
+                progress_fill_color
+                if progress_fill_color is not None
+                else (
+                    SUCCESS_GREEN
+                    if completed_surface
+                    else (ERROR_RED if meta_urgent else PRIMARY_YELLOW)
+                )
+            )
+            BrutalistProgressBar(
+                left,
+                percentage=progress_percentage,
+                height=8,
+                fill_color=bar_fill,
+                track_color=CARD_BG if completed_surface else SECONDARY_BG,
+            ).pack(fill="x", pady=(6, 0))
 
     @staticmethod
     def created_meta(created_at: str) -> str:

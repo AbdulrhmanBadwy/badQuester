@@ -1,4 +1,4 @@
-"""Screen 06 — Settings modeled after Google Stitch `Settings.html`."""
+"""Screen 07 — Settings modeled after Google Stitch `07-settings.html`."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from src.ui.components import (
     BrutalistBadge,
     BrutalistButton,
     BrutalistCard,
+    BrutalistToggle,
     PageHeaderBanner,
     ScrollableFrame,
     SectionEyebrow,
@@ -21,15 +22,19 @@ from src.ui.components import (
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
+    CREAM_BG,
     ERROR_BG,
     ERROR_RED,
     INK,
-    MAIN_BG,
     MUTED_INK,
+    PAPER_BG,
+    PRIMARY_YELLOW,
     SECONDARY_BG,
     ThemeFonts,
     format_editorial_date,
     format_xp,
+    get_input_bg,
+    get_main_bg,
 )
 
 if TYPE_CHECKING:
@@ -37,19 +42,27 @@ if TYPE_CHECKING:
 
 
 class SettingsScreen(tk.Frame):
-    """Operator profile editing, JSON backup export, progress reset, and About info."""
+    """Operator profile, live Cream/Paper theme switch, notifications, data & About."""
 
     def __init__(self, parent: tk.Widget, app: BadQuesterApp) -> None:
-        super().__init__(parent, bg=MAIN_BG, bd=0, highlightthickness=0)
+        bg = get_main_bg()
+        super().__init__(parent, bg=bg, bd=0, highlightthickness=0)
         self.app = app
 
         self.player_name_var = tk.StringVar(value="")
+        self.handle_var = tk.StringVar(value="")
+        self.role_title_var = tk.StringVar(value="")
+        self.email_var = tk.StringVar(value="")
         self.export_path_provider: Callable[[], str | Path | None] | None = None
 
-        self.scroll = ScrollableFrame(self, bg=MAIN_BG, padding=28)
+        self.scroll = ScrollableFrame(self, bg=bg, padding=28)
         self.scroll.pack(fill="both", expand=True)
         self._compact: bool = False
         self.scroll.set_resize_callback(self._on_viewport_resize)
+
+    def set_theme_bg(self, bg: str) -> None:
+        self.configure(bg=bg)
+        self.scroll.set_bg(bg)
 
     def _on_viewport_resize(self, width: int) -> None:
         new_compact = width < 780
@@ -63,6 +76,10 @@ class SettingsScreen(tk.Frame):
         self.scroll.scroll_to_top()
 
     def refresh(self) -> None:
+        bg = get_main_bg()
+        in_bg = get_input_bg()
+        self.set_theme_bg(bg)
+
         container = self.scroll.content
         for child in container.winfo_children():
             child.destroy()
@@ -76,6 +93,9 @@ class SettingsScreen(tk.Frame):
         st = summary.streak
 
         self.player_name_var.set(player.name)
+        self.handle_var.set(player.handle)
+        self.role_title_var.set(player.role_title)
+        self.email_var.set(player.email)
 
         # ------------------------------------------------------------------
         # Page Header Banner
@@ -85,18 +105,22 @@ class SettingsScreen(tk.Frame):
             eyebrow="SYSTEM CONFIGURATION",
             title_prefix="OPERATOR",
             accent_word="SETTINGS",
-            subtitle="Manage your player profile, export JSON backups, or reset progress.",
+            subtitle=(
+                "Manage your operator dossier, canvas theme, notification alerts, "
+                "and JSON workspace data."
+            ),
+            bg=bg,
         ).pack(fill="x", pady=(0, 22))
 
         # ------------------------------------------------------------------
-        # Section 01: Player Profile
+        # Section 01: User Profile (4 Stitch fields + Account Created)
         # ------------------------------------------------------------------
-        prof_card = BrutalistCard(container, bg=CARD_BG, parent_bg=MAIN_BG, padding=22)
+        prof_card = BrutalistCard(container, bg=CARD_BG, parent_bg=bg, padding=22)
         prof_card.pack(fill="x", pady=(0, 22))
 
         prof_hdr = tk.Frame(prof_card.body, bg=CARD_BG)
         prof_hdr.pack(fill="x")
-        SectionEyebrow(prof_hdr, text="01 · PLAYER PROFILE", bg=CARD_BG).pack(side="left")
+        SectionEyebrow(prof_hdr, text="01 · USER PROFILE", bg=CARD_BG).pack(side="left")
         BrutalistBadge(prof_hdr, text=f"LVL {lp.current_level}", variant="yellow").pack(
             side="right"
         )
@@ -110,75 +134,64 @@ class SettingsScreen(tk.Frame):
             prof_grid.columnconfigure(0, weight=1, uniform="prof")
             prof_grid.columnconfigure(1, weight=1, uniform="prof")
 
-        # Display Name Input
-        name_col = tk.Frame(prof_grid, bg=CARD_BG)
-        if compact:
-            name_col.grid(row=0, column=0, sticky="nsew", pady=(0, 12))
-        else:
-            name_col.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
-        tk.Label(
-            name_col,
-            text="PLAYER DISPLAY NAME *",
-            font=ThemeFonts.label_eyebrow(),
-            bg=CARD_BG,
-            fg=INK,
-            anchor="w",
-        ).pack(fill="x", pady=(0, 6))
+        profile_fields = [
+            ("DISPLAY NAME *", self.player_name_var),
+            ("OPERATOR HANDLE", self.handle_var),
+            ("ROLE / RANK TITLE", self.role_title_var),
+            ("EMAIL", self.email_var),
+        ]
+        for idx, (lbl_txt, var) in enumerate(profile_fields):
+            r = idx if compact else idx // 2
+            c = 0 if compact else idx % 2
+            pad_x = (0, 0) if compact else ((0, 10) if c == 0 else (10, 0))
+            cell = tk.Frame(prof_grid, bg=CARD_BG)
+            cell.grid(row=r, column=c, sticky="nsew", padx=pad_x, pady=(0, 12))
+            tk.Label(
+                cell,
+                text=lbl_txt,
+                font=ThemeFonts.label_eyebrow(),
+                bg=CARD_BG,
+                fg=INK,
+                anchor="w",
+            ).pack(fill="x", pady=(0, 6))
+            ent = tk.Entry(
+                cell,
+                textvariable=var,
+                font=ThemeFonts.body_lg(),
+                bg=in_bg,
+                fg=INK,
+                relief="flat",
+                highlightbackground=INK,
+                highlightcolor=INK,
+                highlightthickness=BORDER_WIDTH,
+            )
+            ent.pack(fill="x", ipady=6)
+            ent.bind("<Return>", lambda _e: self._handle_save_profile())
 
-        name_entry = tk.Entry(
-            name_col,
-            textvariable=self.player_name_var,
-            font=ThemeFonts.body_lg(),
-            bg=MAIN_BG,
-            fg=INK,
-            relief="flat",
-            highlightbackground=INK,
-            highlightcolor=INK,
-            highlightthickness=BORDER_WIDTH,
-        )
-        name_entry.pack(fill="x", ipady=6)
-        name_entry.bind("<Return>", lambda _e: self._handle_save_name())
-
-        # Account Creation Date (Read-Only)
-        created_col = tk.Frame(prof_grid, bg=CARD_BG)
-        if compact:
-            created_col.grid(row=1, column=0, sticky="nsew")
-        else:
-            created_col.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
-        tk.Label(
-            created_col,
-            text="ACCOUNT CREATED",
-            font=ThemeFonts.label_eyebrow(),
-            bg=CARD_BG,
-            fg=INK,
-            anchor="w",
-        ).pack(fill="x", pady=(0, 6))
-
-        created_box = tk.Frame(
-            created_col,
+        created_row = tk.Frame(
+            prof_card.body,
             bg=SECONDARY_BG,
             highlightbackground=INK,
             highlightthickness=BORDER_WIDTH,
             padx=12,
             pady=7,
         )
-        created_box.pack(fill="x")
+        created_row.pack(fill="x", pady=(0, 14))
         tk.Label(
-            created_box,
-            text=f"{format_editorial_date(player.created_at)}  ({player.created_at})",
+            created_row,
+            text=f"ACCOUNT CREATED: {format_editorial_date(player.created_at)}  ({player.created_at})",
             font=ThemeFonts.mono_sm(),
             bg=SECONDARY_BG,
             fg=INK,
             anchor="w",
         ).pack(fill="x")
 
-        # Reassurance & Save Profile Row
         prof_footer = tk.Frame(prof_card.body, bg=CARD_BG)
         prof_footer.pack(fill="x")
         save_btn = BrutalistButton(
             prof_footer,
             text="SAVE PROFILE ->",
-            command=self._handle_save_name,
+            command=self._handle_save_profile,
             variant="primary",
             padx=16,
             pady=8,
@@ -186,7 +199,7 @@ class SettingsScreen(tk.Frame):
         )
         reassure_lbl = tk.Label(
             prof_footer,
-            text="Changing your player name does not affect quest history, XP, level, or streak.",
+            text="Updating profile identity does not alter quest history, XP, level, or streaks.",
             font=ThemeFonts.body_sm(),
             bg=CARD_BG,
             fg=MUTED_INK,
@@ -203,34 +216,189 @@ class SettingsScreen(tk.Frame):
             bind_dynamic_wrap(reassure_lbl, prof_footer, margin=180, min_wrap=180)
 
         # ------------------------------------------------------------------
-        # Section 02: Data Management (Export JSON + Confirmation-Guarded Reset)
+        # Section 02: Theme Preference (Stitch Cream vs High-Contrast Paper)
         # ------------------------------------------------------------------
-        data_card = BrutalistCard(container, bg=CARD_BG, parent_bg=MAIN_BG, padding=22)
+        theme_card = BrutalistCard(container, bg=CARD_BG, parent_bg=bg, padding=22)
+        theme_card.pack(fill="x", pady=(0, 22))
+
+        SectionEyebrow(theme_card.body, text="02 · THEME PREFERENCE", bg=CARD_BG).pack(anchor="w")
+        tk.Frame(theme_card.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 16))
+
+        t_grid = tk.Frame(theme_card.body, bg=CARD_BG)
+        t_grid.pack(fill="x")
+        if compact:
+            t_grid.columnconfigure(0, weight=1)
+        else:
+            t_grid.columnconfigure(0, weight=1, uniform="thm")
+            t_grid.columnconfigure(1, weight=1, uniform="thm")
+
+        theme_specs = [
+            (
+                "cream",
+                "ARCHIVAL CREAM (DEFAULT)",
+                "Warm #FAF7F0 editorial canvas with #FFD400 focal accents.",
+                CREAM_BG,
+            ),
+            (
+                "paper",
+                "HIGH-CONTRAST PAPER",
+                "Pure #FFFFFF surfaces with maximum ink separation.",
+                PAPER_BG,
+            ),
+        ]
+        for idx, (mode_key, title_txt, desc_txt, swatch_hex) in enumerate(theme_specs):
+            is_selected = player.theme_preference == mode_key
+            opt_bg = PRIMARY_YELLOW if is_selected else SECONDARY_BG
+            r = idx if compact else 0
+            c = 0 if compact else idx
+            pad_x = (0, 0) if compact else ((0, 8) if c == 0 else (8, 0))
+            pad_y = (0, 10 if (compact and idx == 0) else 0)
+
+            opt_frame = tk.Frame(
+                t_grid,
+                bg=opt_bg,
+                highlightbackground=INK,
+                highlightthickness=BORDER_WIDTH,
+                padx=14,
+                pady=12,
+                cursor="hand2",
+            )
+            opt_frame.grid(row=r, column=c, sticky="nsew", padx=pad_x, pady=pad_y)
+
+            top_o = tk.Frame(opt_frame, bg=opt_bg, cursor="hand2")
+            top_o.pack(fill="x", pady=(0, 6))
+
+            swatch = tk.Frame(
+                top_o,
+                width=18,
+                height=18,
+                bg=swatch_hex,
+                highlightbackground=INK,
+                highlightthickness=BORDER_WIDTH,
+            )
+            swatch.pack_propagate(False)
+            swatch.pack(side="left", padx=(0, 8))
+
+            t_lbl = tk.Label(
+                top_o,
+                text=title_txt,
+                font=ThemeFonts.label_md(),
+                bg=opt_bg,
+                fg=INK,
+                cursor="hand2",
+            )
+            t_lbl.pack(side="left")
+
+            BrutalistBadge(
+                top_o,
+                text="ACTIVE" if is_selected else "SELECT",
+                variant="white" if is_selected else "neutral",
+            ).pack(side="right")
+
+            d_lbl = tk.Label(
+                opt_frame,
+                text=desc_txt,
+                font=ThemeFonts.body_sm(),
+                bg=opt_bg,
+                fg=INK,
+                anchor="w",
+                justify="left",
+                cursor="hand2",
+            )
+            d_lbl.pack(fill="x")
+            bind_dynamic_wrap(d_lbl, opt_frame, margin=28, min_wrap=160)
+
+            for w in (opt_frame, top_o, swatch, t_lbl, d_lbl):
+                w.bind("<Button-1>", lambda _e, m=mode_key: self._handle_theme_change(m))
+
+        # ------------------------------------------------------------------
+        # Section 03: Notification Preferences (3 Stitch Toggle Switches)
+        # ------------------------------------------------------------------
+        notif_card = BrutalistCard(container, bg=CARD_BG, parent_bg=bg, padding=22)
+        notif_card.pack(fill="x", pady=(0, 22))
+
+        SectionEyebrow(notif_card.body, text="03 · NOTIFICATION PREFERENCES", bg=CARD_BG).pack(
+            anchor="w"
+        )
+        tk.Frame(notif_card.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 16))
+
+        notif_rows = [
+            (
+                "notify_daily_briefing",
+                "DAILY MISSION BRIEFING",
+                "Startup summary of active quests and due or overdue deadlines.",
+                player.notify_daily_briefing,
+            ),
+            (
+                "notify_streak_alert",
+                "STREAK EXPIRATION ALERT",
+                "Highlight header status 3 hours before midnight if no daily task is logged.",
+                player.notify_streak_alert,
+            ),
+            (
+                "notify_xp_milestone",
+                "XP MILESTONE & LEVEL-UP ALERTS",
+                "Show banner notifications when unlocking badges or leveling up.",
+                player.notify_xp_milestone,
+            ),
+        ]
+        for idx, (field_key, title_txt, desc_txt, current_val) in enumerate(notif_rows):
+            n_row = tk.Frame(
+                notif_card.body,
+                bg=SECONDARY_BG,
+                highlightbackground=INK,
+                highlightthickness=BORDER_WIDTH,
+                padx=14,
+                pady=12,
+            )
+            n_row.pack(fill="x", pady=(0, 10 if idx < len(notif_rows) - 1 else 0))
+
+            toggle = BrutalistToggle(
+                n_row,
+                value=current_val,
+                on_change=lambda val, k=field_key: self._handle_notification_toggle(k, val),
+            )
+            toggle.pack(side="right", padx=(14, 0))
+
+            copy_box = tk.Frame(n_row, bg=SECONDARY_BG)
+            copy_box.pack(side="left", fill="x", expand=True)
+            tk.Label(
+                copy_box,
+                text=title_txt,
+                font=ThemeFonts.label_md(),
+                bg=SECONDARY_BG,
+                fg=INK,
+                anchor="w",
+            ).pack(fill="x")
+            nd = tk.Label(
+                copy_box,
+                text=desc_txt,
+                font=ThemeFonts.body_sm(),
+                bg=SECONDARY_BG,
+                fg=MUTED_INK,
+                anchor="w",
+                justify="left",
+            )
+            nd.pack(fill="x", pady=(2, 0))
+            bind_dynamic_wrap(nd, copy_box, margin=12, min_wrap=160)
+
+        # ------------------------------------------------------------------
+        # Section 04: Data Management (Export JSON + BrutalistModal Reset)
+        # ------------------------------------------------------------------
+        data_card = BrutalistCard(container, bg=CARD_BG, parent_bg=bg, padding=22)
         data_card.pack(fill="x", pady=(0, 22))
 
         data_hdr = tk.Frame(data_card.body, bg=CARD_BG)
         data_hdr.pack(fill="x")
-        red_marker = tk.Frame(
+        SectionEyebrow(
             data_hdr,
-            width=12,
-            height=12,
-            bg=ERROR_RED,
-            highlightbackground=INK,
-            highlightthickness=BORDER_WIDTH,
-        )
-        red_marker.pack_propagate(False)
-        red_marker.pack(side="left", pady=1)
-        tk.Label(
-            data_hdr,
-            text="02 · DATA MANAGEMENT",
-            font=ThemeFonts.label_eyebrow(),
+            text="04 · DATA MANAGEMENT",
             bg=CARD_BG,
-            fg=INK,
-        ).pack(side="left", padx=(8, 0))
-        BrutalistBadge(data_hdr, text="JSON SCHEMA v1", variant="neutral").pack(side="right")
+            square_color=ERROR_RED,
+        ).pack(side="left")
+        BrutalistBadge(data_hdr, text="JSON SCHEMA v2", variant="neutral").pack(side="right")
         tk.Frame(data_card.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 16))
 
-        # Box A: Export Data
         export_box = tk.Frame(
             data_card.body,
             bg=SECONDARY_BG,
@@ -261,7 +429,10 @@ class SettingsScreen(tk.Frame):
         ).pack(fill="x")
         export_desc = tk.Label(
             export_text,
-            text="Save a validated copy of your current JSON data file (quests, history, XP, and streaks) to a chosen location.",
+            text=(
+                "Download a validated JSON backup of all quests, subtasks, XP logs, "
+                "streaks, and achievement history."
+            ),
             font=ThemeFonts.body_sm(),
             bg=SECONDARY_BG,
             fg=MUTED_INK,
@@ -277,7 +448,6 @@ class SettingsScreen(tk.Frame):
             export_text.pack(side="left", fill="x", expand=True)
         bind_dynamic_wrap(export_desc, export_text, margin=8, min_wrap=180)
 
-        # Box B: Reset Progress
         reset_box = tk.Frame(
             data_card.body,
             bg=ERROR_BG,
@@ -310,7 +480,7 @@ class SettingsScreen(tk.Frame):
             reset_text,
             text=(
                 f"Permanently erase {format_xp(lp.total_xp)}, your {st.current_streak}-day streak, "
-                f"and all active/completed quests. Restores initial application state."
+                "achievements, and all active/completed quests. Cannot be undone."
             ),
             font=ThemeFonts.body_sm(),
             bg=ERROR_BG,
@@ -328,15 +498,15 @@ class SettingsScreen(tk.Frame):
         bind_dynamic_wrap(reset_desc, reset_text, margin=8, min_wrap=180)
 
         # ------------------------------------------------------------------
-        # Section 03: About badQuester
+        # Section 05: About badQuester
         # ------------------------------------------------------------------
-        about_card = BrutalistCard(container, bg=CARD_BG, parent_bg=MAIN_BG, padding=22)
+        about_card = BrutalistCard(container, bg=CARD_BG, parent_bg=bg, padding=22)
         about_card.pack(fill="x")
 
         about_hdr = tk.Frame(about_card.body, bg=CARD_BG)
         about_hdr.pack(fill="x")
-        SectionEyebrow(about_hdr, text="03 · ABOUT APPLICATION", bg=CARD_BG).pack(side="left")
-        BrutalistBadge(about_hdr, text="VERSION 1.1", variant="yellow").pack(side="right")
+        SectionEyebrow(about_hdr, text="05 · ABOUT APPLICATION", bg=CARD_BG).pack(side="left")
+        BrutalistBadge(about_hdr, text="VERSION 2.0", variant="yellow").pack(side="right")
         tk.Frame(about_card.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 14))
 
         about_title_row = tk.Frame(about_card.body, bg=CARD_BG)
@@ -374,8 +544,8 @@ class SettingsScreen(tk.Frame):
             about_copy_box,
             text=(
                 "badQuester turns everyday tasks and long-term goals into structured quests "
-                "with deterministic difficulty-based XP rewards, linear 100-XP leveling, and "
-                "local calendar streaks — built with Python, Tkinter, and local JSON persistence."
+                "with split-XP subtasks, deadlines, milestone achievements, linear 100-XP leveling, "
+                "and local calendar streaks — built with Python, Tkinter, and JSON persistence."
             ),
             font=ThemeFonts.body_md(),
             bg=CARD_BG,
@@ -388,7 +558,7 @@ class SettingsScreen(tk.Frame):
 
         meta_row = tk.Frame(about_card.body, bg=CARD_BG)
         meta_row.pack(fill="x")
-        for tag in ("PYTHON + TKINTER", "JSON STORAGE", "LOCAL DATA", "RELEASE v1.1"):
+        for tag in ("PYTHON + TKINTER", "JSON STORAGE v2", "STITCH PARITY", "RELEASE v2.0"):
             BrutalistBadge(meta_row, text=tag, variant="neutral").pack(
                 side="left", padx=(0, 8)
             )
@@ -397,16 +567,46 @@ class SettingsScreen(tk.Frame):
     # Action Handlers
     # ------------------------------------------------------------------
 
-    def _handle_save_name(self) -> None:
-        entered = self.player_name_var.get()
+    def _handle_save_profile(self) -> None:
         try:
-            updated = self.app.quest_service.update_player_name(entered)
+            updated = self.app.quest_service.update_player_profile(
+                name=self.player_name_var.get(),
+                handle=self.handle_var.get(),
+                role_title=self.role_title_var.get(),
+                email=self.email_var.get(),
+            )
             self.app.refresh_shell_status()
             self.app.show_toast(
-                f"Player name updated to '{updated.name}'.",
+                f"Operator profile updated for '{updated.name}'.",
                 kind="success",
             )
             self.refresh()
+        except QuestServiceError as exc:
+            self.app.show_toast(str(exc), kind="error")
+
+    # Legacy alias kept for existing unit tests
+    def _handle_save_name(self) -> None:
+        self._handle_save_profile()
+
+    def _handle_theme_change(self, mode: str) -> None:
+        try:
+            self.app.quest_service.update_preferences(theme_preference=mode)
+            self.app.apply_theme_preference(mode)
+            label = "High-Contrast Paper" if mode == "paper" else "Archival Cream"
+            self.app.show_toast(f"Theme switched to {label}.", kind="success")
+        except QuestServiceError as exc:
+            self.app.show_toast(str(exc), kind="error")
+
+    def _handle_notification_toggle(self, field_key: str, value: bool) -> None:
+        try:
+            kwargs = {field_key: value}
+            self.app.quest_service.update_preferences(**kwargs)  # type: ignore[arg-type]
+            self.app.refresh_shell_status()
+            state_txt = "ENABLED" if value else "DISABLED"
+            self.app.show_toast(
+                f"Notification preference updated ({state_txt}).",
+                kind="success",
+            )
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
 
@@ -440,20 +640,34 @@ class SettingsScreen(tk.Frame):
         lp = summary.level_progress
         st = summary.streak
         active_total = summary.active_normal_quests_count + summary.active_daily_quests_count
+        ach_count = (
+            summary.achievement_summary.unlocked_count
+            if summary.achievement_summary is not None
+            else 0
+        )
 
         warning = (
             "WARNING: This action will permanently erase all badQuester progress!\n\n"
             f"• {format_xp(lp.total_xp)} (Level {lp.current_level})\n"
             f"• Current Streak: {st.current_streak} day(s) / Longest Streak: {st.longest_streak} day(s)\n"
-            f"• {active_total} active quest(s) and {summary.total_completions} completion record(s)\n\n"
+            f"• {active_total} active quest(s), {summary.total_completions} completion(s), "
+            f"and {ach_count} unlocked badge(s)\n\n"
             "Export a backup first if you want to keep your records.\n"
             "Are you sure you want to reset all progress?"
         )
-        if not self.app.confirm_action("Reset All Progress", warning):
+        confirmed = self.app.confirm_action(
+            "Reset all QUEST progress?",
+            warning,
+            confirm_text="CONFIRM RESET",
+            variant="destructive",
+            eyebrow="PERMANENT DATA WIPE",
+        )
+        if not confirmed:
             return
 
         try:
             self.app.quest_service.reset_progress(player_name="Player")
+            self.app.apply_theme_preference("cream")
             self.app.refresh_shell_status()
             self.app.show_toast(
                 "All progress reset. Initial application state restored.",

@@ -1,0 +1,22 @@
+<!-- Variant: Text -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <!-- COMPONENT: input-field-text -->
+      <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-2">
+        <span class="font-headline text-label-eyebrow uppercase text-ink" data-design-text-token="label-eyebrow">Quest Title</span>
+        <input type="text" placeholder="e.g. Complete Q4 Architecture Spec" aria-describedby="input-field-text-1-hint" class="w-full px-4 py-2.5 bg-card-bg text-ink border-2 border-ink rounded-none font-body text-body-md focus:outline-none focus:bg-main-bg focus:shadow-[2px_2px_0px_#0A0A0A]">
+        <span id="input-field-text-1-hint" class="font-body text-body-sm text-ink" data-design-text-token="body-sm">Keep mission titles concise and action-oriented.</span>
+      </label>
+    </div>
+
+<!-- Variant: With Icon -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <!-- COMPONENT: input-field-icon -->
+      <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-2">
+        <span class="font-headline text-label-eyebrow uppercase text-ink" data-design-text-token="label-eyebrow">Search Quests</span>
+        <div class="relative flex items-center bg-card-bg border-2 border-ink rounded-none focus-within:shadow-[2px_2px_0px_#0A0A0A]">
+          <span aria-hidden="true" class="pl-3 text-ink"><i data-lucide="search" class="w-4 h-4"></i></span>
+          <input type="search" placeholder="Search by title, tag, or category..." class="w-full px-3 py-2.5 bg-transparent text-ink border-0 rounded-none font-body text-body-md focus:ring-0 focus:outline-none">
+        </div>
+        <span class="font-body text-body-sm text-ink" data-design-text-token="body-sm">Filter across active, completed, and archived quests.</span>
+      </label>
+    </div>

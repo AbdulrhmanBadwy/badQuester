@@ -1,5 +1,10 @@
 """Business logic services package for badQuester."""
 
+from src.services.achievement_service import (
+    AchievementService,
+    AchievementStatus,
+    AchievementSummary,
+)
 from src.services.quest_service import (
     InvalidQuestOperationError,
     QuestNotFoundError,
@@ -25,6 +30,9 @@ from src.services.xp_service import (
 
 __all__ = [
     "XP_PER_LEVEL",
+    "AchievementService",
+    "AchievementStatus",
+    "AchievementSummary",
     "ActivityItem",
     "InvalidQuestOperationError",
     "LevelProgress",

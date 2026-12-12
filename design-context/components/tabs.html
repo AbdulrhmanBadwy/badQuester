@@ -1,0 +1,87 @@
+<!-- Variant: Horizontal -->
+<div class="flex flex-wrap items-center gap-4">
+      <!-- COMPONENT: tabs-horizontal -->
+      <div
+        data-component-id="tabs-horizontal"
+        data-component-type="tabs"
+        data-component-variant="horizontal"
+      >
+        <div role="tablist" aria-label="Quest status filters" class="inline-flex border-2 border-ink bg-card-bg shadow-[2px_2px_0px_#0A0A0A]">
+          <button
+            role="tab"
+            id="tab-all"
+            aria-selected="true"
+            aria-controls="panel-all"
+            tabindex="0"
+            class="px-4 py-2 bg-primary-yellow text-on-primary-yellow border-r-2 border-ink font-label text-label-md uppercase cursor-pointer"
+          >
+            <span data-design-text-token="label-md">All (12)</span>
+          </button>
+          <button
+            role="tab"
+            id="tab-active"
+            aria-selected="false"
+            aria-controls="panel-active"
+            tabindex="-1"
+            class="px-4 py-2 bg-card-bg text-ink border-r-2 border-ink hover:bg-secondary-bg font-label text-label-md uppercase cursor-pointer"
+          >
+            <span data-design-text-token="label-md">Active (5)</span>
+          </button>
+          <button
+            role="tab"
+            id="tab-completed"
+            aria-selected="false"
+            aria-controls="panel-completed"
+            tabindex="-1"
+            class="px-4 py-2 bg-card-bg text-ink border-r-2 border-ink hover:bg-secondary-bg font-label text-label-md uppercase cursor-pointer"
+          >
+            <span data-design-text-token="label-md">Completed (6)</span>
+          </button>
+          <button
+            role="tab"
+            id="tab-archived"
+            aria-selected="false"
+            aria-controls="panel-archived"
+            tabindex="-1"
+            class="px-4 py-2 bg-card-bg text-ink hover:bg-secondary-bg font-label text-label-md uppercase cursor-pointer"
+          >
+            <span data-design-text-token="label-md">Archived (1)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+<!-- Variant: With Icon -->
+<div class="flex flex-wrap items-center gap-4">
+      <!-- COMPONENT: tabs-with-icon -->
+      <div
+        data-component-id="tabs-with-icon"
+        data-component-type="tabs"
+        data-component-variant="with-icon"
+      >
+        <div role="tablist" aria-label="View mode" class="inline-flex border-2 border-ink bg-card-bg shadow-[2px_2px_0px_#0A0A0A]">
+          <button
+            role="tab"
+            id="tab-grid"
+            aria-selected="true"
+            aria-controls="panel-grid"
+            tabindex="0"
+            class="inline-flex items-center gap-2 px-4 py-2 bg-primary-yellow text-on-primary-yellow border-r-2 border-ink font-label text-label-md uppercase cursor-pointer"
+          >
+            <i data-lucide="layout-grid" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md">Grid</span>
+          </button>
+          <button
+            role="tab"
+            id="tab-list"
+            aria-selected="false"
+            aria-controls="panel-list"
+            tabindex="-1"
+            class="inline-flex items-center gap-2 px-4 py-2 bg-card-bg text-ink hover:bg-secondary-bg font-label text-label-md uppercase cursor-pointer"
+          >
+            <i data-lucide="list" class="w-4 h-4" aria-hidden="true"></i>
+            <span data-design-text-token="label-md">List</span>
+          </button>
+        </div>
+      </div>
+    </div>

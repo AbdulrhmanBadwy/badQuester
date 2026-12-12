@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+VALID_THEME_PREFERENCES: tuple[str, ...] = ("cream", "paper")
+
 
 def format_local_datetime(dt: datetime | None = None) -> str:
     """Return a local ISO-8601 timestamp string without microseconds."""
@@ -28,7 +30,7 @@ def validate_iso_datetime(value: Any, field_name: str) -> str:
 
 @dataclass
 class Player:
-    """Represents the single player's stored profile data.
+    """Represents the single player's stored profile data and operator preferences.
 
     Derived stats (Total XP, Level, Streaks, completion counts) are calculated
     dynamically from completion history rather than stored on Player.
@@ -36,12 +38,51 @@ class Player:
 
     name: str
     created_at: str
+    handle: str = "@operator"
+    role_title: str = "Tactical Architect"
+    email: str = ""
+    theme_preference: str = "cream"
+    notify_daily_briefing: bool = True
+    notify_streak_alert: bool = True
+    notify_xp_milestone: bool = True
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Player 'name' must be a non-empty string.")
         self.name = self.name.strip()
         self.created_at = validate_iso_datetime(self.created_at, "created_at")
+
+        if not isinstance(self.handle, str):
+            raise ValueError("Player 'handle' must be a string.")
+        clean_handle = self.handle.strip()
+        if clean_handle and not clean_handle.startswith("@"):
+            clean_handle = f"@{clean_handle}"
+        self.handle = clean_handle
+
+        if not isinstance(self.role_title, str):
+            raise ValueError("Player 'role_title' must be a string.")
+        self.role_title = self.role_title.strip()
+
+        if not isinstance(self.email, str):
+            raise ValueError("Player 'email' must be a string.")
+        self.email = self.email.strip()
+
+        if (
+            not isinstance(self.theme_preference, str)
+            or self.theme_preference not in VALID_THEME_PREFERENCES
+        ):
+            allowed = ", ".join(VALID_THEME_PREFERENCES)
+            raise ValueError(
+                f"Invalid 'theme_preference' {self.theme_preference!r}. Must be one of: {allowed}."
+            )
+
+        for bool_field in (
+            "notify_daily_briefing",
+            "notify_streak_alert",
+            "notify_xp_milestone",
+        ):
+            if not isinstance(getattr(self, bool_field), bool):
+                raise ValueError(f"Player '{bool_field}' must be a boolean.")
 
     @classmethod
     def create_default(cls, name: str = "Player", now: datetime | None = None) -> Player:
@@ -50,7 +91,7 @@ class Player:
 
     @classmethod
     def from_dict(cls, data: Any) -> Player:
-        """Deserialize and validate a Player from a JSON dictionary."""
+        """Deserialize and validate a Player from a JSON dictionary (v1 and v2 compatible)."""
         if not isinstance(data, dict):
             raise ValueError("Player data must be a JSON object.")
         if "name" not in data:
@@ -60,6 +101,13 @@ class Player:
         return cls(
             name=data["name"],
             created_at=data["created_at"],
+            handle=data.get("handle", "@operator"),
+            role_title=data.get("role_title", "Tactical Architect"),
+            email=data.get("email", ""),
+            theme_preference=data.get("theme_preference", "cream"),
+            notify_daily_briefing=data.get("notify_daily_briefing", True),
+            notify_streak_alert=data.get("notify_streak_alert", True),
+            notify_xp_milestone=data.get("notify_xp_milestone", True),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -67,4 +115,11 @@ class Player:
         return {
             "name": self.name,
             "created_at": self.created_at,
+            "handle": self.handle,
+            "role_title": self.role_title,
+            "email": self.email,
+            "theme_preference": self.theme_preference,
+            "notify_daily_briefing": self.notify_daily_briefing,
+            "notify_streak_alert": self.notify_streak_alert,
+            "notify_xp_milestone": self.notify_xp_milestone,
         }

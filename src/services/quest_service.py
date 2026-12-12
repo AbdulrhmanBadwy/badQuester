@@ -1,9 +1,10 @@
-"""Quest management service for normal quests, daily quests, and player profile."""
+"""Quest management service for normal quests, subtasks, timelines, daily quests, and profile."""
 
 from __future__ import annotations
 
 from datetime import date, datetime
 from pathlib import Path
+from typing import Sequence
 
 from src.models import (
     DIFFICULTY_XP,
@@ -12,11 +13,21 @@ from src.models import (
     Player,
     Quest,
     QuestHistoryRecord,
+    Subtask,
+    build_subtasks_for_quest,
     generate_id,
     validate_iso_date,
 )
-from src.models.quest import validate_category, validate_difficulty, validate_non_empty_str
+from src.models.player import format_local_datetime
+from src.models.quest import (
+    validate_category,
+    validate_difficulty,
+    validate_non_empty_str,
+    validate_optional_iso_date,
+)
 from src.storage.json_manager import AppData, JsonManager, StorageError
+
+_UNSET = object()
 
 
 class QuestServiceError(Exception):
@@ -24,7 +35,7 @@ class QuestServiceError(Exception):
 
 
 class QuestNotFoundError(QuestServiceError):
-    """Raised when a requested quest or history record does not exist."""
+    """Raised when a requested quest, subtask, or history record does not exist."""
 
 
 class QuestValidationError(QuestServiceError):
@@ -36,7 +47,7 @@ class InvalidQuestOperationError(QuestServiceError):
 
 
 class QuestService:
-    """Implements business rules for normal quests, daily quests, and history."""
+    """Implements business rules for normal quests, subtasks, daily quests, and history."""
 
     def __init__(self, storage: JsonManager | None = None) -> None:
         self._storage: JsonManager = storage if storage is not None else JsonManager()
@@ -61,17 +72,23 @@ class QuestService:
 
     @staticmethod
     def _collect_all_ids(data: AppData) -> set[str]:
-        """Collect all used entity and historical quest IDs to prevent collisions."""
+        """Collect all used entity and historical IDs to prevent collisions."""
         ids: set[str] = set()
         for q in data.quests:
             ids.add(q.id)
+            for st in q.subtasks:
+                ids.add(st.id)
         for qh in data.quest_history:
             ids.add(qh.id)
             ids.add(qh.quest_id)
+            for st in qh.subtasks:
+                ids.add(st.id)
         for dq in data.daily_quests:
             ids.add(dq.id)
         for dc in data.daily_completions:
             ids.add(dc.id)
+        for ach in data.achievements:
+            ids.add(ach.id)
         return ids
 
     @classmethod
@@ -103,8 +120,10 @@ class QuestService:
         category: str,
         difficulty: str,
         description: str = "",
-    ) -> tuple[str, str, str, str]:
-        """Validate common quest fields and return normalized values."""
+        start_date: str | None = None,
+        deadline: str | None = None,
+    ) -> tuple[str, str, str, str, str | None, str | None]:
+        """Validate common quest fields and timeline dates."""
         try:
             clean_title = validate_non_empty_str(title, "title")
             if description is None:
@@ -115,12 +134,24 @@ class QuestService:
                 clean_description = description
             clean_category = validate_category(category)
             clean_difficulty = validate_difficulty(difficulty)
+            clean_start = validate_optional_iso_date(start_date, "start_date")
+            clean_deadline = validate_optional_iso_date(deadline, "deadline")
+            if clean_start is not None and clean_deadline is not None:
+                if date.fromisoformat(clean_deadline) < date.fromisoformat(clean_start):
+                    raise ValueError("Deadline cannot be earlier than Start Date.")
         except ValueError as exc:
             raise QuestValidationError(str(exc)) from exc
-        return clean_title, clean_category, clean_difficulty, clean_description
+        return (
+            clean_title,
+            clean_category,
+            clean_difficulty,
+            clean_description,
+            clean_start,
+            clean_deadline,
+        )
 
     # ------------------------------------------------------------------
-    # Player & Data Management Helpers
+    # Player Profile, Preferences & Data Management Helpers
     # ------------------------------------------------------------------
 
     def get_player(self) -> Player:
@@ -128,16 +159,98 @@ class QuestService:
         return self._load_data().player
 
     def update_player_name(self, new_name: str) -> Player:
-        """Update the player's display name without affecting quests, XP, or streaks."""
+        """Update the player's display name while preserving handle, role, and preferences."""
         try:
             clean_name = validate_non_empty_str(new_name, "name")
         except ValueError as exc:
             raise QuestValidationError(str(exc)) from exc
 
         data = self._load_data()
-        data.player = Player(name=clean_name, created_at=data.player.created_at)
+        curr = data.player
+        data.player = Player(
+            name=clean_name,
+            created_at=curr.created_at,
+            handle=curr.handle,
+            role_title=curr.role_title,
+            email=curr.email,
+            theme_preference=curr.theme_preference,
+            notify_daily_briefing=curr.notify_daily_briefing,
+            notify_streak_alert=curr.notify_streak_alert,
+            notify_xp_milestone=curr.notify_xp_milestone,
+        )
         self._save_data(data)
         return data.player
+
+    def update_player_profile(
+        self,
+        name: str,
+        handle: str | None = None,
+        role_title: str | None = None,
+        email: str | None = None,
+    ) -> Player:
+        """Update operator identity fields without altering quests, XP, or streaks."""
+        data = self._load_data()
+        curr = data.player
+        try:
+            updated = Player(
+                name=name,
+                created_at=curr.created_at,
+                handle=curr.handle if handle is None else handle,
+                role_title=curr.role_title if role_title is None else role_title,
+                email=curr.email if email is None else email,
+                theme_preference=curr.theme_preference,
+                notify_daily_briefing=curr.notify_daily_briefing,
+                notify_streak_alert=curr.notify_streak_alert,
+                notify_xp_milestone=curr.notify_xp_milestone,
+            )
+        except ValueError as exc:
+            raise QuestValidationError(str(exc)) from exc
+        data.player = updated
+        self._save_data(data)
+        return updated
+
+    def update_preferences(
+        self,
+        *,
+        theme_preference: str | None = None,
+        notify_daily_briefing: bool | None = None,
+        notify_streak_alert: bool | None = None,
+        notify_xp_milestone: bool | None = None,
+    ) -> Player:
+        """Update theme or notification preferences on the stored Player profile."""
+        data = self._load_data()
+        curr = data.player
+        try:
+            updated = Player(
+                name=curr.name,
+                created_at=curr.created_at,
+                handle=curr.handle,
+                role_title=curr.role_title,
+                email=curr.email,
+                theme_preference=(
+                    curr.theme_preference if theme_preference is None else theme_preference
+                ),
+                notify_daily_briefing=(
+                    curr.notify_daily_briefing
+                    if notify_daily_briefing is None
+                    else notify_daily_briefing
+                ),
+                notify_streak_alert=(
+                    curr.notify_streak_alert
+                    if notify_streak_alert is None
+                    else notify_streak_alert
+                ),
+                notify_xp_milestone=(
+                    curr.notify_xp_milestone
+                    if notify_xp_milestone is None
+                    else notify_xp_milestone
+                ),
+            )
+        except ValueError as exc:
+            raise QuestValidationError(str(exc)) from exc
+        data.player = updated
+        self._save_data(data)
+        return updated
 
     def export_data(self, destination: Path | str) -> Path:
         """Export a validated copy of data.json to destination."""
@@ -151,7 +264,7 @@ class QuestService:
         player_name: str = "Player",
         now: datetime | None = None,
     ) -> AppData:
-        """Reset all quests, history, and profile to a fresh initial state."""
+        """Reset all quests, history, achievements, and profile to a fresh initial state."""
         try:
             clean_name = validate_non_empty_str(player_name, "player_name")
         except ValueError as exc:
@@ -162,7 +275,7 @@ class QuestService:
             raise QuestServiceError(str(exc)) from exc
 
     # ------------------------------------------------------------------
-    # Normal Quest Operations
+    # Normal Quest, Subtask, Timeline & Archive Operations
     # ------------------------------------------------------------------
 
     def create_quest(
@@ -172,23 +285,41 @@ class QuestService:
         difficulty: str,
         description: str = "",
         now: datetime | None = None,
+        start_date: str | None = None,
+        deadline: str | None = None,
+        subtask_titles: Sequence[str] | None = None,
     ) -> Quest:
         """Create, validate, and persist a new active normal quest."""
-        clean_title, clean_cat, clean_diff, clean_desc = self._validate_quest_fields(
+        (
+            clean_title,
+            clean_cat,
+            clean_diff,
+            clean_desc,
+            clean_start,
+            clean_deadline,
+        ) = self._validate_quest_fields(
             title=title,
             category=category,
             difficulty=difficulty,
             description=description,
+            start_date=start_date,
+            deadline=deadline,
         )
         data = self._load_data()
-        quest = Quest.create(
-            title=clean_title,
-            description=clean_desc,
-            category=clean_cat,
-            difficulty=clean_diff,
-            quest_id=self._next_unique_id("q", data),
-            now=now,
-        )
+        try:
+            quest = Quest.create(
+                title=clean_title,
+                description=clean_desc,
+                category=clean_cat,
+                difficulty=clean_diff,
+                quest_id=self._next_unique_id("q", data),
+                now=now,
+                start_date=clean_start,
+                deadline=clean_deadline,
+                subtask_titles=subtask_titles,
+            )
+        except ValueError as exc:
+            raise QuestValidationError(str(exc)) from exc
         data.quests.append(quest)
         self._save_data(data)
         return quest
@@ -197,8 +328,9 @@ class QuestService:
         self,
         category: str | None = None,
         difficulty: str | None = None,
+        include_archived: bool = False,
     ) -> list[Quest]:
-        """Return active normal quests, optionally filtered by category/difficulty."""
+        """Return active normal quests (excluding archived by default)."""
         if category is not None:
             try:
                 validate_category(category)
@@ -213,6 +345,8 @@ class QuestService:
         quests = self._load_data().quests
         result: list[Quest] = []
         for quest in quests:
+            if not include_archived and quest.is_archived:
+                continue
             if category is not None and quest.category != category:
                 continue
             if difficulty is not None and quest.difficulty != difficulty:
@@ -220,13 +354,34 @@ class QuestService:
             result.append(quest)
         return result
 
+    def get_archived_quests(
+        self,
+        category: str | None = None,
+        difficulty: str | None = None,
+    ) -> list[Quest]:
+        """Return archived non-completed normal quests."""
+        all_quests = self.get_active_quests(
+            category=category,
+            difficulty=difficulty,
+            include_archived=True,
+        )
+        return [q for q in all_quests if q.is_archived]
+
     def get_quest(self, quest_id: str) -> Quest:
-        """Retrieve a single active normal quest by ID."""
+        """Retrieve a single normal quest (active or archived) by ID."""
         data = self._load_data()
         for quest in data.quests:
             if quest.id == quest_id:
                 return quest
         raise QuestNotFoundError(f"Active normal quest {quest_id!r} was not found.")
+
+    def get_history_record(self, record_or_quest_id: str) -> QuestHistoryRecord:
+        """Retrieve a completed normal quest snapshot by history record ID or original quest ID."""
+        data = self._load_data()
+        for record in data.quest_history:
+            if record.id == record_or_quest_id or record.quest_id == record_or_quest_id:
+                return record
+        raise QuestNotFoundError(f"Completed quest record {record_or_quest_id!r} was not found.")
 
     def edit_quest(
         self,
@@ -235,14 +390,11 @@ class QuestService:
         category: str,
         difficulty: str,
         description: str = "",
+        start_date: str | None | object = _UNSET,
+        deadline: str | None | object = _UNSET,
+        subtask_titles: Sequence[str] | None | object = _UNSET,
     ) -> Quest:
-        """Edit an active normal quest and recalculate XP if difficulty changed."""
-        clean_title, clean_cat, clean_diff, clean_desc = self._validate_quest_fields(
-            title=title,
-            category=category,
-            difficulty=difficulty,
-            description=description,
-        )
+        """Edit an active normal quest and recalculate XP (and subtask split XP) if changed."""
         data = self._load_data()
 
         if any(record.quest_id == quest_id or record.id == quest_id for record in data.quest_history):
@@ -250,28 +402,139 @@ class QuestService:
 
         for index, existing in enumerate(data.quests):
             if existing.id == quest_id:
-                updated = Quest(
-                    id=existing.id,
-                    title=clean_title,
-                    description=clean_desc,
-                    category=clean_cat,
-                    difficulty=clean_diff,
-                    xp_reward=DIFFICULTY_XP[clean_diff],
-                    created_at=existing.created_at,
+                resolved_start = (
+                    existing.start_date if start_date is _UNSET else start_date  # type: ignore[assignment]
                 )
+                resolved_deadline = (
+                    existing.deadline if deadline is _UNSET else deadline  # type: ignore[assignment]
+                )
+                (
+                    clean_title,
+                    clean_cat,
+                    clean_diff,
+                    clean_desc,
+                    clean_start,
+                    clean_deadline,
+                ) = self._validate_quest_fields(
+                    title=title,
+                    category=category,
+                    difficulty=difficulty,
+                    description=description,
+                    start_date=resolved_start,  # type: ignore[arg-type]
+                    deadline=resolved_deadline,  # type: ignore[arg-type]
+                )
+                new_xp = DIFFICULTY_XP[clean_diff]
+                try:
+                    if subtask_titles is _UNSET:
+                        titles_to_keep = [st.title for st in existing.subtasks]
+                        new_subtasks = build_subtasks_for_quest(
+                            titles_to_keep,
+                            new_xp,
+                            existing_subtasks=existing.subtasks,
+                        )
+                    else:
+                        new_subtasks = build_subtasks_for_quest(
+                            subtask_titles,  # type: ignore[arg-type]
+                            new_xp,
+                            existing_subtasks=existing.subtasks,
+                        )
+                    updated = Quest(
+                        id=existing.id,
+                        title=clean_title,
+                        description=clean_desc,
+                        category=clean_cat,
+                        difficulty=clean_diff,
+                        xp_reward=new_xp,
+                        created_at=existing.created_at,
+                        start_date=clean_start,
+                        deadline=clean_deadline,
+                        subtasks=new_subtasks,
+                        is_archived=existing.is_archived,
+                    )
+                except ValueError as exc:
+                    raise QuestValidationError(str(exc)) from exc
                 data.quests[index] = updated
                 self._save_data(data)
                 return updated
 
         raise QuestNotFoundError(f"Normal quest {quest_id!r} was not found.")
 
+    def toggle_subtask(
+        self,
+        quest_id: str,
+        subtask_id: str,
+        now: datetime | None = None,
+    ) -> tuple[Quest, Subtask, int]:
+        """Toggle a subtask's completion state and return (quest, subtask, signed_xp_delta)."""
+        data = self._load_data()
+        for quest in data.quests:
+            if quest.id == quest_id:
+                if quest.is_archived:
+                    raise InvalidQuestOperationError(
+                        "Archived quests must be restored before toggling subtasks."
+                    )
+                for st in quest.subtasks:
+                    if st.id == subtask_id:
+                        if st.is_completed:
+                            st.is_completed = False
+                            st.completed_at = None
+                            delta = -st.xp_share
+                        else:
+                            st.is_completed = True
+                            st.completed_at = format_local_datetime(now)
+                            delta = st.xp_share
+                        self._save_data(data)
+                        return quest, st, delta
+                raise QuestNotFoundError(
+                    f"Subtask {subtask_id!r} was not found on quest {quest_id!r}."
+                )
+        raise QuestNotFoundError(f"Active normal quest {quest_id!r} was not found.")
+
+    def archive_quest(self, quest_or_record_id: str) -> Quest | QuestHistoryRecord:
+        """Archive an active normal quest or a completed history record."""
+        data = self._load_data()
+        for quest in data.quests:
+            if quest.id == quest_or_record_id:
+                if quest.is_archived:
+                    raise InvalidQuestOperationError(f"Quest {quest.id!r} is already archived.")
+                quest.is_archived = True
+                self._save_data(data)
+                return quest
+        for record in data.quest_history:
+            if record.id == quest_or_record_id or record.quest_id == quest_or_record_id:
+                if record.is_archived:
+                    raise InvalidQuestOperationError(f"Record {record.id!r} is already archived.")
+                record.is_archived = True
+                self._save_data(data)
+                return record
+        raise QuestNotFoundError(f"Quest or history record {quest_or_record_id!r} was not found.")
+
+    def unarchive_quest(self, quest_or_record_id: str) -> Quest | QuestHistoryRecord:
+        """Restore an archived normal quest or history record."""
+        data = self._load_data()
+        for quest in data.quests:
+            if quest.id == quest_or_record_id:
+                if not quest.is_archived:
+                    raise InvalidQuestOperationError(f"Quest {quest.id!r} is not archived.")
+                quest.is_archived = False
+                self._save_data(data)
+                return quest
+        for record in data.quest_history:
+            if record.id == quest_or_record_id or record.quest_id == quest_or_record_id:
+                if not record.is_archived:
+                    raise InvalidQuestOperationError(f"Record {record.id!r} is not archived.")
+                record.is_archived = False
+                self._save_data(data)
+                return record
+        raise QuestNotFoundError(f"Quest or history record {quest_or_record_id!r} was not found.")
+
     def delete_quest(self, quest_id: str) -> None:
-        """Permanently delete an active normal quest without awarding XP."""
+        """Permanently delete an active/archived normal quest without awarding history XP."""
         data = self._load_data()
 
         if any(record.quest_id == quest_id or record.id == quest_id for record in data.quest_history):
             raise InvalidQuestOperationError(
-                "Completed quest history records cannot be deleted; hide them from visible history instead."
+                "Completed quest history records cannot be deleted; hide or archive them instead."
             )
 
         for index, existing in enumerate(data.quests):
@@ -297,6 +560,10 @@ class QuestService:
 
         for index, quest in enumerate(data.quests):
             if quest.id == quest_id:
+                if quest.is_archived:
+                    raise InvalidQuestOperationError(
+                        "Archived quests must be restored before completing."
+                    )
                 snapshot = QuestHistoryRecord.from_quest(
                     quest=quest,
                     record_id=self._next_unique_id("qh", data),
@@ -309,16 +576,26 @@ class QuestService:
 
         raise QuestNotFoundError(f"Active normal quest {quest_id!r} was not found.")
 
-    def get_quest_history(self, include_hidden: bool = False) -> list[QuestHistoryRecord]:
-        """Return completed normal quest snapshots.
-
-        Pass include_hidden=False for UI history display, or include_hidden=True
-        for XP, streak, and statistics calculations.
-        """
+    def get_quest_history(
+        self,
+        include_hidden: bool = False,
+        include_archived: bool = False,
+    ) -> list[QuestHistoryRecord]:
+        """Return completed normal quest snapshots."""
         records = self._load_data().quest_history
-        if include_hidden:
-            return list(records)
-        return [record for record in records if not record.is_hidden]
+        result: list[QuestHistoryRecord] = []
+        for record in records:
+            if not include_hidden and record.is_hidden:
+                continue
+            if not include_archived and record.is_archived:
+                continue
+            result.append(record)
+        return result
+
+    def get_archived_history(self) -> list[QuestHistoryRecord]:
+        """Return archived (non-hidden) completed normal quest history records."""
+        records = self._load_data().quest_history
+        return [r for r in records if r.is_archived and not r.is_hidden]
 
     def hide_history_record(self, record_id: str) -> QuestHistoryRecord:
         """Hide a completed normal quest from visible UI history while preserving XP/data."""
@@ -343,7 +620,7 @@ class QuestService:
         now: datetime | None = None,
     ) -> DailyQuest:
         """Create, validate, and persist a new active recurring daily quest."""
-        clean_title, clean_cat, clean_diff, clean_desc = self._validate_quest_fields(
+        clean_title, clean_cat, clean_diff, clean_desc, _, _ = self._validate_quest_fields(
             title=title,
             category=category,
             difficulty=difficulty,
@@ -453,7 +730,7 @@ class QuestService:
         description: str = "",
     ) -> DailyQuest:
         """Edit an active daily quest without altering past completion records."""
-        clean_title, clean_cat, clean_diff, clean_desc = self._validate_quest_fields(
+        clean_title, clean_cat, clean_diff, clean_desc, _, _ = self._validate_quest_fields(
             title=title,
             category=category,
             difficulty=difficulty,

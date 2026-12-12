@@ -9,7 +9,9 @@ from tkinter import font as tkfont
 # ---------------------------------------------------------------------------
 # Color Palette (Exact Stitch Manifest Tokens)
 # ---------------------------------------------------------------------------
-MAIN_BG = "#FAF7F0"            # Warm archival cream page background
+CREAM_BG = "#FAF7F0"           # Warm archival cream page background (default)
+PAPER_BG = "#FFFFFF"           # High-contrast paper page background
+MAIN_BG = CREAM_BG             # Legacy default constant
 CARD_BG = "#FFFFFF"            # Crisp white card/sidebar surface
 SECONDARY_BG = "#F3F4F6"       # Neutral light gray track/hover surface
 INK = "#0A0A0A"                # Razor-sharp borders, text, hard offset shadows
@@ -21,17 +23,50 @@ ON_SECONDARY_BLUE = "#FFFFFF"
 SUCCESS_GREEN = "#16A34A"      # Completed indicator / progress fill
 SUCCESS_BG = "#DCFCE7"         # Completed badge / card surface
 ON_SUCCESS_BG = "#0A0A0A"
-ERROR_RED = "#DC2626"          # Destructive action / hard difficulty accent
+ERROR_RED = "#DC2626"          # Destructive action / hard difficulty / overdue accent
 ON_ERROR_RED = "#FFFFFF"
-ERROR_BG = "#FEE2E2"           # Error / high-difficulty badge surface
+ERROR_BG = "#FEE2E2"           # Error / high-difficulty / overdue badge surface
 ON_ERROR_BG = "#0A0A0A"
 MUTED_INK = "#525252"          # Subtle secondary copy
+MODAL_BACKDROP_BG = "#E5E2DA"  # Crisp tactile Neo-Brutalist overlay backdrop
 
 # Border & Shadow Constants (0px radius, 2px solid borders, hard offset shadows)
 BORDER_WIDTH = 2
 CARD_SHADOW_OFFSET = 4
 CONTROL_SHADOW_OFFSET = 2
 SIDEBAR_WIDTH = 252
+
+
+class ThemePalette:
+    """Runtime theme mode switcher ('cream' vs 'paper' from Stitch Settings)."""
+
+    _mode: str = "cream"
+
+    @classmethod
+    def mode(cls) -> str:
+        return cls._mode
+
+    @classmethod
+    def set_mode(cls, mode: str) -> None:
+        cls._mode = "paper" if str(mode).lower() == "paper" else "cream"
+
+    @classmethod
+    def main_bg(cls) -> str:
+        return PAPER_BG if cls._mode == "paper" else CREAM_BG
+
+    @classmethod
+    def input_bg(cls) -> str:
+        return SECONDARY_BG if cls._mode == "paper" else CREAM_BG
+
+
+def get_main_bg() -> str:
+    """Return active page canvas background (#FAF7F0 cream or #FFFFFF paper)."""
+    return ThemePalette.main_bg()
+
+
+def get_input_bg() -> str:
+    """Return subtle input field background matching active theme mode."""
+    return ThemePalette.input_bg()
 
 
 class ThemeFonts:
@@ -151,6 +186,47 @@ def format_editorial_date(value: str | date | datetime | None = None) -> str:
         except ValueError:
             return str(value).upper()
     return target.strftime("%b %d, %Y").upper()
+
+
+def format_short_month_day(value: str | date | datetime) -> str:
+    """Format a date or ISO timestamp as short uppercase month/day (e.g., 'DEC 06')."""
+    if isinstance(value, datetime):
+        target = value.date()
+    elif isinstance(value, date):
+        target = value
+    else:
+        try:
+            if "T" in value or " " in value:
+                target = datetime.fromisoformat(value).date()
+            else:
+                target = date.fromisoformat(value)
+        except ValueError:
+            return str(value).upper()
+    return target.strftime("%b %d").upper()
+
+
+def format_deadline_caption(
+    deadline: str | None,
+    today: date | None = None,
+) -> tuple[str, str]:
+    """Return (caption_text, urgency_state) for an active quest's deadline."""
+    if not deadline:
+        return "", "none"
+    ref = today if today is not None else date.today()
+    try:
+        due = date.fromisoformat(deadline)
+    except ValueError:
+        return f"DUE {deadline.upper()}", "scheduled"
+
+    short_due = due.strftime("%b %d").upper()
+    days_left = (due - ref).days
+    if days_left < 0:
+        return f"OVERDUE · {short_due}", "overdue"
+    if days_left == 0:
+        return f"DUE TODAY · {short_due}", "due_soon"
+    if days_left == 1:
+        return f"1D LEFT · {short_due}", "due_soon"
+    return f"DUE {short_due}", "scheduled"
 
 
 def format_header_dateline(now: datetime | None = None) -> str:

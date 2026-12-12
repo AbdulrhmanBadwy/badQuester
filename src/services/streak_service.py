@@ -7,8 +7,7 @@ from datetime import date, datetime, timedelta
 from typing import Iterable
 
 from src.models.daily_quest import DailyCompletionRecord, validate_iso_date
-from src.models.quest import QuestHistoryRecord
-from src.services.quest_service import QuestServiceError
+from src.models.quest import Quest, QuestHistoryRecord
 from src.storage.json_manager import AppData, JsonManager, StorageError
 
 
@@ -54,15 +53,23 @@ class StreakService:
     def collect_unique_completion_dates(
         quest_history: Iterable[QuestHistoryRecord],
         daily_completions: Iterable[DailyCompletionRecord],
+        active_quests: Iterable[Quest] = (),
     ) -> list[date]:
-        """Combine normal and daily completion dates into sorted unique local dates."""
+        """Combine normal, daily, and subtask completion dates into sorted unique local dates."""
         unique_dates: set[date] = set()
         for record in quest_history:
             completed_dt = datetime.fromisoformat(record.completed_at)
             unique_dates.add(completed_dt.date())
+            for st in record.subtasks:
+                if st.is_completed and st.completed_at:
+                    unique_dates.add(datetime.fromisoformat(st.completed_at).date())
         for record in daily_completions:
             completed_day = date.fromisoformat(record.completed_date)
             unique_dates.add(completed_day)
+        for quest in active_quests:
+            for st in quest.subtasks:
+                if st.is_completed and st.completed_at:
+                    unique_dates.add(datetime.fromisoformat(st.completed_at).date())
         return sorted(unique_dates)
 
     @classmethod
@@ -71,13 +78,7 @@ class StreakService:
         completion_dates: Iterable[date],
         today: date | datetime | str | None = None,
     ) -> int:
-        """Calculate current consecutive achievement days as of `today`.
-
-        - If completed today, count consecutive days backward starting from today.
-        - If not completed today, but completed yesterday, the streak remains active
-          for today and counts backward starting from yesterday.
-        - If the latest completion is older than yesterday, current streak is 0.
-        """
+        """Calculate current consecutive achievement days as of `today`."""
         ref_today = cls._resolve_today(today)
         eligible = sorted({d for d in completion_dates if d <= ref_today})
         if not eligible:
@@ -150,6 +151,7 @@ class StreakService:
         unique_dates = cls.collect_unique_completion_dates(
             quest_history=data.quest_history,
             daily_completions=data.daily_completions,
+            active_quests=data.quests,
         )
         return cls.calculate_streak_from_dates(unique_dates, today=today)
 
@@ -158,6 +160,8 @@ class StreakService:
     # ------------------------------------------------------------------
 
     def _load_data(self) -> AppData:
+        from src.services.quest_service import QuestServiceError
+
         try:
             return self._storage.load()
         except StorageError as exc:
@@ -169,6 +173,7 @@ class StreakService:
         return self.collect_unique_completion_dates(
             quest_history=data.quest_history,
             daily_completions=data.daily_completions,
+            active_quests=data.quests,
         )
 
     def get_streak_info(

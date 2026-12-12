@@ -1,4 +1,4 @@
-"""JSON persistence manager for data.json."""
+"""JSON persistence manager for data.json (with seamless v1 -> v2 schema migration)."""
 
 from __future__ import annotations
 
@@ -10,11 +10,13 @@ from pathlib import Path
 import sys
 from typing import Any
 
+from src.models.achievement import AchievementUnlockRecord
 from src.models.daily_quest import DailyCompletionRecord, DailyQuest
 from src.models.player import Player
 from src.models.quest import Quest, QuestHistoryRecord, is_strict_int
 
-SCHEMA_VERSION: int = 1
+SCHEMA_VERSION: int = 2
+SUPPORTED_SCHEMA_VERSIONS: tuple[int, ...] = (1, 2)
 
 
 def _default_data_file() -> Path:
@@ -48,6 +50,7 @@ class AppData:
     quest_history: list[QuestHistoryRecord] = field(default_factory=list)
     daily_quests: list[DailyQuest] = field(default_factory=list)
     daily_completions: list[DailyCompletionRecord] = field(default_factory=list)
+    achievements: list[AchievementUnlockRecord] = field(default_factory=list)
     schema_version: int = SCHEMA_VERSION
 
     @classmethod
@@ -64,17 +67,19 @@ class AppData:
             quest_history=[],
             daily_quests=[],
             daily_completions=[],
+            achievements=[],
         )
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the complete application state to a JSON-ready dictionary."""
         return {
-            "schema_version": self.schema_version,
+            "schema_version": SCHEMA_VERSION,
             "player": self.player.to_dict(),
             "quests": [quest.to_dict() for quest in self.quests],
             "quest_history": [record.to_dict() for record in self.quest_history],
             "daily_quests": [dq.to_dict() for dq in self.daily_quests],
             "daily_completions": [dc.to_dict() for dc in self.daily_completions],
+            "achievements": [ach.to_dict() for ach in self.achievements],
         }
 
 
@@ -169,7 +174,7 @@ class JsonManager:
 
     @staticmethod
     def validate_dict(raw_data: Any) -> AppData:
-        """Validate raw JSON dictionary against schema and data integrity rules."""
+        """Validate raw JSON dictionary against schema (v1 or v2) and data integrity rules."""
         if not isinstance(raw_data, dict):
             raise DataValidationError("Root JSON structure must be an object.")
 
@@ -186,11 +191,14 @@ class JsonManager:
                 raise DataValidationError(f"Missing required top-level key '{key}'.")
 
         schema_version = raw_data["schema_version"]
-        if not is_strict_int(schema_version) or schema_version != SCHEMA_VERSION:
+        if not is_strict_int(schema_version) or schema_version not in SUPPORTED_SCHEMA_VERSIONS:
             raise DataValidationError(
                 f"Unsupported or invalid 'schema_version': {schema_version!r} "
-                f"(expected {SCHEMA_VERSION})."
+                f"(supported: {SUPPORTED_SCHEMA_VERSIONS})."
             )
+
+        if schema_version >= 2 and "achievements" not in raw_data:
+            raise DataValidationError("Missing required top-level key 'achievements'.")
 
         try:
             player = Player.from_dict(raw_data["player"])
@@ -200,6 +208,10 @@ class JsonManager:
         for list_key in ("quests", "quest_history", "daily_quests", "daily_completions"):
             if not isinstance(raw_data[list_key], list):
                 raise DataValidationError(f"'{list_key}' must be a JSON array.")
+
+        raw_achievements = raw_data.get("achievements", [])
+        if not isinstance(raw_achievements, list):
+            raise DataValidationError("'achievements' must be a JSON array.")
 
         seen_entity_ids: set[str] = set()
 
@@ -283,13 +295,31 @@ class JsonManager:
             seen_daily_date_pairs.add(pair)
             daily_completions.append(completion)
 
+        achievements: list[AchievementUnlockRecord] = []
+        seen_achievement_ids: set[str] = set()
+        for index, item in enumerate(raw_achievements):
+            try:
+                ach = AchievementUnlockRecord.from_dict(item)
+            except ValueError as exc:
+                raise DataValidationError(
+                    f"Invalid achievement record at index {index}: {exc}"
+                ) from exc
+            register_entity_id(ach.id, "achievements")
+            if ach.achievement_id in seen_achievement_ids:
+                raise DataValidationError(
+                    f"Duplicate unlock record for achievement {ach.achievement_id!r}."
+                )
+            seen_achievement_ids.add(ach.achievement_id)
+            achievements.append(ach)
+
         return AppData(
-            schema_version=schema_version,
+            schema_version=SCHEMA_VERSION,
             player=player,
             quests=quests,
             quest_history=quest_history,
             daily_quests=daily_quests,
             daily_completions=daily_completions,
+            achievements=achievements,
         )
 
     @staticmethod

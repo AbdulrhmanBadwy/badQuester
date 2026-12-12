@@ -12,13 +12,13 @@ from src.ui.theme import (
     CARD_BG,
     CONTROL_SHADOW_OFFSET,
     INK,
-    MAIN_BG,
     ON_PRIMARY_YELLOW,
     PRIMARY_YELLOW,
     SECONDARY_BG,
     SIDEBAR_WIDTH,
     ThemeFonts,
     format_xp,
+    get_main_bg,
 )
 
 
@@ -151,6 +151,12 @@ class _NavButton(tk.Frame):
             c.create_line(9, 16, 9, 3, fill=stroke, width=2)
             c.create_line(14, 16, 14, 7, fill=stroke, width=2)
             c.create_line(2, 16, 16, 16, fill=stroke, width=2)
+        elif kind == "achievements":
+            c.create_rectangle(5, 2, 13, 9, outline=stroke, width=2)
+            c.create_line(2, 4, 5, 4, 5, 7, 2, 7, 2, 4, fill=stroke, width=2)
+            c.create_line(13, 4, 16, 4, 16, 7, 13, 7, fill=stroke, width=2)
+            c.create_line(9, 9, 9, 14, fill=stroke, width=2)
+            c.create_line(5, 15, 13, 15, fill=stroke, width=2)
         elif kind == "settings":
             c.create_line(2, 5, 16, 5, fill=stroke, width=2)
             c.create_rectangle(5, 3, 8, 7, fill=stroke, outline=stroke)
@@ -159,22 +165,23 @@ class _NavButton(tk.Frame):
 
 
 class Sidebar(tk.Frame):
-    """Persistent left navigation sidebar with Brand Logo, Nav Links, and Operator Status."""
+    """Persistent left navigation sidebar with Brand Logo, 5 Nav Links, and Operator Status."""
 
     NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
         ("dashboard", "Dashboard", "dashboard"),
         ("quests", "My Quests", "quests"),
         ("statistics", "Statistics", "statistics"),
+        ("achievements", "Achievements", "achievements"),
         ("settings", "Settings", "settings"),
     )
 
-    # Contextual screens map to their parent sidebar section highlight
     SCREEN_TO_NAV_KEY: dict[str, str] = {
         "dashboard": "dashboard",
         "quests": "quests",
         "quest_form": "quests",
         "quest_details": "quests",
         "statistics": "statistics",
+        "achievements": "achievements",
         "settings": "settings",
     }
 
@@ -194,7 +201,6 @@ class Sidebar(tk.Frame):
         self._on_navigate = on_navigate
         self._nav_buttons: dict[str, _NavButton] = {}
 
-        # Main sidebar column + 2px right border divider
         inner = tk.Frame(self, bg=CARD_BG)
         inner.pack(side="left", fill="both", expand=True)
 
@@ -271,7 +277,7 @@ class Sidebar(tk.Frame):
 
         version = tk.Label(
             text_box,
-            text="QUEST CMD v1.1",
+            text="QUEST CMD v2.0",
             font=ThemeFonts.mono_sm(),
             bg=CARD_BG,
             fg=INK,
@@ -302,25 +308,26 @@ class Sidebar(tk.Frame):
             self._nav_buttons[key] = btn
 
     def _build_operator_status(self, parent: tk.Frame) -> None:
-        footer_wrap = tk.Frame(parent, bg=MAIN_BG)
-        footer_wrap.pack(side="bottom", fill="x")
+        footer_bg = get_main_bg()
+        self._footer_wrap = tk.Frame(parent, bg=footer_bg)
+        self._footer_wrap.pack(side="bottom", fill="x")
 
-        top_border = tk.Frame(footer_wrap, bg=INK, height=BORDER_WIDTH)
+        top_border = tk.Frame(self._footer_wrap, bg=INK, height=BORDER_WIDTH)
         top_border.pack(fill="x")
 
-        pad_frame = tk.Frame(footer_wrap, bg=MAIN_BG, padx=14, pady=14)
-        pad_frame.pack(fill="x")
+        self._pad_frame = tk.Frame(self._footer_wrap, bg=footer_bg, padx=14, pady=14)
+        self._pad_frame.pack(fill="x")
 
-        status_card = BrutalistCard(
-            pad_frame,
+        self._status_card = BrutalistCard(
+            self._pad_frame,
             bg=CARD_BG,
-            parent_bg=MAIN_BG,
+            parent_bg=footer_bg,
             padding=10,
             shadow_offset=CONTROL_SHADOW_OFFSET,
         )
-        status_card.pack(fill="x")
+        self._status_card.pack(fill="x")
 
-        top_row = tk.Frame(status_card.body, bg=CARD_BG)
+        top_row = tk.Frame(self._status_card.body, bg=CARD_BG)
         top_row.pack(fill="x", pady=(0, 6))
 
         self.level_label = tk.Label(
@@ -346,13 +353,13 @@ class Sidebar(tk.Frame):
         self.pct_label.pack(side="right")
 
         self.progress_bar = BrutalistProgressBar(
-            status_card.body,
+            self._status_card.body,
             percentage=0.0,
             height=10,
         )
         self.progress_bar.pack(fill="x", pady=(0, 6))
 
-        bottom_row = tk.Frame(status_card.body, bg=CARD_BG)
+        bottom_row = tk.Frame(self._status_card.body, bg=CARD_BG)
         bottom_row.pack(fill="x")
 
         self.xp_label = tk.Label(
@@ -373,8 +380,13 @@ class Sidebar(tk.Frame):
         )
         self.streak_label.pack(side="right")
 
+    def set_canvas_bg(self, bg: str) -> None:
+        """Update footer surface background when switching Cream vs Paper theme."""
+        self._footer_wrap.configure(bg=bg)
+        self._pad_frame.configure(bg=bg)
+        self._status_card.configure(bg=bg)
+
     def set_active_screen(self, screen_name: str) -> None:
-        """Highlight the sidebar item matching `screen_name`."""
         target_nav = self.SCREEN_TO_NAV_KEY.get(screen_name, "")
         for key, btn in self._nav_buttons.items():
             btn.set_active(key == target_nav)
@@ -386,7 +398,6 @@ class Sidebar(tk.Frame):
         total_xp: int,
         current_streak: int,
     ) -> None:
-        """Refresh the bottom operator level, XP progress bar, and streak indicator."""
         self.level_label.configure(text=f"OPERATOR LVL {level}")
         self.pct_label.configure(text=f"{int(round(progress_percentage))}%")
         self.progress_bar.set_progress(progress_percentage)

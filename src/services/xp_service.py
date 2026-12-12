@@ -5,14 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable
 
+from src.models.achievement import AchievementUnlockRecord
 from src.models.daily_quest import DailyCompletionRecord
 from src.models.quest import (
     DIFFICULTY_XP,
+    Quest,
     QuestHistoryRecord,
     is_strict_int,
     xp_for_difficulty,
 )
-from src.services.quest_service import QuestServiceError
 from src.storage.json_manager import AppData, JsonManager, StorageError
 
 XP_PER_LEVEL: int = 100
@@ -31,6 +32,8 @@ class LevelProgress:
     xp_in_current_level: int
     xp_to_next_level: int
     progress_percentage: float
+    active_subtask_xp: int = 0
+    achievement_xp: int = 0
 
 
 @dataclass(frozen=True)
@@ -82,12 +85,32 @@ class XPService:
         quest_history: Iterable[QuestHistoryRecord],
         daily_completions: Iterable[DailyCompletionRecord],
     ) -> tuple[int, int, int]:
-        """Return (total_xp, normal_quest_xp, daily_quest_xp) from completion records."""
+        """Return (mission_xp, normal_quest_xp, daily_quest_xp) from completion records."""
         normal_xp = sum(record.xp_awarded for record in quest_history)
         daily_xp = sum(record.xp_awarded for record in daily_completions)
         cls._validate_non_negative_xp(normal_xp, "normal_quest_xp")
         cls._validate_non_negative_xp(daily_xp, "daily_quest_xp")
         return normal_xp + daily_xp, normal_xp, daily_xp
+
+    @classmethod
+    def calculate_xp_breakdown(
+        cls,
+        quest_history: Iterable[QuestHistoryRecord],
+        daily_completions: Iterable[DailyCompletionRecord],
+        active_quests: Iterable[Quest] = (),
+        achievements: Iterable[AchievementUnlockRecord] = (),
+    ) -> tuple[int, int, int, int, int]:
+        """Return (total_xp, normal_xp, daily_xp, active_subtask_xp, achievement_xp)."""
+        _, normal_xp, daily_xp = cls.calculate_total_xp_from_records(
+            quest_history=quest_history,
+            daily_completions=daily_completions,
+        )
+        subtask_xp = sum(q.earned_subtask_xp for q in active_quests)
+        ach_xp = sum(a.xp_awarded for a in achievements)
+        cls._validate_non_negative_xp(subtask_xp, "active_subtask_xp")
+        cls._validate_non_negative_xp(ach_xp, "achievement_xp")
+        total = normal_xp + daily_xp + subtask_xp + ach_xp
+        return total, normal_xp, daily_xp, subtask_xp, ach_xp
 
     @classmethod
     def calculate_level(cls, total_xp: int) -> int:
@@ -115,19 +138,27 @@ class XPService:
         total_xp: int,
         normal_quest_xp: int | None = None,
         daily_quest_xp: int | None = None,
+        active_subtask_xp: int = 0,
+        achievement_xp: int = 0,
     ) -> LevelProgress:
         """Build a complete LevelProgress summary from an explicit total XP value."""
         cls._validate_non_negative_xp(total_xp)
-        norm_xp = total_xp if normal_quest_xp is None else cls._validate_non_negative_xp(
-            normal_quest_xp, "normal_quest_xp"
+        sub_xp = cls._validate_non_negative_xp(active_subtask_xp, "active_subtask_xp")
+        ach_xp = cls._validate_non_negative_xp(achievement_xp, "achievement_xp")
+        norm_xp = (
+            max(0, total_xp - sub_xp - ach_xp)
+            if normal_quest_xp is None
+            else cls._validate_non_negative_xp(normal_quest_xp, "normal_quest_xp")
         )
-        day_xp = 0 if daily_quest_xp is None else cls._validate_non_negative_xp(
-            daily_quest_xp, "daily_quest_xp"
+        day_xp = (
+            0
+            if daily_quest_xp is None
+            else cls._validate_non_negative_xp(daily_quest_xp, "daily_quest_xp")
         )
         if normal_quest_xp is not None or daily_quest_xp is not None:
-            if norm_xp + day_xp != total_xp:
+            if norm_xp + day_xp + sub_xp + ach_xp != total_xp:
                 raise ValueError(
-                    f"normal_quest_xp ({norm_xp}) + daily_quest_xp ({day_xp}) "
+                    f"XP components ({norm_xp} + {day_xp} + {sub_xp} + {ach_xp}) "
                     f"must equal total_xp ({total_xp})."
                 )
 
@@ -142,6 +173,8 @@ class XPService:
             total_xp=total_xp,
             normal_quest_xp=norm_xp,
             daily_quest_xp=day_xp,
+            active_subtask_xp=sub_xp,
+            achievement_xp=ach_xp,
             current_level=current_level,
             current_level_start_xp=level_start_xp,
             next_level_xp=next_level_xp,
@@ -153,14 +186,18 @@ class XPService:
     @classmethod
     def calculate_progress_from_data(cls, data: AppData) -> LevelProgress:
         """Calculate LevelProgress from an already-loaded AppData snapshot."""
-        total_xp, normal_xp, daily_xp = cls.calculate_total_xp_from_records(
+        total_xp, normal_xp, daily_xp, subtask_xp, ach_xp = cls.calculate_xp_breakdown(
             quest_history=data.quest_history,
             daily_completions=data.daily_completions,
+            active_quests=data.quests,
+            achievements=data.achievements,
         )
         return cls.calculate_progress_from_xp(
             total_xp=total_xp,
             normal_quest_xp=normal_xp,
             daily_quest_xp=daily_xp,
+            active_subtask_xp=subtask_xp,
+            achievement_xp=ach_xp,
         )
 
     @classmethod
@@ -186,6 +223,8 @@ class XPService:
 
     def get_level_progress(self) -> LevelProgress:
         """Load current completion records from storage and return LevelProgress."""
+        from src.services.quest_service import QuestServiceError
+
         try:
             data = self._storage.load()
         except StorageError as exc:
@@ -193,7 +232,7 @@ class XPService:
         return self.calculate_progress_from_data(data)
 
     def get_total_xp(self) -> int:
-        """Return total XP earned across all stored normal and daily completions."""
+        """Return total XP earned across all stored completions, subtasks, and achievements."""
         return self.get_level_progress().total_xp
 
     def get_current_level(self) -> int:

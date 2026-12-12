@@ -1,4 +1,4 @@
-"""Screen 01 — Dashboard modeled after Google Stitch `Dashboard.html`."""
+"""Screen 01 — Dashboard modeled after Google Stitch `01-dashboard.html`."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING
 import tkinter as tk
 
+from src.models import Quest
 from src.ui.components import (
     BrutalistBadge,
     BrutalistButton,
@@ -16,12 +17,13 @@ from src.ui.components import (
     ScrollableFrame,
     SectionEyebrow,
     bind_dynamic_wrap,
+    draw_achievement_icon,
 )
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
+    ERROR_RED,
     INK,
-    MAIN_BG,
     MUTED_INK,
     ON_PRIMARY_YELLOW,
     PRIMARY_YELLOW,
@@ -29,8 +31,10 @@ from src.ui.theme import (
     SUCCESS_BG,
     SUCCESS_GREEN,
     ThemeFonts,
+    format_deadline_caption,
     format_editorial_date,
     format_xp,
+    get_main_bg,
 )
 
 if TYPE_CHECKING:
@@ -38,19 +42,24 @@ if TYPE_CHECKING:
 
 
 class DashboardScreen(tk.Frame):
-    """Main Dashboard displaying player progress, streaks, active/daily summaries, and activity."""
+    """Main Dashboard displaying progress, rank, streaks, active/daily quests, and achievements."""
 
     def __init__(self, parent: tk.Widget, app: BadQuesterApp) -> None:
-        super().__init__(parent, bg=MAIN_BG, bd=0, highlightthickness=0)
+        bg = get_main_bg()
+        super().__init__(parent, bg=bg, bd=0, highlightthickness=0)
         self.app = app
         self._layout_mode: tuple[int, int, int] = (3, 2, 2)
-        self.scroll = ScrollableFrame(self, bg=MAIN_BG, padding=28)
+        self._feed_mode: str = "achievements"  # "achievements" or "activity"
+        self.scroll = ScrollableFrame(self, bg=bg, padding=28)
         self.scroll.pack(fill="both", expand=True)
         self.scroll.set_resize_callback(self._on_viewport_resize)
 
+    def set_theme_bg(self, bg: str) -> None:
+        self.configure(bg=bg)
+        self.scroll.set_bg(bg)
+
     @staticmethod
     def _compute_layout_mode(width: int) -> tuple[int, int, int]:
-        """Return (progress_cols, workspace_cols, active_quest_cols) for viewport width."""
         if width >= 1060:
             return (3, 2, 2)
         if width >= 820:
@@ -68,7 +77,16 @@ class DashboardScreen(tk.Frame):
         self.refresh()
         self.scroll.scroll_to_top()
 
+    @staticmethod
+    def _quest_urgency_sort_key(quest: Quest, today: date) -> tuple[int, str, str]:
+        urg = quest.urgency_state(today)
+        urg_rank = {"overdue": 0, "due_soon": 1, "scheduled": 2, "none": 3}.get(urg, 3)
+        due_str = quest.deadline if quest.deadline else "9999-12-31"
+        return (urg_rank, due_str, quest.created_at)
+
     def refresh(self) -> None:
+        bg = get_main_bg()
+        self.set_theme_bg(bg)
         container = self.scroll.content
         for child in container.winfo_children():
             child.destroy()
@@ -76,9 +94,18 @@ class DashboardScreen(tk.Frame):
         prog_cols, ws_cols, aq_cols = self._compute_layout_mode(self.scroll.viewport_width())
         self._layout_mode = (prog_cols, ws_cols, aq_cols)
 
+        today_date = date.today()
         player = self.app.quest_service.get_player()
         summary = self.app.statistics_service.get_statistics_summary(recent_limit=5)
-        active_quests = self.app.quest_service.get_active_quests()
+        ach_summary = (
+            summary.achievement_summary
+            if summary.achievement_summary is not None
+            else self.app.achievement_service.get_achievement_summary()
+        )
+        active_quests = sorted(
+            self.app.quest_service.get_active_quests(),
+            key=lambda q: self._quest_urgency_sort_key(q, today_date),
+        )
         active_daily_quests = self.app.quest_service.get_daily_quests(include_inactive=False)
         completed_daily_ids = self.app.quest_service.get_completed_daily_quest_ids()
         completion_dates_set = set(self.app.streak_service.get_unique_completion_dates())
@@ -102,20 +129,21 @@ class DashboardScreen(tk.Frame):
             cta_command=lambda: self.app.navigate(
                 "quest_form", mode="create", quest_type="Normal", return_to="dashboard"
             ),
+            bg=bg,
         ).pack(fill="x", pady=(0, 22))
 
         # ------------------------------------------------------------------
-        # B & C. YOUR PROGRESS Section (Level Card, Streak Card, Summary Card)
+        # B & C. YOUR PROGRESS Section (Level Card, Streak Card, Total XP Card)
         # ------------------------------------------------------------------
-        prog_hdr = tk.Frame(container, bg=MAIN_BG)
+        prog_hdr = tk.Frame(container, bg=bg)
         prog_hdr.pack(fill="x", pady=(0, 10))
-        SectionEyebrow(prog_hdr, text="YOUR PROGRESS", bg=MAIN_BG).pack(side="left")
+        SectionEyebrow(prog_hdr, text="YOUR PROGRESS", bg=bg).pack(side="left")
 
         telemetry_link = tk.Label(
             prog_hdr,
             text="VIEW FULL TELEMETRY ->",
             font=ThemeFonts.mono_sm(),
-            bg=MAIN_BG,
+            bg=bg,
             fg=INK,
             cursor="hand2",
             padx=4,
@@ -124,22 +152,22 @@ class DashboardScreen(tk.Frame):
         telemetry_link.pack(side="right")
         telemetry_link.bind("<Button-1>", lambda _e: self.app.navigate("statistics"))
         telemetry_link.bind("<Enter>", lambda _e: telemetry_link.configure(bg=PRIMARY_YELLOW))
-        telemetry_link.bind("<Leave>", lambda _e: telemetry_link.configure(bg=MAIN_BG))
+        telemetry_link.bind("<Leave>", lambda _e: telemetry_link.configure(bg=bg))
 
-        cards_row = tk.Frame(container, bg=MAIN_BG)
+        cards_row = tk.Frame(container, bg=bg)
         cards_row.pack(fill="x", pady=(0, 24))
         for col in range(prog_cols):
             cards_row.columnconfigure(col, weight=1, uniform="prog")
 
-        # Card 1: Current Level & XP Progress
-        lvl_card = BrutalistCard(cards_row, bg=CARD_BG, parent_bg=MAIN_BG, padding=18)
+        # Card 1: Current Level, Role Title & XP Progress
+        lvl_card = BrutalistCard(cards_row, bg=CARD_BG, parent_bg=bg, padding=18)
         if prog_cols == 3:
             lvl_card.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         else:
             lvl_card.grid(row=0, column=0, sticky="nsew", pady=(0, 12))
 
         lvl_top = tk.Frame(lvl_card.body, bg=CARD_BG)
-        lvl_top.pack(fill="x", pady=(0, 10))
+        lvl_top.pack(fill="x", pady=(0, 8))
         tk.Label(
             lvl_top,
             text="CURRENT LEVEL",
@@ -151,10 +179,11 @@ class DashboardScreen(tk.Frame):
             side="right"
         )
 
+        role_display = (player.role_title or "OPERATOR").upper()
         tk.Label(
             lvl_card.body,
-            text=format_xp(lp.total_xp),
-            font=ThemeFonts.mono_lg(),
+            text=role_display,
+            font=ThemeFonts.headline_sm(),
             bg=CARD_BG,
             fg=INK,
             anchor="w",
@@ -193,14 +222,14 @@ class DashboardScreen(tk.Frame):
         ).pack(fill="x")
 
         # Card 2: Current & Longest Streak + Last 7 Days Strip
-        streak_card = BrutalistCard(cards_row, bg=CARD_BG, parent_bg=MAIN_BG, padding=18)
+        streak_card = BrutalistCard(cards_row, bg=CARD_BG, parent_bg=bg, padding=18)
         if prog_cols == 3:
             streak_card.grid(row=0, column=1, sticky="nsew", padx=8)
         else:
             streak_card.grid(row=1, column=0, sticky="nsew", pady=(0, 12))
 
         st_top = tk.Frame(streak_card.body, bg=CARD_BG)
-        st_top.pack(fill="x", pady=(0, 10))
+        st_top.pack(fill="x", pady=(0, 8))
         tk.Label(
             st_top,
             text="DAILY STREAK",
@@ -245,7 +274,6 @@ class DashboardScreen(tk.Frame):
 
         days_strip = tk.Frame(streak_card.body, bg=CARD_BG)
         days_strip.pack(fill="x")
-        today_date = date.today()
         for offset in range(6, -1, -1):
             days_strip.columnconfigure(6 - offset, weight=1, uniform="day7")
             d = today_date - timedelta(days=offset)
@@ -275,70 +303,71 @@ class DashboardScreen(tk.Frame):
                 padx=(0 if offset == 6 else 2, 0 if offset == 0 else 2),
             )
 
-        # Card 3: Total XP & Quest Completion Summary
-        tot_card = BrutalistCard(cards_row, bg=CARD_BG, parent_bg=MAIN_BG, padding=18)
+        # Card 3: Total XP Earned (Stitch `01-dashboard.html` layout)
+        tot_card = BrutalistCard(cards_row, bg=CARD_BG, parent_bg=bg, padding=18)
         if prog_cols == 3:
             tot_card.grid(row=0, column=2, sticky="nsew", padx=(8, 0))
         else:
             tot_card.grid(row=2, column=0, sticky="nsew")
 
         tot_top = tk.Frame(tot_card.body, bg=CARD_BG)
-        tot_top.pack(fill="x", pady=(0, 10))
+        tot_top.pack(fill="x", pady=(0, 8))
         tk.Label(
             tot_top,
-            text="QUEST SUMMARY",
+            text="TOTAL XP EARNED",
             font=ThemeFonts.label_eyebrow(),
             bg=CARD_BG,
             fg=INK,
         ).pack(side="left")
         BrutalistBadge(
             tot_top,
-            text=f"{summary.total_completions} COMPLETED",
-            variant="blue",
+            text=f"+{summary.xp_last_7_days:,} WK",
+            variant="success",
         ).pack(side="right")
 
         tk.Label(
             tot_card.body,
-            text=f"{summary.completed_normal_quests} NORMAL · {summary.daily_completions_count} DAILY",
-            font=ThemeFonts.headline_sm(),
+            text=format_xp(lp.total_xp),
+            font=ThemeFonts.mono_lg(),
             bg=CARD_BG,
             fg=INK,
             anchor="w",
-        ).pack(fill="x", pady=(2, 2))
+        ).pack(fill="x")
         tk.Label(
             tot_card.body,
             text=(
-                f"{summary.active_normal_quests_count} active normal quests · "
-                f"{summary.active_daily_quests_count} active daily quests"
+                f"{summary.total_completions} quests completed · "
+                f"{int(round(summary.completion_rate))}% rate"
             ),
             font=ThemeFonts.body_sm(),
             bg=CARD_BG,
             fg=MUTED_INK,
             anchor="w",
-        ).pack(fill="x", pady=(2, 14))
+        ).pack(fill="x", pady=(2, 12))
 
         tk.Frame(tot_card.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(0, 8))
         tot_foot = tk.Frame(tot_card.body, bg=CARD_BG)
         tot_foot.pack(fill="x")
+        mission_xp = lp.normal_quest_xp + lp.daily_quest_xp + lp.active_subtask_xp
         tk.Label(
             tot_foot,
-            text=f"NORMAL XP: {lp.normal_quest_xp:,}",
+            text=f"MISSIONS: {mission_xp:,} XP",
             font=ThemeFonts.mono_sm(),
             bg=CARD_BG,
             fg=INK,
         ).pack(side="left")
         tk.Label(
             tot_foot,
-            text=f"DAILY XP: {lp.daily_quest_xp:,}",
+            text=f"BADGES: +{lp.achievement_xp:,} XP",
             font=ThemeFonts.mono_sm(),
             bg=CARD_BG,
             fg=INK,
         ).pack(side="right")
 
         # ------------------------------------------------------------------
-        # D, E, F. Workspace Grid: Active Quests (Left) + Daily & Activity (Right)
+        # D, E, F. Workspace Grid: Active Quests (Left) + Daily & Achievements (Right)
         # ------------------------------------------------------------------
-        main_grid = tk.Frame(container, bg=MAIN_BG)
+        main_grid = tk.Frame(container, bg=bg)
         main_grid.pack(fill="x")
         if ws_cols == 2:
             main_grid.columnconfigure(0, weight=3)
@@ -347,25 +376,25 @@ class DashboardScreen(tk.Frame):
             main_grid.columnconfigure(0, weight=1)
 
         # Left Column: Active Normal Quests Summary
-        left_col = tk.Frame(main_grid, bg=MAIN_BG)
+        left_col = tk.Frame(main_grid, bg=bg)
         if ws_cols == 2:
             left_col.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
         else:
             left_col.grid(row=0, column=0, sticky="nsew", pady=(0, 20))
 
-        aq_hdr = tk.Frame(left_col, bg=MAIN_BG)
+        aq_hdr = tk.Frame(left_col, bg=bg)
         aq_hdr.pack(fill="x", pady=(0, 10))
         SectionEyebrow(
             aq_hdr,
             text=f"ACTIVE QUESTS ({len(active_quests)})",
-            bg=MAIN_BG,
+            bg=bg,
         ).pack(side="left")
 
         all_quests_link = tk.Label(
             aq_hdr,
-            text="VIEW ALL QUESTS ->",
+            text="ALL QUESTS ->",
             font=ThemeFonts.mono_sm(),
-            bg=MAIN_BG,
+            bg=bg,
             fg=INK,
             cursor="hand2",
             padx=4,
@@ -376,10 +405,10 @@ class DashboardScreen(tk.Frame):
             "<Button-1>", lambda _e: self.app.navigate("quests", tab="all")
         )
         all_quests_link.bind("<Enter>", lambda _e: all_quests_link.configure(bg=PRIMARY_YELLOW))
-        all_quests_link.bind("<Leave>", lambda _e: all_quests_link.configure(bg=MAIN_BG))
+        all_quests_link.bind("<Leave>", lambda _e: all_quests_link.configure(bg=bg))
 
         if not active_quests:
-            empty_aq = BrutalistCard(left_col, bg=CARD_BG, parent_bg=MAIN_BG, padding=24)
+            empty_aq = BrutalistCard(left_col, bg=CARD_BG, parent_bg=bg, padding=24)
             empty_aq.pack(fill="x")
             tk.Label(
                 empty_aq.body,
@@ -413,7 +442,7 @@ class DashboardScreen(tk.Frame):
                 parent_bg=CARD_BG,
             ).pack(anchor="w")
         else:
-            aq_grid = tk.Frame(left_col, bg=MAIN_BG)
+            aq_grid = tk.Frame(left_col, bg=bg)
             aq_grid.pack(fill="x")
             for c_i in range(aq_cols):
                 aq_grid.columnconfigure(c_i, weight=1, uniform="dash_aq")
@@ -422,18 +451,48 @@ class DashboardScreen(tk.Frame):
                 qid = quest.id
                 row_i = idx // aq_cols
                 col_i = idx % aq_cols
+
+                due_caption, urgency = format_deadline_caption(quest.deadline, today_date)
+                is_urgent = urgency in ("overdue", "due_soon")
+                if urgency == "overdue":
+                    st_lbl, st_var = "OVERDUE", "error"
+                elif urgency == "due_soon":
+                    st_lbl, st_var = "DUE SOON", "yellow"
+                else:
+                    st_lbl, st_var = "ACTIVE", "blue"
+
+                meta_str = due_caption if due_caption else QuestCard.created_meta(quest.created_at)
+                if quest.subtasks:
+                    prog_pct = quest.progress_percentage
+                    prog_lbl = f"PROGRESS: {int(round(prog_pct))}%"
+                    sub_str = f"{quest.completed_subtasks_count}/{quest.total_subtasks_count} SUBTASKS"
+                    fill_col = ERROR_RED if urgency == "overdue" else PRIMARY_YELLOW
+                elif quest.deadline is not None:
+                    prog_pct = quest.timeline_elapsed_percentage(today_date) or 0.0
+                    prog_lbl = "TIME WINDOW"
+                    sub_str = ""
+                    fill_col = ERROR_RED if is_urgent else PRIMARY_YELLOW
+                else:
+                    prog_pct = 0.0
+                    prog_lbl = "ACTIVE MISSION"
+                    sub_str = ""
+                    fill_col = PRIMARY_YELLOW
+
                 card = QuestCard(
                     aq_grid,
                     title=quest.title,
                     category=quest.category,
                     difficulty=quest.difficulty,
                     xp_value=quest.xp_reward,
-                    status_label="ACTIVE",
-                    status_variant="blue",
+                    status_label=st_lbl,
+                    status_variant=st_var,
                     description=quest.description,
-                    meta_text=QuestCard.created_meta(quest.created_at),
-                    progress_percentage=0.0,
-                    progress_label="ACTIVE MISSION",
+                    meta_text=meta_str,
+                    meta_urgent=is_urgent,
+                    subtask_summary=sub_str,
+                    progress_percentage=prog_pct,
+                    progress_label=prog_lbl,
+                    progress_fill_color=fill_col,
                     wraplength=240,
                     on_open=lambda q_id=qid: self.app.navigate(
                         "quest_details",
@@ -460,7 +519,7 @@ class DashboardScreen(tk.Frame):
                             True,
                         ),
                     ],
-                    parent_bg=MAIN_BG,
+                    parent_bg=bg,
                 )
                 pad_l = 0 if col_i == 0 else 6
                 pad_r = 0 if col_i == aq_cols - 1 else 6
@@ -478,18 +537,18 @@ class DashboardScreen(tk.Frame):
                     text=f"VIEW ALL {len(active_quests)} ACTIVE QUESTS ->",
                     command=lambda: self.app.navigate("quests", tab="all"),
                     variant="secondary",
-                    parent_bg=MAIN_BG,
+                    parent_bg=bg,
                 ).pack(anchor="w", pady=(4, 0))
 
-        # Right Column: Daily Quests Summary + Recent Activity
-        right_col = tk.Frame(main_grid, bg=MAIN_BG)
+        # Right Column: Daily Quests Summary + Recent Achievements / Activity
+        right_col = tk.Frame(main_grid, bg=bg)
         if ws_cols == 2:
             right_col.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
         else:
             right_col.grid(row=1, column=0, sticky="nsew")
 
         # E. Daily Quests Summary Card
-        daily_card = BrutalistCard(right_col, bg=CARD_BG, parent_bg=MAIN_BG, padding=18)
+        daily_card = BrutalistCard(right_col, bg=CARD_BG, parent_bg=bg, padding=18)
         daily_card.pack(fill="x", pady=(0, 18))
 
         total_daily = summary.active_daily_quests_count
@@ -511,7 +570,9 @@ class DashboardScreen(tk.Frame):
             daily_card.body,
             percentage=daily_pct,
             height=12,
-            fill_color=SUCCESS_GREEN if (total_daily > 0 and done_daily == total_daily) else PRIMARY_YELLOW,
+            fill_color=(
+                SUCCESS_GREEN if (total_daily > 0 and done_daily == total_daily) else PRIMARY_YELLOW
+            ),
         ).pack(fill="x", pady=(0, 12))
 
         if not active_daily_quests:
@@ -601,16 +662,38 @@ class DashboardScreen(tk.Frame):
                 parent_bg=CARD_BG,
             ).pack(anchor="e")
 
-        # F. Recent Activity Card
-        act_card = BrutalistCard(right_col, bg=CARD_BG, parent_bg=MAIN_BG, padding=18)
-        act_card.pack(fill="x")
+        # F. Recent Achievements / Activity Card (Stitch `01-dashboard.html`)
+        ach_card = BrutalistCard(right_col, bg=CARD_BG, parent_bg=bg, padding=18)
+        ach_card.pack(fill="x")
 
-        act_hdr = tk.Frame(act_card.body, bg=CARD_BG)
-        act_hdr.pack(fill="x")
-        SectionEyebrow(act_hdr, text="RECENT ACTIVITY", bg=CARD_BG).pack(side="left")
+        ach_hdr = tk.Frame(ach_card.body, bg=CARD_BG)
+        ach_hdr.pack(fill="x")
+        header_title = (
+            "RECENT ACHIEVEMENTS"
+            if self._feed_mode == "achievements"
+            else "RECENT ACTIVITY"
+        )
+        SectionEyebrow(ach_hdr, text=header_title, bg=CARD_BG).pack(side="left")
 
-        act_all = tk.Label(
-            act_hdr,
+        right_links = tk.Frame(ach_hdr, bg=CARD_BG)
+        right_links.pack(side="right")
+
+        toggle_txt = "[ACTIVITY]" if self._feed_mode == "achievements" else "[BADGES]"
+        toggle_lbl = tk.Label(
+            right_links,
+            text=toggle_txt,
+            font=ThemeFonts.mono_sm(),
+            bg=CARD_BG,
+            fg=MUTED_INK,
+            cursor="hand2",
+            padx=3,
+        )
+        toggle_lbl.pack(side="left", padx=(0, 6))
+        toggle_lbl.bind("<Button-1>", lambda _e: self._toggle_feed_mode())
+
+        target_screen = "achievements" if self._feed_mode == "achievements" else "statistics"
+        all_lbl = tk.Label(
+            right_links,
             text="ALL ->",
             font=ThemeFonts.mono_sm(),
             bg=CARD_BG,
@@ -618,58 +701,164 @@ class DashboardScreen(tk.Frame):
             cursor="hand2",
             padx=3,
         )
-        act_all.pack(side="right")
-        act_all.bind("<Button-1>", lambda _e: self.app.navigate("statistics"))
-        act_all.bind("<Enter>", lambda _e: act_all.configure(bg=PRIMARY_YELLOW))
-        act_all.bind("<Leave>", lambda _e: act_all.configure(bg=CARD_BG))
+        all_lbl.pack(side="left")
+        all_lbl.bind("<Button-1>", lambda _e, scr=target_screen: self.app.navigate(scr))
+        all_lbl.bind("<Enter>", lambda _e: all_lbl.configure(bg=PRIMARY_YELLOW))
+        all_lbl.bind("<Leave>", lambda _e: all_lbl.configure(bg=CARD_BG))
 
-        tk.Frame(act_card.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 12))
+        tk.Frame(ach_card.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 12))
 
-        if not summary.recent_activity:
-            tk.Label(
-                act_card.body,
-                text="No quests have been completed yet.",
-                font=ThemeFonts.body_sm(),
-                bg=CARD_BG,
-                fg=MUTED_INK,
-                anchor="w",
-            ).pack(fill="x")
-        else:
-            for item in summary.recent_activity:
-                item_row = tk.Frame(
-                    act_card.body,
-                    bg=CARD_BG,
-                    highlightbackground=INK,
-                    highlightthickness=1,
-                    padx=10,
-                    pady=7,
-                )
-                item_row.pack(fill="x", pady=(0, 6))
+        if self._feed_mode == "achievements":
+            if ach_summary.unlocked_badges:
+                for badge in ach_summary.unlocked_badges[:4]:
+                    defn = badge.definition
+                    b_row = tk.Frame(
+                        ach_card.body,
+                        bg=CARD_BG,
+                        highlightbackground=INK,
+                        highlightthickness=BORDER_WIDTH,
+                        padx=10,
+                        pady=8,
+                    )
+                    b_row.pack(fill="x", pady=(0, 8))
 
-                left_info = tk.Frame(item_row, bg=CARD_BG)
-                left_info.pack(side="left", fill="x", expand=True)
+                    ic_wrap = tk.Frame(
+                        b_row,
+                        bg=PRIMARY_YELLOW,
+                        highlightbackground=INK,
+                        highlightthickness=1,
+                        padx=3,
+                        pady=3,
+                    )
+                    ic_wrap.pack(side="left", padx=(0, 8))
+                    ic_cv = tk.Canvas(
+                        ic_wrap,
+                        width=18,
+                        height=18,
+                        bg=PRIMARY_YELLOW,
+                        bd=0,
+                        highlightthickness=0,
+                    )
+                    ic_cv.pack()
+                    draw_achievement_icon(ic_cv, defn.icon_kind, INK)
+
+                    info = tk.Frame(b_row, bg=CARD_BG)
+                    info.pack(side="left", fill="x", expand=True)
+                    tk.Label(
+                        info,
+                        text=defn.title,
+                        font=ThemeFonts.label_md(),
+                        bg=CARD_BG,
+                        fg=INK,
+                        anchor="w",
+                    ).pack(fill="x")
+                    tk.Label(
+                        info,
+                        text=format_editorial_date(badge.unlocked_at),
+                        font=ThemeFonts.mono_sm(),
+                        bg=CARD_BG,
+                        fg=MUTED_INK,
+                        anchor="w",
+                    ).pack(fill="x")
+
+                    BrutalistBadge(
+                        b_row,
+                        text=format_xp(badge.xp_awarded, signed=True),
+                        variant="yellow",
+                    ).pack(side="right", padx=(6, 0))
+            else:
                 tk.Label(
-                    left_info,
-                    text=item.title,
-                    font=ThemeFonts.label_md(),
-                    bg=CARD_BG,
-                    fg=INK,
-                    anchor="w",
-                ).pack(fill="x")
-                tk.Label(
-                    left_info,
-                    text=f"{item.quest_type.upper()} · {format_editorial_date(item.completed_at)}",
+                    ach_card.body,
+                    text="NEXT MILESTONE TARGETS",
                     font=ThemeFonts.mono_sm(),
                     bg=CARD_BG,
                     fg=MUTED_INK,
                     anchor="w",
+                ).pack(fill="x", pady=(0, 8))
+                for target in ach_summary.locked_targets[:3]:
+                    defn = target.definition
+                    t_row = tk.Frame(
+                        ach_card.body,
+                        bg=SECONDARY_BG,
+                        highlightbackground=INK,
+                        highlightthickness=1,
+                        padx=10,
+                        pady=7,
+                    )
+                    t_row.pack(fill="x", pady=(0, 6))
+                    top_t = tk.Frame(t_row, bg=SECONDARY_BG)
+                    top_t.pack(fill="x", pady=(0, 4))
+                    tk.Label(
+                        top_t,
+                        text=defn.title,
+                        font=ThemeFonts.label_md(),
+                        bg=SECONDARY_BG,
+                        fg=INK,
+                    ).pack(side="left")
+                    tk.Label(
+                        top_t,
+                        text=f"{target.current_value}/{target.target_value} {defn.unit_label}",
+                        font=ThemeFonts.mono_sm(),
+                        bg=SECONDARY_BG,
+                        fg=MUTED_INK,
+                    ).pack(side="right")
+                    BrutalistProgressBar(
+                        t_row,
+                        percentage=target.progress_percentage,
+                        height=7,
+                        fill_color=PRIMARY_YELLOW,
+                        track_color=CARD_BG,
+                    ).pack(fill="x")
+        else:
+            if not summary.recent_activity:
+                tk.Label(
+                    ach_card.body,
+                    text="No quests have been completed yet.",
+                    font=ThemeFonts.body_sm(),
+                    bg=CARD_BG,
+                    fg=MUTED_INK,
+                    anchor="w",
                 ).pack(fill="x")
+            else:
+                for item in summary.recent_activity:
+                    item_row = tk.Frame(
+                        ach_card.body,
+                        bg=CARD_BG,
+                        highlightbackground=INK,
+                        highlightthickness=1,
+                        padx=10,
+                        pady=7,
+                    )
+                    item_row.pack(fill="x", pady=(0, 6))
 
-                BrutalistBadge(
-                    item_row,
-                    text=format_xp(item.xp_awarded, signed=True),
-                    variant="success",
-                ).pack(side="right", padx=(8, 0))
+                    left_info = tk.Frame(item_row, bg=CARD_BG)
+                    left_info.pack(side="left", fill="x", expand=True)
+                    tk.Label(
+                        left_info,
+                        text=item.title,
+                        font=ThemeFonts.label_md(),
+                        bg=CARD_BG,
+                        fg=INK,
+                        anchor="w",
+                    ).pack(fill="x")
+                    tk.Label(
+                        left_info,
+                        text=f"{item.quest_type.upper()} · {format_editorial_date(item.completed_at)}",
+                        font=ThemeFonts.mono_sm(),
+                        bg=CARD_BG,
+                        fg=MUTED_INK,
+                        anchor="w",
+                    ).pack(fill="x")
+
+                    BrutalistBadge(
+                        item_row,
+                        text=format_xp(item.xp_awarded, signed=True),
+                        variant="success",
+                    ).pack(side="right", padx=(8, 0))
+
+    def _toggle_feed_mode(self) -> None:
+        self._feed_mode = "activity" if self._feed_mode == "achievements" else "achievements"
+        self.refresh()
 
     def _complete_normal(self, quest_id: str) -> None:
         if self.app.complete_normal_quest_action(quest_id):
