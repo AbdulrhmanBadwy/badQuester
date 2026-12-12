@@ -162,3 +162,8 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
+# OS-generated folder metadata
+desktop.ini
+Thumbs.db
+.DS_Store
+

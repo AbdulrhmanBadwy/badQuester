@@ -55,7 +55,7 @@ A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkin
 |---|---|
 | Language | Python 3.10+ |
 | Desktop UI | Tkinter |
-| Persistence | UTF-8 JSON (`data.json`, schema version 1) |
+| Persistence | UTF-8 JSON (`data.json`, schema version 2, auto-upgrades v1) |
 | Data models | Python dataclasses and type hints |
 | Tests | `unittest` |
 | Runtime dependencies | Python standard library only |
@@ -80,16 +80,16 @@ python -m unittest discover -s tests -v
 
 ## Install on Windows
 
-Download the latest Windows setup installer (`badQuester-setup-1.1.0.exe`) directly from the [GitHub Releases](https://github.com/AbdulrhmanBadwy/badQuester/releases/latest) page.
+Download the latest Windows setup installer (`badQuester-setup-2.0.0.exe`) directly from the [GitHub Releases](https://github.com/AbdulrhmanBadwy/badQuester/releases/latest) page.
 
-The Windows installer creates a Start Menu shortcut and can optionally create a desktop shortcut. It installs per-user and does not require administrator access. The app stores your save data at `%APPDATA%\badQuester\data.json`; upgrading over an older version (e.g., `v1.0.0` → `v1.1.0`) or uninstalling the app preserves your saved data automatically.
+The Windows installer creates a Start Menu shortcut and can optionally create a desktop shortcut. It installs per-user and does not require administrator access. The app stores your save data at `%APPDATA%\badQuester\data.json`; upgrading over an older version (e.g., `v1.0.0` / `v1.1.0` → `v2.0.0`) or uninstalling the app preserves and upgrades your saved data automatically.
 
 To build the installer from the repository:
 
 1. Install [Inno Setup](https://jrsoftware.org/isinfo.php).
 2. Install the build dependency: `python -m pip install -r requirements-build.txt`.
 3. Run `.\build_windows.ps1` from PowerShell in the repository directory.
-4. Run `dist\installer\badQuester-setup-1.1.0.exe` and follow the setup prompts.
+4. Run `dist\installer\badQuester-setup-2.0.0.exe` and follow the setup prompts.
 
 The script also creates `dist\badQuester.exe`. The installer and executable are local build outputs and are not checked into the repository.
 
@@ -190,36 +190,40 @@ badQuester/
 │   └── icons/
 ├── src/
 │   ├── models/
-│   │   ├── player.py                    # Player profile model
-│   │   ├── quest.py                     # Normal Quest & QuestHistoryRecord models
-│   │   └── daily_quest.py               # DailyQuest & DailyCompletionRecord models
+│   │   ├── player.py                    # Player profile & preferences model
+│   │   ├── quest.py                     # Normal Quest, Subtask & QuestHistoryRecord models
+│   │   ├── daily_quest.py               # DailyQuest & DailyCompletionRecord models
+│   │   └── achievement.py               # 12-badge Achievement catalog & unlock records
 │   ├── services/
-│   │   ├── quest_service.py             # Normal/daily quest lifecycle & profile helpers
+│   │   ├── quest_service.py             # Quest, subtask, timeline, archive & profile rules
+│   │   ├── achievement_service.py       # Milestone evaluation, auto-unlocking & bonus XP
 │   │   ├── xp_service.py                # Centralized XP & level calculation service
 │   │   ├── streak_service.py            # Centralized current & longest streak service
-│   │   └── statistics_service.py        # Aggregated telemetry, breakdowns & recent activity
+│   │   └── statistics_service.py        # Aggregated telemetry, breakdowns & timelines
 │   ├── storage/
-│   │   └── json_manager.py              # Schema validation, atomic save, export & reset
+│   │   └── json_manager.py              # Schema v1->v2 migration, validation & atomic save
 │   └── ui/
-│       ├── app.py                       # Single-window Tkinter shell & 6-screen router
-│       ├── theme.py                     # Google Stitch Neo-Brutalist design tokens & fonts
+│       ├── app.py                       # Single-window Tkinter shell & 7-screen router
+│       ├── theme.py                     # Google Stitch Neo-Brutalist tokens & live theme switch
 │       ├── components/
-│       │   ├── sidebar.py               # Persistent sidebar & live Operator Status card
-│       │   ├── quest_card.py            # Reusable tactical quest card
-│       │   └── widgets.py               # BrutalistCard, Button, Badge, Tabs, ProgressBar, ScrollableFrame
+│       │   ├── sidebar.py               # Persistent 5-link sidebar & live Operator Status card
+│       │   ├── quest_card.py            # Reusable Grid & List tactical quest card
+│       │   └── widgets.py               # Card, Button, Badge, Tabs, Modal, Checkbox, Toggle
 │       └── screens/
 │           ├── dashboard.py             # Screen 01 — Dashboard
-│           ├── quests.py                # Screen 02 — Quest Management & Completed History
-│           ├── quest_form.py            # Screen 03 — Create / Edit Quest
-│           ├── quest_details.py         # Screen 04 — Quest Details
+│           ├── quests.py                # Screen 02 — Quest Management (Active/Daily/Completed/Archived)
+│           ├── quest_form.py            # Screen 03 — Create / Edit Quest (4-section form)
+│           ├── quest_details.py         # Screen 04 — Quest Details & Subtasks Checklist
 │           ├── statistics.py            # Screen 05 — Statistics & Progress
-│           └── settings.py              # Screen 06 — Settings & Data Management
+│           ├── achievements.py          # Screen 06 — Achievements Archive
+│           └── settings.py              # Screen 07 — Settings, Themes, Alerts & Data
 ├── tests/
-│   ├── test_models_and_storage.py       # Models, validation, atomic save & corruption safety
+│   ├── test_models_and_storage.py       # Models, v1->v2 migration, atomic save & corruption safety
 │   ├── test_quest_service.py            # Normal & daily quest business rules
 │   ├── test_xp_service.py               # XP rewards, level boundaries & multi-level jumps
 │   ├── test_streak_and_statistics.py    # Streak rules, missed-day reset & statistics
-│   ├── test_ui_navigation.py            # Single-window shell & 6-screen navigation
+│   ├── test_subtasks_deadlines_achievements.py # Subtasks, deadlines, archive, achievements & modals
+│   ├── test_ui_navigation.py            # Single-window shell & 7-screen navigation
 │   ├── test_ui_phase7_screens.py        # Dashboard, Quests, Form, Details & History UI
 │   ├── test_ui_phase8_settings.py       # Settings profile, export & reset confirmation
 │   └── test_phase9_e2e_and_recovery.py  # Architecture isolation, restart & backup recovery

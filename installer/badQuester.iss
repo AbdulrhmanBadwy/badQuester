@@ -1,5 +1,5 @@
 #define AppName "badQuester"
-#define AppVersion "1.1.0"
+#define AppVersion "2.0.0"
 
 [Setup]
 AppId={{76E829A2-6FB4-4B3C-B8E7-B512D7D1E6C0}

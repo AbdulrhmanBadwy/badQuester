@@ -48,12 +48,15 @@ jobs:
           $notes = @"
           ## What's New in $tag
 
-          - **Redesigned Statistics & Progress Screen**: Matched the Stitch Neo-Brutalist layout with 6 core KPI cards, Weekly Activity (Mon–Sun) bar chart, 6-Week XP History bar chart, Category Distribution, and Activity Timeline.
-          - **Adaptive / Responsive UI**: Improved layouts across all screens so the app adapts cleanly from compact windows (820×600) up to full screen without clipping or overlapping controls.
-          - **Seamless In-Place Upgrades**: Installing $tag over v1.0.0 automatically closes any running instance, updates in the same directory, and preserves all saved quests, XP, history, and streaks (`%APPDATA%\badQuester\data.json`).
+          - **7-Screen Stitch Parity & Achievements System**: Added the 12-badge Achievements Archive screen with geometric vector emblems, bonus XP rewards (`+25` to `+200 XP`), locked target progress bars, Dashboard Recent Achievements, and Statistics Achievement Timeline.
+          - **Optional Subtasks with Split XP**: Break normal quests into checkable subtasks in the 4-section Create/Edit form and toggle them live on Quest Details with automatic proportional XP splits.
+          - **Timelines, Deadlines & Overdue Highlighting**: Optional `Start Date` and `Deadline` fields with elapsed timeframe progress bars and red `OVERDUE` / `DUE SOON` urgency badges.
+          - **Archived Quests, Sorting & Grid / List Views**: Archive and restore missions without losing history, sort by `Newest`, `Difficulty`, `Deadline`, or `XP Reward`, and toggle between Grid cards and compact List rows.
+          - **Extended Operator Settings, Live Theme Switcher & Custom Modals**: Added Operator Handle, Role/Rank Title, Email, live switching between **Archival Cream (`#FAF7F0`)** and **High-Contrast Paper (`#FFFFFF`)**, Notification toggles, `MISSION ACCOMPLISHED` banner, and in-window Neo-Brutalist confirmation modals.
+          - **Seamless In-Place Upgrades (`v1 -> v2`)**: Installing $tag over v1.0.0 or v1.1.0 automatically closes any running instance, updates in place, and upgrades `%APPDATA%\badQuester\data.json` cleanly with zero data loss.
 
-          ## Upgrade Instructions (from v1.0.0)
-          Simply download and run ``$($installer.Name)``. Your existing progress and data are preserved automatically.
+          ## Upgrade Instructions (from v1.0.0 / v1.1.0)
+          Simply download and run ``$($installer.Name)``. Your existing quests, XP, history, and streaks are preserved and upgraded automatically.
           "@
 
           gh release create $tag `
