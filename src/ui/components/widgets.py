@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Callable
 import tkinter as tk
 
+from src.ui.sound import play_ui_sound
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
@@ -108,6 +109,7 @@ class BrutalistButton(tk.Frame):
         parent_bg: str | None = None,
         shadow_offset: int = CONTROL_SHADOW_OFFSET,
         font: tuple | None = None,
+        click_sound: str | None = "click",
     ) -> None:
         resolved_parent_bg = parent_bg if parent_bg is not None else _widget_bg(parent)
         super().__init__(parent, bg=resolved_parent_bg, bd=0, highlightthickness=0)
@@ -116,6 +118,7 @@ class BrutalistButton(tk.Frame):
         self._variant = variant if variant in self.VARIANTS else "primary"
         self._enabled = enabled
         self._shadow_offset = shadow_offset
+        self._click_sound = click_sound
         self._pressed = False
         self._hovered = False
 
@@ -161,6 +164,8 @@ class BrutalistButton(tk.Frame):
     def invoke(self) -> None:
         """Programmatically trigger the button action if enabled."""
         if self._enabled and self._command is not None:
+            if self._click_sound is not None:
+                play_ui_sound(self._click_sound)
             self._command()
 
     def _apply_visual_state(self) -> None:
@@ -240,6 +245,8 @@ class BrutalistButton(tk.Frame):
         self._hovered = inside
         self._apply_visual_state()
         if was_pressed and inside and self._command is not None:
+            if self._click_sound is not None:
+                play_ui_sound(self._click_sound)
             self._command()
 
 
@@ -448,6 +455,7 @@ class BrutalistToggle(tk.Canvas):
             self._on_change(self._value)
 
     def toggle(self) -> None:
+        play_ui_sound("click")
         self.set_value(not self._value, notify=True)
 
     def _on_click(self, _event: tk.Event) -> None:  # type: ignore[type-arg]
@@ -609,24 +617,23 @@ class PageHeaderBanner(tk.Frame):
                 bg=resolved_bg,
                 fg=INK,
             )
-            self.prefix_label.pack(side="left", anchor="s")
+            self.prefix_label.grid(row=0, column=0, sticky="sw")
+            accent_col = 1
         else:
             self.prefix_label = None
-
-        accent_box = tk.Frame(headline_row, bg=resolved_bg)
-        accent_box.pack(side="left", anchor="s")
+            accent_col = 0
 
         self.accent_label = tk.Label(
-            accent_box,
+            headline_row,
             text=accent_word.strip().upper(),
             font=ThemeFonts.display_lg(),
             bg=resolved_bg,
             fg=INK,
         )
-        self.accent_label.pack(anchor="w")
+        self.accent_label.grid(row=0, column=accent_col, sticky="sw")
 
-        self.underline = tk.Frame(accent_box, bg=PRIMARY_YELLOW, height=5)
-        self.underline.pack(fill="x", pady=(0, 2))
+        self.underline = tk.Frame(headline_row, bg=PRIMARY_YELLOW, height=5)
+        self.underline.grid(row=1, column=accent_col, sticky="ew", pady=(0, 2))
 
         self.subtitle_label: tk.Label | None = None
         if subtitle:
@@ -744,6 +751,7 @@ class BrutalistTabs(tk.Frame):
         self._active_key = key
         self._refresh_styles()
         if notify:
+            play_ui_sound("click")
             self._on_select(key)
 
     def update_label(self, key: str, text: str) -> None:

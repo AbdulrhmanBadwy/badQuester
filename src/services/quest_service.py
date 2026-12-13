@@ -177,6 +177,7 @@ class QuestService:
             notify_daily_briefing=curr.notify_daily_briefing,
             notify_streak_alert=curr.notify_streak_alert,
             notify_xp_milestone=curr.notify_xp_milestone,
+            sound_enabled=curr.sound_enabled,
         )
         self._save_data(data)
         return data.player
@@ -202,6 +203,7 @@ class QuestService:
                 notify_daily_briefing=curr.notify_daily_briefing,
                 notify_streak_alert=curr.notify_streak_alert,
                 notify_xp_milestone=curr.notify_xp_milestone,
+                sound_enabled=curr.sound_enabled,
             )
         except ValueError as exc:
             raise QuestValidationError(str(exc)) from exc
@@ -216,8 +218,9 @@ class QuestService:
         notify_daily_briefing: bool | None = None,
         notify_streak_alert: bool | None = None,
         notify_xp_milestone: bool | None = None,
+        sound_enabled: bool | None = None,
     ) -> Player:
-        """Update theme or notification preferences on the stored Player profile."""
+        """Update theme, audio, or notification preferences on the stored Player profile."""
         data = self._load_data()
         curr = data.player
         try:
@@ -244,6 +247,9 @@ class QuestService:
                     curr.notify_xp_milestone
                     if notify_xp_milestone is None
                     else notify_xp_milestone
+                ),
+                sound_enabled=(
+                    curr.sound_enabled if sound_enabled is None else sound_enabled
                 ),
             )
         except ValueError as exc:
@@ -467,7 +473,7 @@ class QuestService:
     ) -> tuple[Quest, Subtask, int]:
         """Toggle a subtask's completion state and return (quest, subtask, signed_xp_delta)."""
         data = self._load_data()
-        for quest in data.quests:
+        for index, quest in enumerate(data.quests):
             if quest.id == quest_id:
                 if quest.is_archived:
                     raise InvalidQuestOperationError(
@@ -483,6 +489,14 @@ class QuestService:
                             st.is_completed = True
                             st.completed_at = format_local_datetime(now)
                             delta = st.xp_share
+                            if all(item.is_completed for item in quest.subtasks):
+                                snapshot = QuestHistoryRecord.from_quest(
+                                    quest=quest,
+                                    record_id=self._next_unique_id("qh", data),
+                                    completed_at=now,
+                                )
+                                del data.quests[index]
+                                data.quest_history.append(snapshot)
                         self._save_data(data)
                         return quest, st, delta
                 raise QuestNotFoundError(

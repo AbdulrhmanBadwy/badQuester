@@ -19,6 +19,7 @@ from src.ui.components import (
     bind_dynamic_wrap,
     draw_achievement_icon,
 )
+from src.ui.sound import play_ui_sound
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
@@ -60,7 +61,7 @@ class DashboardScreen(tk.Frame):
 
     @staticmethod
     def _compute_layout_mode(width: int) -> tuple[int, int, int]:
-        if width >= 1060:
+        if width >= 1240:
             return (3, 2, 2)
         if width >= 820:
             return (3, 2, 1)
@@ -150,7 +151,10 @@ class DashboardScreen(tk.Frame):
             pady=2,
         )
         telemetry_link.pack(side="right")
-        telemetry_link.bind("<Button-1>", lambda _e: self.app.navigate("statistics"))
+        telemetry_link.bind(
+            "<Button-1>",
+            lambda _e: (play_ui_sound("click"), self.app.navigate("statistics")),
+        )
         telemetry_link.bind("<Enter>", lambda _e: telemetry_link.configure(bg=PRIMARY_YELLOW))
         telemetry_link.bind("<Leave>", lambda _e: telemetry_link.configure(bg=bg))
 
@@ -402,7 +406,8 @@ class DashboardScreen(tk.Frame):
         )
         all_quests_link.pack(side="right")
         all_quests_link.bind(
-            "<Button-1>", lambda _e: self.app.navigate("quests", tab="all")
+            "<Button-1>",
+            lambda _e: (play_ui_sound("click"), self.app.navigate("quests", tab="all")),
         )
         all_quests_link.bind("<Enter>", lambda _e: all_quests_link.configure(bg=PRIMARY_YELLOW))
         all_quests_link.bind("<Leave>", lambda _e: all_quests_link.configure(bg=bg))
@@ -444,13 +449,14 @@ class DashboardScreen(tk.Frame):
         else:
             aq_grid = tk.Frame(left_col, bg=bg)
             aq_grid.pack(fill="x")
-            for c_i in range(aq_cols):
+            eff_aq_cols = 1 if len(active_quests) == 1 else aq_cols
+            for c_i in range(eff_aq_cols):
                 aq_grid.columnconfigure(c_i, weight=1, uniform="dash_aq")
 
             for idx, quest in enumerate(active_quests[:4]):
                 qid = quest.id
-                row_i = idx // aq_cols
-                col_i = idx % aq_cols
+                row_i = idx // eff_aq_cols
+                col_i = idx % eff_aq_cols
 
                 due_caption, urgency = format_deadline_caption(quest.deadline, today_date)
                 is_urgent = urgency in ("overdue", "due_soon")
@@ -522,7 +528,7 @@ class DashboardScreen(tk.Frame):
                     parent_bg=bg,
                 )
                 pad_l = 0 if col_i == 0 else 6
-                pad_r = 0 if col_i == aq_cols - 1 else 6
+                pad_r = 0 if col_i == eff_aq_cols - 1 else 6
                 card.grid(
                     row=row_i,
                     column=col_i,
@@ -625,11 +631,14 @@ class DashboardScreen(tk.Frame):
                 t_lbl.pack(side="left", fill="x", expand=True)
                 t_lbl.bind(
                     "<Button-1>",
-                    lambda _e, d_id=dq_id: self.app.navigate(
-                        "quest_details",
-                        quest_type="Daily",
-                        quest_id=d_id,
-                        return_to="dashboard",
+                    lambda _e, d_id=dq_id: (
+                        play_ui_sound("click"),
+                        self.app.navigate(
+                            "quest_details",
+                            quest_type="Daily",
+                            quest_id=d_id,
+                            return_to="dashboard",
+                        ),
                     ),
                 )
 
@@ -702,7 +711,10 @@ class DashboardScreen(tk.Frame):
             padx=3,
         )
         all_lbl.pack(side="left")
-        all_lbl.bind("<Button-1>", lambda _e, scr=target_screen: self.app.navigate(scr))
+        all_lbl.bind(
+            "<Button-1>",
+            lambda _e, scr=target_screen: (play_ui_sound("click"), self.app.navigate(scr)),
+        )
         all_lbl.bind("<Enter>", lambda _e: all_lbl.configure(bg=PRIMARY_YELLOW))
         all_lbl.bind("<Leave>", lambda _e: all_lbl.configure(bg=CARD_BG))
 
@@ -857,6 +869,7 @@ class DashboardScreen(tk.Frame):
                     ).pack(side="right", padx=(8, 0))
 
     def _toggle_feed_mode(self) -> None:
+        play_ui_sound("click")
         self._feed_mode = "activity" if self._feed_mode == "achievements" else "achievements"
         self.refresh()
 

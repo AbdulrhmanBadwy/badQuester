@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Callable
 import tkinter as tk
 
 from src.ui.components.widgets import BrutalistCard, BrutalistProgressBar
+from src.ui.sound import play_ui_sound
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
@@ -19,6 +19,7 @@ from src.ui.theme import (
     ThemeFonts,
     format_xp,
     get_main_bg,
+    resolve_asset_path,
 )
 
 
@@ -79,11 +80,15 @@ class _NavButton(tk.Frame):
         self._label.pack(side="left", padx=(10, 0), fill="x", expand=True)
 
         for widget in (self._surface, self._icon, self._label):
-            widget.bind("<Button-1>", lambda _e: self._on_click(self.key))
+            widget.bind("<Button-1>", self._handle_click)
             widget.bind("<Enter>", self._on_enter)
             widget.bind("<Leave>", self._on_leave)
 
         self._draw_icon(INK)
+
+    def _handle_click(self, _event: tk.Event) -> None:  # type: ignore[type-arg]
+        play_ui_sound("click")
+        self._on_click(self.key)
 
     def set_active(self, active: bool) -> None:
         self._active = active
@@ -216,7 +221,7 @@ class Sidebar(tk.Frame):
         brand_wrap.pack(fill="x")
 
         self._logo_photo: tk.PhotoImage | None = None
-        png_path = Path(__file__).resolve().parents[3] / "assets" / "icons" / "badquester.png"
+        png_path = resolve_asset_path("icons", "badquester.png")
         logo_widget: tk.Widget
 
         if png_path.exists():
@@ -277,7 +282,7 @@ class Sidebar(tk.Frame):
 
         version = tk.Label(
             text_box,
-            text="QUEST CMD v2.0",
+            text="QUEST CMD v2.1",
             font=ThemeFonts.mono_sm(),
             bg=CARD_BG,
             fg=INK,
@@ -287,10 +292,14 @@ class Sidebar(tk.Frame):
         version.pack(anchor="w")
 
         for widget in (logo_widget, text_box, title, version):
-            widget.bind("<Button-1>", lambda _e: self._on_navigate("dashboard"))
+            widget.bind("<Button-1>", self._handle_brand_click)
 
         divider = tk.Frame(parent, bg=INK, height=BORDER_WIDTH)
         divider.pack(fill="x")
+
+    def _handle_brand_click(self, _event: tk.Event | None = None) -> None:  # type: ignore[type-arg]
+        play_ui_sound("click")
+        self._on_navigate("dashboard")
 
     def _build_navigation(self, parent: tk.Frame) -> None:
         nav_frame = tk.Frame(parent, bg=CARD_BG, padx=14, pady=14)

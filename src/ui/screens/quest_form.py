@@ -18,6 +18,7 @@ from src.ui.components import (
     ScrollableFrame,
     SectionEyebrow,
 )
+from src.ui.sound import play_ui_sound
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
@@ -354,6 +355,7 @@ class QuestFormScreen(tk.Frame):
             font=ThemeFonts.body_md(),
         )
         cat_combo.pack(fill="x", ipady=5)
+        cat_combo.bind("<<ComboboxSelected>>", lambda _e: play_ui_sound("click"))
 
         diff_col = tk.Frame(grid, bg=CARD_BG)
         if self._compact_cls:
@@ -376,7 +378,10 @@ class QuestFormScreen(tk.Frame):
             font=ThemeFonts.body_md(),
         )
         diff_combo.pack(fill="x", ipady=5)
-        diff_combo.bind("<<ComboboxSelected>>", lambda _e: self._update_xp_preview())
+        diff_combo.bind(
+            "<<ComboboxSelected>>",
+            lambda _e: (play_ui_sound("click"), self._update_xp_preview()),
+        )
 
         xp_col = tk.Frame(grid, bg=CARD_BG)
         if self._compact_cls:
@@ -450,8 +455,9 @@ class QuestFormScreen(tk.Frame):
             parent_bg=bg,
         ).pack(side="right")
 
+        self.clear_button: BrutalistButton | None = None
         if self.mode == "create":
-            BrutalistButton(
+            self.clear_button = BrutalistButton(
                 actions_row,
                 text="CLEAR FORM",
                 command=self._handle_clear,
@@ -459,7 +465,9 @@ class QuestFormScreen(tk.Frame):
                 padx=16,
                 pady=10,
                 parent_bg=bg,
-            ).pack(side="right", padx=(0, 12))
+                click_sound="delete",
+            )
+            self.clear_button.pack(side="right", padx=(0, 12))
 
         BrutalistButton(
             actions_row,
@@ -747,6 +755,7 @@ class QuestFormScreen(tk.Frame):
         return self.description_text.get("1.0", "end-1c").strip()
 
     def _show_validation_error(self, message: str) -> None:
+        play_ui_sound("error")
         if (
             self.error_frame is not None
             and self.error_label is not None
@@ -792,6 +801,7 @@ class QuestFormScreen(tk.Frame):
                         difficulty=difficulty,
                         description=description,
                     )
+                    play_ui_sound("create_task")
                     self.app.show_toast(
                         f"Daily quest '{dq.title}' created successfully.",
                         kind="success",
@@ -807,6 +817,7 @@ class QuestFormScreen(tk.Frame):
                         deadline=deadline,
                         subtask_titles=subtask_titles,
                     )
+                    play_ui_sound("create_task")
                     self.app.show_toast(
                         f"Quest '{quest.title}' saved to active roster.",
                         kind="success",

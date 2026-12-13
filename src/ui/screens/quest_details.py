@@ -19,6 +19,7 @@ from src.ui.components import (
     SectionEyebrow,
     bind_dynamic_wrap,
 )
+from src.ui.sound import play_ui_sound
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
@@ -811,6 +812,16 @@ class QuestDetailsScreen(tk.Frame):
 
     def _toggle_subtask(self, quest_id: str, subtask_id: str) -> None:
         if self.app.toggle_subtask_action(quest_id, subtask_id):
+            try:
+                self.app.quest_service.get_quest(quest_id)
+            except QuestServiceError:
+                try:
+                    rec = self.app.quest_service.get_history_record(quest_id)
+                    self._celebration_xp = rec.xp_awarded
+                    self.quest_type = "History"
+                    self.quest_id = quest_id
+                except QuestServiceError:
+                    pass
             self.refresh()
 
     def _complete_normal(self, quest_id: str) -> None:
@@ -854,6 +865,7 @@ class QuestDetailsScreen(tk.Frame):
         try:
             self.app.quest_service.delete_quest(quest_id)
             self.quest_id = None
+            play_ui_sound("delete")
             self.app.refresh_shell_status()
             self.app.show_toast(f"Quest '{title}' deleted.", kind="success")
             self._go_back()
@@ -877,6 +889,7 @@ class QuestDetailsScreen(tk.Frame):
             return
         try:
             self.app.quest_service.deactivate_daily_quest(daily_quest_id)
+            play_ui_sound("delete")
             self.app.refresh_shell_status()
             self.app.show_toast(f"Daily quest '{title}' deactivated.", kind="success")
             self.refresh()

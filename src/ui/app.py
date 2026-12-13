@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ctypes
 from datetime import datetime
-from pathlib import Path
 from typing import Callable
 import tkinter as tk
 from tkinter import ttk
@@ -19,6 +18,7 @@ from src.services import (
     XPService,
 )
 from src.ui.components import BrutalistModal, Sidebar
+from src.ui.sound import SoundManager, set_active_sound_manager
 from src.ui.screens import (
     AchievementsScreen,
     DashboardScreen,
@@ -49,6 +49,7 @@ from src.ui.theme import (
     get_main_bg,
     greeting_for_time,
     player_initials,
+    resolve_asset_path,
 )
 
 
@@ -95,11 +96,16 @@ class BadQuesterApp(tk.Tk):
         )
         self.confirm_handler: Callable[[str, str], bool] | None = confirm_handler
 
+        sound_pref = True
         try:
             initial_player = self.quest_service.get_player()
             ThemePalette.set_mode(initial_player.theme_preference)
+            sound_pref = initial_player.sound_enabled
         except QuestServiceError:
             ThemePalette.set_mode("cream")
+
+        self.sound_manager = SoundManager(enabled=sound_pref, audible=False)
+        set_active_sound_manager(self.sound_manager)
 
         bg = get_main_bg()
         self.title("badQuester")
@@ -131,7 +137,7 @@ class BadQuesterApp(tk.Tk):
         except Exception:
             pass
 
-        icons_dir = Path(__file__).resolve().parents[2] / "assets" / "icons"
+        icons_dir = resolve_asset_path("icons")
         ico_path = icons_dir / "badquester.ico"
         png_path = icons_dir / "badquester.png"
 
@@ -212,7 +218,7 @@ class BadQuesterApp(tk.Tk):
             cursor="hand2",
         )
         self._toast_close.pack(side="right", padx=(12, 0))
-        self._toast_close.bind("<Button-1>", lambda _e: self.hide_toast())
+        self._toast_close.bind("<Button-1>", self._on_toast_dismiss)
 
         # Centralized screen container hosting all 7 screen frames
         self.screen_container = tk.Frame(self._right_shell, bg=bg)
@@ -338,7 +344,7 @@ class BadQuesterApp(tk.Tk):
             self.chip_level_label,
         )
         for widget in chip_widgets:
-            widget.bind("<Button-1>", lambda _e: self.navigate("settings"))
+            widget.bind("<Button-1>", self._on_profile_chip_click)
             widget.bind("<Enter>", lambda _e: self._set_chip_hover(True, chip_text))
             widget.bind("<Leave>", lambda _e: self._set_chip_hover(False, chip_text))
 
@@ -518,11 +524,19 @@ class BadQuesterApp(tk.Tk):
         base_msg: str,
         prev_xp: int,
         new_unlock_ids: list[str],
+        default_sound: str = "quest_complete",
     ) -> None:
         player = self.quest_service.get_player()
         new_total_xp = self.xp_service.get_total_xp()
         added_xp = max(0, new_total_xp - prev_xp)
         transition = self.xp_service.calculate_level_transition(prev_xp, added_xp)
+
+        if new_unlock_ids:
+            self.sound_manager.play("achievement_unlock")
+        elif transition.leveled_up:
+            self.sound_manager.play("level_up")
+        else:
+            self.sound_manager.play(default_sound)
 
         unlock_suffix = ""
         if new_unlock_ids and player.notify_xp_milestone:
@@ -568,16 +582,32 @@ class BadQuesterApp(tk.Tk):
         """Toggle a subtask on an active quest, award/revoke split XP, and check achievements."""
         try:
             prev_xp = self.xp_service.get_total_xp()
-            _quest, st, delta = self.quest_service.toggle_subtask(quest_id, subtask_id)
+            quest, st, delta = self.quest_service.toggle_subtask(quest_id, subtask_id)
+            auto_completed = bool(quest.subtasks) and all(
+                item.is_completed for item in quest.subtasks
+            )
             new_unlocks = self.achievement_service.evaluate_and_unlock() if delta > 0 else []
             self.refresh_shell_status()
             if delta >= 0 and st.is_completed:
-                self._emit_completion_feedback(
-                    base_msg=f"Subtask '{st.title}' checked off! +{delta} XP",
-                    prev_xp=prev_xp,
-                    new_unlock_ids=[u.achievement_id for u in new_unlocks],
-                )
+                if auto_completed:
+                    self._emit_completion_feedback(
+                        base_msg=(
+                            f"All subtasks complete — Quest '{quest.title}' completed! "
+                            f"+{delta} XP (+{quest.xp_reward} XP total)"
+                        ),
+                        prev_xp=prev_xp,
+                        new_unlock_ids=[u.achievement_id for u in new_unlocks],
+                        default_sound="quest_complete",
+                    )
+                else:
+                    self._emit_completion_feedback(
+                        base_msg=f"Subtask '{st.title}' checked off! +{delta} XP",
+                        prev_xp=prev_xp,
+                        new_unlock_ids=[u.achievement_id for u in new_unlocks],
+                        default_sound="subtask_complete",
+                    )
             else:
+                self.sound_manager.play("click")
                 self.show_toast(
                     f"Subtask '{st.title}' marked pending ({delta} XP).",
                     kind="success",
@@ -644,6 +674,7 @@ class BadQuesterApp(tk.Tk):
             self._toast_after_id = None
 
         if kind == "error":
+            self.sound_manager.play("error")
             bg, fg = ERROR_BG, ON_ERROR_BG
             prefix = "ERROR // "
         elif kind == "level_up":
@@ -670,6 +701,15 @@ class BadQuesterApp(tk.Tk):
             self._toast_after_id = None
         self._toast_frame.pack_forget()
 
+    def _on_toast_dismiss(self, _event: tk.Event | None = None) -> None:  # type: ignore[type-arg]
+        self.sound_manager.play("click")
+        self.hide_toast()
+
+    def _on_profile_chip_click(self, _event: tk.Event | None = None) -> None:  # type: ignore[type-arg]
+        self.sound_manager.play("click")
+        self.navigate("settings")
+
     def run(self) -> None:
+        self.sound_manager.set_audible(True)
         self.after(250, self.check_startup_notifications)
         self.mainloop()

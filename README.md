@@ -1,8 +1,8 @@
-# badQuester v2.0
+# badQuester v2.1
 
-A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkinter** that turns everyday tasks and recurring habits into structured quests with split-XP subtasks, deadlines, milestone achievements, linear leveling, and calendar-based streaks.
+A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkinter** that turns everyday tasks and recurring habits into structured quests with split-XP subtasks, deadlines, milestone achievements, tactile sound effects, linear leveling, and calendar-based streaks.
 
-**Version:** 2.0.0 · **Data schema:** 2 (auto-upgrades v1 saves) · **Status:** Full Google Stitch 7-Screen & System Parity
+**Version:** 2.1.0 · **Data schema:** 2 (auto-upgrades v1 saves) · **Status:** Full Google Stitch 7-Screen & Tactical Audio Parity
 
 ---
 
@@ -30,17 +30,40 @@ A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkin
 
 ### New in v2.0.0 (Google Stitch 7-Screen & System Parity)
 - **7-Screen Navigation & Achievements Screen (`06 — Achievements`):** Full 12-badge milestone system with geometric vector emblems, bonus XP rewards (`+25` to `+200 XP`), unlocked archive, and locked targets with live progress bars — surfaced across the Sidebar, Dashboard (`Recent Achievements`), and Statistics (`Achievement Timeline`).
-- **Optional Subtasks with Deterministic Split XP:** Break normal quests into checkable subtasks in the 4-section Create/Edit form and toggle them live on Quest Details; the quest's difficulty XP (`10 / 25 / 50 XP`) divides cleanly across subtasks with zero double-counting on quest completion.
+- **Optional Subtasks with Deterministic Split XP & Auto-Completion:** Break normal quests into checkable subtasks in the 4-section Create/Edit form and toggle them live on Quest Details; the quest's difficulty XP (`10 / 25 / 50 XP`) divides cleanly across subtasks, and checking off the final subtask automatically completes the parent quest with zero double-counting.
 - **Multi-Day Timelines, Deadlines & Urgency Highlighting:** Optional `Start Date` and `Deadline` fields with elapsed timeframe progress bars and red `OVERDUE` / `DUE SOON` highlighting on Dashboard, My Quests, and Quest Details.
 - **Archived Tab, Sort & Grid / List View Toggle:** Archive/restore quests without losing history, sort by `Newest`, `Difficulty`, `Deadline`, or `XP Reward`, and switch between 2-column **Grid** cards and compact **List** rows.
 - **Extended Settings, Live Theme Switcher & Custom Modals:** Extended Operator Profile (`Display Name`, `Handle`, `Role / Rank Title`, `Email`), live theme switching between **Archival Cream (`#FAF7F0`)** and **High-Contrast Paper (`#FFFFFF`)**, in-app Notification toggles, `MISSION ACCOMPLISHED` celebration banner, and in-window Neo-Brutalist confirmation modals (zero extra OS popup windows).
 - **Seamless `v1 → v2` Schema Upgrade:** Existing `data.json` (`schema_version: 1`) files automatically load and upgrade cleanly to `schema_version: 2`.
 
+### New in v2.1.0 (Tactile Audio System & Workflow Refinements)
+- **8-Slot Custom Tactical Sound Effects (`assets/sounds/`):** Zero-dependency asynchronous `.wav` audio feedback (`click`, `create_task`, `subtask_complete`, `quest_complete`, `levelup`, `new_achievement_gain`, `delete`, `error`) with priority lock protection, persisted mute preference (`Player.sound_enabled`), an 8-slot preview selector in **Settings**, dedicated `delete.wav` feedback on **CLEAR FORM**, and drop-in `.wav` file customization.
+- **Auto-Complete Quest on Final Subtask:** Checking off the last remaining uncompleted subtask automatically completes the parent Normal Quest into `quest_history` with zero XP double-counting, plays the completion chime, and transitions **Quest Details** directly to the `MISSION ACCOMPLISHED` banner.
+- **Unified `My Quests → ALL` Roster:** View all non-archived tasks together in `ALL`—uncompleted Normal quests, Daily quests (pending & completed today), and completed Normal quests—with live search, filters, and sorting.
+- **Adaptive Card Footers & Hero Baseline Alignment:** Overflow-proof multi-row action button wrapping on narrow `QuestCard` footers and pixel-aligned `PageHeaderBanner` headline baselines.
+
 ---
 
-## Roadmap (Future Enhancements)
+## Roadmap (Upcoming Releases)
 
-- [ ] **Sound Feedback:** Optional tactile audio effects for UI clicks, subtask checks, quest deletion, and milestone celebrations.
+- [ ] **Timeline & Calendar:** Interactive calendar and visual timeline view for scheduling, tracking, and inspecting multi-day quests, upcoming deadlines, and daily check-in history.
+
+---
+
+## Customizing Sound Effects (`assets/sounds/`)
+
+`badQuester` ships with 8 crisp 16-bit `44.1 kHz` PCM `.wav` sounds played asynchronously via Python's built-in `winsound` (zero third-party packages required). You can replace any of these files with your own `.wav` audio while keeping the same filename:
+
+| File | Trigger |
+|---|---|
+| `assets/sounds/click.wav` | Buttons, sidebar navigation, tabs, toggles, links, dropdowns, and unchecking subtasks |
+| `assets/sounds/create_task.wav` | Creating a new Normal Quest or Daily Quest |
+| `assets/sounds/subtask_complete.wav` | Checking off an individual subtask (`+split XP`) |
+| `assets/sounds/quest_complete.wav` | Completing a Normal Quest or Daily Quest check-in |
+| `assets/sounds/levelup.wav` | Reaching a new Operator Level |
+| `assets/sounds/new_achievement_gain.wav` | Unlocking a new Achievement badge |
+| `assets/sounds/delete.wav` | Clearing the quest creation form, deleting a quest, deactivating a daily quest, or resetting progress |
+| `assets/sounds/error.wav` | Form validation errors or service error notifications |
 
 ---
 
@@ -80,16 +103,16 @@ python -m unittest discover -s tests -v
 
 ## Install on Windows
 
-Download the latest Windows setup installer (`badQuester-setup-2.0.0.exe`) directly from the [GitHub Releases](https://github.com/AbdulrhmanBadwy/badQuester/releases/latest) page.
+Download the latest Windows setup installer (`badQuester-setup-2.1.0.exe`) directly from the [GitHub Releases](https://github.com/AbdulrhmanBadwy/badQuester/releases/latest) page.
 
-The Windows installer creates a Start Menu shortcut and can optionally create a desktop shortcut. It installs per-user and does not require administrator access. The app stores your save data at `%APPDATA%\badQuester\data.json`; upgrading over an older version (e.g., `v1.0.0` / `v1.1.0` → `v2.0.0`) or uninstalling the app preserves and upgrades your saved data automatically.
+The Windows installer creates a Start Menu shortcut and can optionally create a desktop shortcut. It installs per-user and does not require administrator access. The app stores your save data at `%APPDATA%\badQuester\data.json`; upgrading over an older version (e.g., `v1.0.0` / `v1.1.0` / `v2.0.0` → `v2.1.0`) or uninstalling the app preserves and upgrades your saved data automatically.
 
 To build the installer from the repository:
 
 1. Install [Inno Setup](https://jrsoftware.org/isinfo.php).
 2. Install the build dependency: `python -m pip install -r requirements-build.txt`.
 3. Run `.\build_windows.ps1` from PowerShell in the repository directory.
-4. Run `dist\installer\badQuester-setup-2.0.0.exe` and follow the setup prompts.
+4. Run `dist\installer\badQuester-setup-2.1.0.exe` and follow the setup prompts.
 
 The script also creates `dist\badQuester.exe`. The installer and executable are local build outputs and are not checked into the repository.
 
@@ -187,7 +210,8 @@ badQuester/
 │       └── release.yml                  # Automated Windows build & GitHub Release workflow
 ├── README.md                            # Project documentation & usage guide
 ├── assets/
-│   └── icons/
+│   ├── icons/
+│   └── sounds/                          # 8 drop-in customizable .wav sound effects
 ├── src/
 │   ├── models/
 │   │   ├── player.py                    # Player profile & preferences model
@@ -204,6 +228,7 @@ badQuester/
 │   │   └── json_manager.py              # Schema v1->v2 migration, validation & atomic save
 │   └── ui/
 │       ├── app.py                       # Single-window Tkinter shell & 7-screen router
+│       ├── sound.py                     # Asynchronous .wav SoundManager & priority guard
 │       ├── theme.py                     # Google Stitch Neo-Brutalist tokens & live theme switch
 │       ├── components/
 │       │   ├── sidebar.py               # Persistent 5-link sidebar & live Operator Status card
@@ -221,6 +246,7 @@ badQuester/
 │   ├── test_models_and_storage.py       # Models, v1->v2 migration, atomic save & corruption safety
 │   ├── test_quest_service.py            # Normal & daily quest business rules
 │   ├── test_xp_service.py               # XP rewards, level boundaries & multi-level jumps
+│   ├── test_sound_system.py             # 8-slot .wav validation, priority lock & UI audio triggers
 │   ├── test_streak_and_statistics.py    # Streak rules, missed-day reset & statistics
 │   ├── test_subtasks_deadlines_achievements.py # Subtasks, deadlines, archive, achievements & modals
 │   ├── test_ui_navigation.py            # Single-window shell & 7-screen navigation

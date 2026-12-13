@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from pathlib import Path
+import sys
 import tkinter as tk
 from tkinter import font as tkfont
 
@@ -256,6 +258,12 @@ def player_initials(player_name: str) -> str:
     if len(parts) == 1:
         return parts[0][:2].upper()
     return (parts[0][0] + parts[-1][0]).upper()
+
+
+def resolve_asset_path(*parts: str) -> Path:
+    """Resolve a path inside `assets/` for both source runs and PyInstaller `--onefile` builds."""
+    base_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+    return base_dir.joinpath("assets", *parts)
 
 
 def difficulty_badge_variant(difficulty: str) -> str:

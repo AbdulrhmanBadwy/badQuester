@@ -12,6 +12,7 @@ from src.ui.components.widgets import (
     BrutalistProgressBar,
     bind_dynamic_wrap,
 )
+from src.ui.sound import play_ui_sound
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
@@ -184,7 +185,10 @@ class QuestCard(BrutalistCard):
         self.title_label.pack(fill="x", anchor="w")
         bind_dynamic_wrap(self.title_label, self.body, margin=36, min_wrap=160)
         if on_open is not None:
-            self.title_label.bind("<Button-1>", lambda _e: on_open())
+            self.title_label.bind(
+                "<Button-1>",
+                lambda _e: (play_ui_sound("click"), on_open()),
+            )
 
         desc_copy = description.strip() if description and description.strip() else ""
         if desc_copy:
@@ -266,7 +270,6 @@ class QuestCard(BrutalistCard):
         footer.pack(fill="x")
 
         left_foot = tk.Frame(footer, bg=surface_bg)
-        left_foot.pack(side="left", anchor="w")
         BrutalistBadge(left_foot, text=status_label, variant=status_variant).pack(
             side="left", anchor="w"
         )
@@ -279,12 +282,11 @@ class QuestCard(BrutalistCard):
                 fg=INK,
             ).pack(side="left", padx=(8, 0))
 
+        btn_row = tk.Frame(footer, bg=surface_bg)
+        action_buttons: list[BrutalistButton] = []
         if actions:
-            btn_row = tk.Frame(footer, bg=surface_bg)
-            btn_row.pack(side="right")
-            for idx, (btn_text, btn_variant, callback, is_enabled) in enumerate(actions):
-                left_pad = 6 if idx > 0 else 0
-                BrutalistButton(
+            for btn_text, btn_variant, callback, is_enabled in actions:
+                btn = BrutalistButton(
                     btn_row,
                     text=btn_text,
                     command=callback,
@@ -293,7 +295,74 @@ class QuestCard(BrutalistCard):
                     pady=4,
                     enabled=is_enabled,
                     parent_bg=surface_bg,
-                ).pack(side="left", padx=(left_pad, 0))
+                )
+                action_buttons.append(btn)
+
+        footer_state = {"mode": "", "bucket": -1}
+
+        def _layout_action_buttons(avail_w: int) -> None:
+            if not action_buttons:
+                return
+            eff_w = max(180, avail_w)
+            cur_x = 0
+            r_idx = 0
+            c_idx = 0
+            placements: list[tuple[int, int]] = []
+            for btn in action_buttons:
+                bw = max(56, btn.winfo_reqwidth())
+                gap = 6 if c_idx > 0 else 0
+                if c_idx > 0 and cur_x + gap + bw > eff_w:
+                    r_idx += 1
+                    c_idx = 0
+                    cur_x = bw
+                else:
+                    cur_x += gap + bw
+                placements.append((r_idx, c_idx))
+                c_idx += 1
+            for btn, (ri, ci) in zip(action_buttons, placements):
+                btn.grid_forget()
+                btn.grid(
+                    row=ri,
+                    column=ci,
+                    sticky="w",
+                    padx=(6 if ci > 0 else 0, 0),
+                    pady=(6 if ri > 0 else 0, 0),
+                )
+
+        def _sync_footer(avail_w: int) -> None:
+            if not action_buttons:
+                if footer_state["mode"] != "only_left":
+                    footer_state["mode"] = "only_left"
+                    left_foot.pack_forget()
+                    left_foot.pack(side="left", anchor="w")
+                return
+
+            left_w = max(80, left_foot.winfo_reqwidth())
+            btns_total_w = sum(max(56, b.winfo_reqwidth()) for b in action_buttons) + 6 * max(
+                0, len(action_buttons) - 1
+            )
+            inline_fits = avail_w >= (left_w + btns_total_w + 16)
+            target_mode = "inline" if inline_fits else "stacked"
+            width_bucket = avail_w // 20
+
+            if footer_state["mode"] == target_mode and footer_state["bucket"] == width_bucket:
+                return
+            footer_state["mode"] = target_mode
+            footer_state["bucket"] = width_bucket
+
+            left_foot.pack_forget()
+            btn_row.pack_forget()
+            if inline_fits:
+                _layout_action_buttons(btns_total_w + 20)
+                btn_row.pack(side="right", anchor="e")
+                left_foot.pack(side="left", anchor="w")
+            else:
+                left_foot.pack(fill="x", anchor="w", pady=(0, 8))
+                _layout_action_buttons(avail_w)
+                btn_row.pack(fill="x", anchor="w")
+
+        _sync_footer(360)
+        footer.bind("<Configure>", lambda evt: _sync_footer(evt.width))
 
     def _build_list_layout(
         self,
@@ -397,7 +466,10 @@ class QuestCard(BrutalistCard):
         self.title_label.pack(fill="x", anchor="w")
         bind_dynamic_wrap(self.title_label, left, margin=16, min_wrap=180)
         if on_open is not None:
-            self.title_label.bind("<Button-1>", lambda _e: on_open())
+            self.title_label.bind(
+                "<Button-1>",
+                lambda _e: (play_ui_sound("click"), on_open()),
+            )
 
         if progress_percentage is not None:
             bar_fill = (

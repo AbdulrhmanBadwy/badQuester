@@ -48,15 +48,17 @@ jobs:
           $notes = @"
           ## What's New in $tag
 
-          - **7-Screen Stitch Parity & Achievements System**: Added the 12-badge Achievements Archive screen with geometric vector emblems, bonus XP rewards (`+25` to `+200 XP`), locked target progress bars, Dashboard Recent Achievements, and Statistics Achievement Timeline.
-          - **Optional Subtasks with Split XP**: Break normal quests into checkable subtasks in the 4-section Create/Edit form and toggle them live on Quest Details with automatic proportional XP splits.
-          - **Timelines, Deadlines & Overdue Highlighting**: Optional `Start Date` and `Deadline` fields with elapsed timeframe progress bars and red `OVERDUE` / `DUE SOON` urgency badges.
-          - **Archived Quests, Sorting & Grid / List Views**: Archive and restore missions without losing history, sort by `Newest`, `Difficulty`, `Deadline`, or `XP Reward`, and toggle between Grid cards and compact List rows.
-          - **Extended Operator Settings, Live Theme Switcher & Custom Modals**: Added Operator Handle, Role/Rank Title, Email, live switching between **Archival Cream (`#FAF7F0`)** and **High-Contrast Paper (`#FFFFFF`)**, Notification toggles, `MISSION ACCOMPLISHED` banner, and in-window Neo-Brutalist confirmation modals.
-          - **Seamless In-Place Upgrades (`v1 -> v2`)**: Installing $tag over v1.0.0 or v1.1.0 automatically closes any running instance, updates in place, and upgrades `%APPDATA%\badQuester\data.json` cleanly with zero data loss.
+          - **8-Slot Tactical Sound Effects System**: Zero-dependency asynchronous `.wav` audio feedback (`click`, `create_task`, `subtask_complete`, `quest_complete`, `levelup`, `new_achievement_gain`, `delete`, and `error` in `assets/sounds/`) with priority lock protection, persisted mute toggle, 8-slot Settings audio preview selector, and drop-in `.wav` customization.
+          - **Final-Subtask Parent Quest Auto-Completion**: Checking off the last remaining uncompleted subtask automatically completes the parent Normal Quest into Completed History with zero XP double-counting, plays the completion chime, and transitions Quest Details to the `MISSION ACCOMPLISHED` banner.
+          - **Unified `My Quests -> ALL` Roster**: View all tasks together in `ALL`—including uncompleted Normal quests, Daily quests (pending & completed today), and completed Normal quests—with live search, category/difficulty filters, and sorting.
+          - **Overflow-Proof Card Footers & Hero Baseline Polish**: Responsive multi-row button wrapping on narrow `QuestCard` footers (`COMPLETE`, `INSPECT ->`, etc. never clip), full-width single active quest card on Dashboard, aligned `PageHeaderBanner` headline baselines, and dedicated `delete.wav` feedback on `CLEAR FORM`.
+          - **Seamless In-Place Upgrades (`v1.x / v2.0.0 -> v2.1.0`)**: Installing $tag over an earlier release automatically closes any running instance, updates in place, and preserves `%APPDATA%\badQuester\data.json` with zero data loss.
 
-          ## Upgrade Instructions (from v1.0.0 / v1.1.0)
-          Simply download and run ``$($installer.Name)``. Your existing quests, XP, history, and streaks are preserved and upgraded automatically.
+          ## Next on the Roadmap
+          - **Timeline & Calendar View**: Interactive calendar and visual timeline schedule for planning and tracking multi-day quests, deadlines, and daily check-in history.
+
+          ## Upgrade Instructions
+          Simply download and run ``$($installer.Name)``. Your existing quests, XP, achievements, history, and streaks are preserved automatically.
           "@
 
           gh release create $tag `

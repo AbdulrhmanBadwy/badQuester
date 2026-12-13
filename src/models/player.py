@@ -45,6 +45,7 @@ class Player:
     notify_daily_briefing: bool = True
     notify_streak_alert: bool = True
     notify_xp_milestone: bool = True
+    sound_enabled: bool = True
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
@@ -80,6 +81,7 @@ class Player:
             "notify_daily_briefing",
             "notify_streak_alert",
             "notify_xp_milestone",
+            "sound_enabled",
         ):
             if not isinstance(getattr(self, bool_field), bool):
                 raise ValueError(f"Player '{bool_field}' must be a boolean.")
@@ -108,6 +110,7 @@ class Player:
             notify_daily_briefing=data.get("notify_daily_briefing", True),
             notify_streak_alert=data.get("notify_streak_alert", True),
             notify_xp_milestone=data.get("notify_xp_milestone", True),
+            sound_enabled=data.get("sound_enabled", True),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -122,4 +125,5 @@ class Player:
             "notify_daily_briefing": self.notify_daily_briefing,
             "notify_streak_alert": self.notify_streak_alert,
             "notify_xp_milestone": self.notify_xp_milestone,
+            "sound_enabled": self.sound_enabled,
         }

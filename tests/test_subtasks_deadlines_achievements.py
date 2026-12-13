@@ -103,6 +103,25 @@ class TestSubtasksDeadlinesAndArchiveServices(unittest.TestCase):
         self.assertTrue(rec.completed_on_time)
         self.assertEqual(self.sts.get_current_streak(today="2026-12-11"), 2)
 
+        # Checking off the LAST remaining subtask automatically completes the parent quest
+        q_auto = self.qs.create_quest(
+            title="Auto-Complete Parent Quest",
+            category="Programming",
+            difficulty="Easy",  # 10 XP -> [5, 5]
+            subtask_titles=["Part 1", "Part 2"],
+            now=day2,
+        )
+        self.qs.toggle_subtask(q_auto.id, q_auto.subtasks[0].id, now=day2)
+        self.assertEqual(len(self.qs.get_active_quests()), 1)
+        self.assertEqual(self.xps.get_total_xp(), 55)
+
+        self.qs.toggle_subtask(q_auto.id, q_auto.subtasks[1].id, now=day2)
+        self.assertEqual(self.qs.get_active_quests(), [])
+        auto_rec = self.qs.get_history_record(q_auto.id)
+        self.assertEqual(auto_rec.xp_awarded, 10)
+        self.assertEqual(self.xps.get_total_xp(), 60)
+        self.assertTrue(all(s.is_completed for s in auto_rec.subtasks))
+
     def test_timeline_validation_urgency_and_archiving(self) -> None:
         # Deadline earlier than Start Date is rejected
         with self.assertRaises(QuestValidationError):

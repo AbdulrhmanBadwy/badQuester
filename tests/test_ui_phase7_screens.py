@@ -160,14 +160,20 @@ class TestPhase7QuestScreens(unittest.TestCase):
         self.assertEqual(self.app.title(), "badQuester")
 
         quests_screen: QuestsScreen = self.app.screens["quests"]  # type: ignore[assignment]
-        self.quest_service.create_quest("Normal Mission", "Programming", "Medium")
-        self.quest_service.create_daily_quest("Daily Habit", "Health", "Easy")
+        q_done = self.quest_service.create_quest("Completed Normal", "Programming", "Medium")
+        self.quest_service.create_quest("Pending Normal", "Programming", "Hard")
+        dq_done = self.quest_service.create_daily_quest("Completed Daily", "Health", "Easy")
+        self.quest_service.create_daily_quest("Pending Daily", "Reading", "Easy")
+
+        self.quest_service.complete_quest(q_done.id)
+        self.quest_service.complete_daily_quest(dq_done.id)
 
         self.app.navigate("quests")
         self.app.update_idletasks()
 
         self.assertEqual(quests_screen.active_tab, "all")
-        self.assertEqual(len(quests_screen.list_container.winfo_children()), 2)
+        # ALL tab displays all 4 tasks: Pending Normal, Pending Daily, Completed Daily, Completed Normal
+        self.assertEqual(len(quests_screen.list_container.winfo_children()), 4)
 
     def test_quest_management_filters_and_visible_history_hiding(self) -> None:
         quests_screen: QuestsScreen = self.app.screens["quests"]  # type: ignore[assignment]

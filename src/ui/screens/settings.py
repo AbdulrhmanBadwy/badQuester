@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 import tkinter as tk
-from tkinter import filedialog
+from tkinter import filedialog, ttk
 
 from src.services import QuestServiceError
 from src.ui.components import (
@@ -19,6 +19,7 @@ from src.ui.components import (
     SectionEyebrow,
     bind_dynamic_wrap,
 )
+from src.ui.sound import SOUND_FILES, play_ui_sound
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
@@ -35,6 +36,7 @@ from src.ui.theme import (
     format_xp,
     get_input_bg,
     get_main_bg,
+    resolve_asset_path,
 )
 
 if TYPE_CHECKING:
@@ -43,6 +45,17 @@ if TYPE_CHECKING:
 
 class SettingsScreen(tk.Frame):
     """Operator profile, live Cream/Paper theme switch, notifications, data & About."""
+
+    PREVIEW_SOUND_OPTIONS: tuple[tuple[str, str], ...] = (
+        ("Quest Complete", "quest_complete"),
+        ("Create Task / Quest", "create_task"),
+        ("UI Click", "click"),
+        ("Subtask Complete", "subtask_complete"),
+        ("Level Up", "level_up"),
+        ("New Achievement", "achievement_unlock"),
+        ("Delete / Reset", "delete"),
+        ("Validation / Error", "error"),
+    )
 
     def __init__(self, parent: tk.Widget, app: BadQuesterApp) -> None:
         bg = get_main_bg()
@@ -53,6 +66,7 @@ class SettingsScreen(tk.Frame):
         self.handle_var = tk.StringVar(value="")
         self.role_title_var = tk.StringVar(value="")
         self.email_var = tk.StringVar(value="")
+        self.test_sound_label_var = tk.StringVar(value=self.PREVIEW_SOUND_OPTIONS[0][0])
         self.export_path_provider: Callable[[], str | Path | None] | None = None
 
         self.scroll = ScrollableFrame(self, bg=bg, padding=28)
@@ -312,15 +326,89 @@ class SettingsScreen(tk.Frame):
                 w.bind("<Button-1>", lambda _e, m=mode_key: self._handle_theme_change(m))
 
         # ------------------------------------------------------------------
-        # Section 03: Notification Preferences (3 Stitch Toggle Switches)
+        # Section 03: Audio & Notification Preferences
         # ------------------------------------------------------------------
         notif_card = BrutalistCard(container, bg=CARD_BG, parent_bg=bg, padding=22)
         notif_card.pack(fill="x", pady=(0, 22))
 
-        SectionEyebrow(notif_card.body, text="03 · NOTIFICATION PREFERENCES", bg=CARD_BG).pack(
-            anchor="w"
-        )
+        SectionEyebrow(
+            notif_card.body,
+            text="03 · AUDIO & NOTIFICATION PREFERENCES",
+            bg=CARD_BG,
+        ).pack(anchor="w")
         tk.Frame(notif_card.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 16))
+
+        # Top row: Tactile Sound Effects toggle + 5-slot preview selector + Test Sound button
+        snd_row = tk.Frame(
+            notif_card.body,
+            bg=SECONDARY_BG,
+            highlightbackground=INK,
+            highlightthickness=BORDER_WIDTH,
+            padx=14,
+            pady=12,
+        )
+        snd_row.pack(fill="x", pady=(0, 10))
+
+        snd_controls = tk.Frame(snd_row, bg=SECONDARY_BG)
+
+        self.test_sound_combo = ttk.Combobox(
+            snd_controls,
+            textvariable=self.test_sound_label_var,
+            values=[label for label, _slot in self.PREVIEW_SOUND_OPTIONS],
+            state="readonly",
+            width=16,
+            font=ThemeFonts.body_sm(),
+        )
+        self.test_sound_combo.pack(side="left", padx=(0, 8), ipady=2)
+        self.test_sound_combo.bind("<<ComboboxSelected>>", lambda _e: play_ui_sound("click"))
+
+        self.test_sound_button = BrutalistButton(
+            snd_controls,
+            text="TEST SOUND",
+            command=self._handle_test_sound,
+            variant="yellow_hover",
+            padx=10,
+            pady=3,
+            parent_bg=SECONDARY_BG,
+        )
+        self.test_sound_button.pack(side="left", padx=(0, 10))
+
+        self.sound_toggle = BrutalistToggle(
+            snd_controls,
+            value=player.sound_enabled,
+            on_change=self._handle_sound_toggle,
+        )
+        self.sound_toggle.pack(side="left")
+
+        snd_copy = tk.Frame(snd_row, bg=SECONDARY_BG)
+        tk.Label(
+            snd_copy,
+            text="TACTILE SOUND EFFECTS",
+            font=ThemeFonts.label_md(),
+            bg=SECONDARY_BG,
+            fg=INK,
+            anchor="w",
+        ).pack(fill="x")
+        sd = tk.Label(
+            snd_copy,
+            text=(
+                "Play mechanical clicks, subtask latches, completion chimes, and fanfares "
+                "from customizable .wav files in assets/sounds/."
+            ),
+            font=ThemeFonts.body_sm(),
+            bg=SECONDARY_BG,
+            fg=MUTED_INK,
+            anchor="w",
+            justify="left",
+        )
+        sd.pack(fill="x", pady=(2, 0))
+        if compact:
+            snd_copy.pack(fill="x", pady=(0, 10))
+            snd_controls.pack(anchor="w")
+        else:
+            snd_controls.pack(side="right", padx=(14, 0))
+            snd_copy.pack(side="left", fill="x", expand=True)
+        bind_dynamic_wrap(sd, snd_copy, margin=12, min_wrap=160)
 
         notif_rows = [
             (
@@ -506,14 +594,14 @@ class SettingsScreen(tk.Frame):
         about_hdr = tk.Frame(about_card.body, bg=CARD_BG)
         about_hdr.pack(fill="x")
         SectionEyebrow(about_hdr, text="05 · ABOUT APPLICATION", bg=CARD_BG).pack(side="left")
-        BrutalistBadge(about_hdr, text="VERSION 2.0", variant="yellow").pack(side="right")
+        BrutalistBadge(about_hdr, text="VERSION 2.1", variant="yellow").pack(side="right")
         tk.Frame(about_card.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 14))
 
         about_title_row = tk.Frame(about_card.body, bg=CARD_BG)
         about_title_row.pack(fill="x")
 
         self._about_logo_photo: tk.PhotoImage | None = None
-        about_png = Path(__file__).resolve().parents[3] / "assets" / "icons" / "badquester.png"
+        about_png = resolve_asset_path("icons", "badquester.png")
         if about_png.exists():
             try:
                 raw = tk.PhotoImage(file=str(about_png))
@@ -558,7 +646,7 @@ class SettingsScreen(tk.Frame):
 
         meta_row = tk.Frame(about_card.body, bg=CARD_BG)
         meta_row.pack(fill="x")
-        for tag in ("PYTHON + TKINTER", "JSON STORAGE v2", "STITCH PARITY", "RELEASE v2.0"):
+        for tag in ("PYTHON + TKINTER", "JSON STORAGE v2", "STITCH PARITY", "RELEASE v2.1"):
             BrutalistBadge(meta_row, text=tag, variant="neutral").pack(
                 side="left", padx=(0, 8)
             )
@@ -589,6 +677,7 @@ class SettingsScreen(tk.Frame):
         self._handle_save_profile()
 
     def _handle_theme_change(self, mode: str) -> None:
+        play_ui_sound("click")
         try:
             self.app.quest_service.update_preferences(theme_preference=mode)
             self.app.apply_theme_preference(mode)
@@ -596,6 +685,47 @@ class SettingsScreen(tk.Frame):
             self.app.show_toast(f"Theme switched to {label}.", kind="success")
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
+
+    def _handle_sound_toggle(self, value: bool) -> None:
+        try:
+            self.app.quest_service.update_preferences(sound_enabled=value)
+            self.app.sound_manager.set_enabled(value)
+            if value:
+                self.app.sound_manager.play("subtask_complete")
+            state_txt = "ENABLED" if value else "MUTED"
+            self.app.show_toast(
+                f"Tactile sound effects {state_txt}.",
+                kind="success",
+            )
+        except QuestServiceError as exc:
+            self.app.show_toast(str(exc), kind="error")
+
+    def _selected_preview_sound(self) -> tuple[str, str]:
+        chosen_label = self.test_sound_label_var.get()
+        for label, slot_key in self.PREVIEW_SOUND_OPTIONS:
+            if label == chosen_label:
+                return label, slot_key
+        return self.PREVIEW_SOUND_OPTIONS[0]
+
+    def _handle_test_sound(self) -> None:
+        if not self.app.sound_manager.enabled:
+            self.app.show_toast(
+                "Sound effects are currently muted — enable the toggle to preview audio.",
+                kind="level_up",
+            )
+            return
+        slot_label, slot_key = self._selected_preview_sound()
+        if not (
+            slot_key == "click"
+            and self.app.sound_manager.was_just_played("click", within_seconds=0.05)
+        ):
+            self.app.sound_manager.reset_priority_lock()
+            self.app.sound_manager.play(slot_key)
+        wav_name = SOUND_FILES.get(slot_key, f"{slot_key}.wav")
+        self.app.show_toast(
+            f"Playing preview ({slot_label} · assets/sounds/{wav_name}).",
+            kind="success",
+        )
 
     def _handle_notification_toggle(self, field_key: str, value: bool) -> None:
         try:
@@ -667,6 +797,8 @@ class SettingsScreen(tk.Frame):
 
         try:
             self.app.quest_service.reset_progress(player_name="Player")
+            self.app.sound_manager.set_enabled(True)
+            play_ui_sound("delete")
             self.app.apply_theme_preference("cream")
             self.app.refresh_shell_status()
             self.app.show_toast(

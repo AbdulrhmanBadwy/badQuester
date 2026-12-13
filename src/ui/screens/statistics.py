@@ -15,6 +15,7 @@ from src.ui.components import (
     SectionEyebrow,
     bind_dynamic_wrap,
 )
+from src.ui.sound import play_ui_sound
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
@@ -521,6 +522,7 @@ class StatisticsScreen(tk.Frame):
                     )
 
     def _toggle_timeline_mode(self) -> None:
+        play_ui_sound("click")
         self._timeline_mode = (
             "quests" if self._timeline_mode == "achievements" else "achievements"
         )
@@ -569,6 +571,7 @@ class StatisticsScreen(tk.Frame):
         underline.pack(fill="x")
 
         def _on_click(_event: tk.Event) -> None:  # type: ignore[type-arg]
+            play_ui_sound("click")
             if self._timeline_mode == "achievements":
                 self.app.navigate("achievements")
             else:

@@ -18,6 +18,7 @@ from src.ui.components import (
     ScrollableFrame,
     bind_dynamic_wrap,
 )
+from src.ui.sound import play_ui_sound
 from src.ui.theme import (
     BORDER_WIDTH,
     CARD_BG,
@@ -218,7 +219,7 @@ class QuestsScreen(tk.Frame):
             font=ThemeFonts.body_md(),
         )
         self.category_combo.pack(fill="x", ipady=3)
-        self.category_combo.bind("<<ComboboxSelected>>", lambda _e: self._render_list())
+        self.category_combo.bind("<<ComboboxSelected>>", self._on_filter_combo_selected)
 
         # Difficulty filter
         self.diff_box = tk.Frame(self.filter_grid, bg=CARD_BG)
@@ -238,7 +239,7 @@ class QuestsScreen(tk.Frame):
             font=ThemeFonts.body_md(),
         )
         self.difficulty_combo.pack(fill="x", ipady=3)
-        self.difficulty_combo.bind("<<ComboboxSelected>>", lambda _e: self._render_list())
+        self.difficulty_combo.bind("<<ComboboxSelected>>", self._on_filter_combo_selected)
 
         # Sort selector (Stitch `SORT: Priority | Deadline | XP Reward`)
         self.sort_box = tk.Frame(self.filter_grid, bg=CARD_BG)
@@ -258,7 +259,7 @@ class QuestsScreen(tk.Frame):
             font=ThemeFonts.body_md(),
         )
         self.sort_combo.pack(fill="x", ipady=3)
-        self.sort_combo.bind("<<ComboboxSelected>>", lambda _e: self._render_list())
+        self.sort_combo.bind("<<ComboboxSelected>>", self._on_filter_combo_selected)
 
         # Daily completion status filter (shown when Daily tab is active)
         self.daily_status_box = tk.Frame(self.filter_grid, bg=CARD_BG)
@@ -278,7 +279,7 @@ class QuestsScreen(tk.Frame):
             font=ThemeFonts.body_md(),
         )
         self.daily_status_combo.pack(fill="x", ipady=3)
-        self.daily_status_combo.bind("<<ComboboxSelected>>", lambda _e: self._render_list())
+        self.daily_status_combo.bind("<<ComboboxSelected>>", self._on_filter_combo_selected)
 
         # Reset filters button
         self.reset_btn_wrap = tk.Frame(self.filter_grid, bg=CARD_BG)
@@ -297,6 +298,10 @@ class QuestsScreen(tk.Frame):
         self.list_container.pack(fill="x")
 
         self._apply_responsive_chrome(self.scroll.viewport_width())
+
+    def _on_filter_combo_selected(self, _event: tk.Event | None = None) -> None:  # type: ignore[type-arg]
+        play_ui_sound("click")
+        self._render_list()
 
     def _on_viewport_resize(self, width: int) -> None:
         if self.app.current_screen_name != "quests":
@@ -441,7 +446,8 @@ class QuestsScreen(tk.Frame):
             + inactive_daily_count
         )
 
-        self.tabs.update_label("all", f"ALL ({normal_count + len(all_daily)})")
+        all_count = normal_count + active_daily + history_count
+        self.tabs.update_label("all", f"ALL ({all_count})")
         self.tabs.update_label("normal", f"ACTIVE ({normal_count})")
         self.tabs.update_label("daily", f"DAILY ({active_daily if active_daily else len(all_daily)})")
         self.tabs.update_label("history", f"COMPLETED ({history_count})")
@@ -929,26 +935,58 @@ class QuestsScreen(tk.Frame):
             [
                 dq
                 for dq in self.app.quest_service.get_daily_quests(
-                    include_inactive=True, category=cat, difficulty=diff
+                    include_inactive=False, category=cat, difficulty=diff
                 )
                 if self._matches_search(dq.title, dq.description)
             ],
             completed_today_ids,
         )
+        pending_daily = [dq for dq in daily_quests if dq.id not in completed_today_ids]
+        done_daily = [dq for dq in daily_quests if dq.id in completed_today_ids]
+
+        history_records = [
+            rec
+            for rec in reversed(
+                self.app.quest_service.get_quest_history(
+                    include_hidden=False,
+                    include_archived=False,
+                )
+            )
+            if (cat is None or rec.category == cat)
+            and (diff is None or rec.difficulty == diff)
+            and self._matches_search(rec.title, rec.description)
+        ]
+        sort_mode = self.sort_var.get()
+        if sort_mode == "Difficulty":
+            history_records.sort(key=lambda r: self.DIFFICULTY_RANK.get(r.difficulty, 9))
+        elif sort_mode == "Deadline":
+            history_records.sort(
+                key=lambda r: (r.deadline is None, r.deadline or "9999-12-31", -r.xp_awarded)
+            )
+        elif sort_mode == "XP Reward":
+            history_records.sort(key=lambda r: -r.xp_awarded)
 
         factories: list[Callable[[tk.Widget], QuestCard]] = []
         for q in normal_quests:
             factories.append(lambda parent, quest=q: self._make_normal_card(parent, quest))
-        for dq in daily_quests:
+        for dq in pending_daily:
             factories.append(
                 lambda parent, d=dq, done_ids=completed_today_ids: self._make_daily_card(
                     parent, d, done_ids
                 )
             )
+        for dq in done_daily:
+            factories.append(
+                lambda parent, d=dq, done_ids=completed_today_ids: self._make_daily_card(
+                    parent, d, done_ids
+                )
+            )
+        for rec in history_records:
+            factories.append(lambda parent, r=rec: self._make_history_card(parent, r))
 
         if not factories:
             self._render_empty_state(
-                headline="NO ACTIVE QUESTS YET.",
+                headline="NO QUESTS FOUND.",
                 body=(
                     "Every great achievement starts with a single quest. "
                     "Create a normal quest or a daily quest to lock in your XP reward."
@@ -1198,6 +1236,7 @@ class QuestsScreen(tk.Frame):
             return
         try:
             self.app.quest_service.delete_quest(quest_id)
+            play_ui_sound("delete")
             self.app.refresh_shell_status()
             self.app.show_toast(f"Quest '{title}' deleted.", kind="success")
             self.refresh()
@@ -1239,6 +1278,7 @@ class QuestsScreen(tk.Frame):
             return
         try:
             self.app.quest_service.deactivate_daily_quest(daily_quest_id)
+            play_ui_sound("delete")
             self.app.refresh_shell_status()
             self.app.show_toast(f"Daily quest '{title}' deactivated.", kind="success")
             self.refresh()
