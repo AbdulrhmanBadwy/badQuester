@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import struct
 import tempfile
+from types import SimpleNamespace
 import unittest
 import wave
 
@@ -19,6 +20,7 @@ from src.services import (
 )
 from src.storage import JsonManager
 from src.ui.app import BadQuesterApp
+from src.ui.components import BrutalistButton
 from src.ui.screens import (
     DashboardScreen,
     QuestDetailsScreen,
@@ -27,7 +29,7 @@ from src.ui.screens import (
     SettingsScreen,
     StatisticsScreen,
 )
-from src.ui.sound import SOUND_FILES, SoundManager
+from src.ui.sound import SOUND_FILES, SoundManager, load_trimmed_pcm_44k_stereo
 from src.ui.theme import resolve_asset_path
 
 
@@ -130,6 +132,40 @@ class TestSoundAssetsAndManager(unittest.TestCase):
             )
             self.assertFalse(missing_mgr.play("click"))
             self.assertFalse(missing_mgr.play("unknown_slot"))
+
+    def test_trimmed_pcm_preloader_eliminates_leading_preroll_and_normalizes_mono(self) -> None:
+        sounds_dir = resolve_asset_path("sounds")
+        for slot, filename in SOUND_FILES.items():
+            wav_path = sounds_dir / filename
+            with self.subTest(slot=slot):
+                with wave.open(str(wav_path), "rb") as wf:
+                    raw_len = wf.getnframes() * wf.getnchannels() * wf.getsampwidth()
+                trimmed = load_trimmed_pcm_44k_stereo(wav_path)
+                self.assertIsNotNone(trimmed)
+                assert trimmed is not None
+                self.assertEqual(len(trimmed) % 4, 0)
+                self.assertLess(len(trimmed), raw_len)
+                # First audible onset (>= 900) now arrives within the 44-frame (~1 ms) lead-in!
+                first_window = struct.unpack(f"<{min(len(trimmed) // 2, 100)}h", trimmed[:200])
+                self.assertGreaterEqual(max(abs(s) for s in first_window), 900)
+
+        # Verify mono 44.1 kHz WAV with 100 ms leading silence is converted to stereo & trimmed
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            mono_path = Path(tmp_dir) / "mono_test.wav"
+            silent_frames = [0] * 4410
+            tone_frames = [12000 if (i % 40) < 20 else -12000 for i in range(2205)]
+            all_mono = silent_frames + tone_frames
+            with wave.open(str(mono_path), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(44100)
+                wf.writeframes(struct.pack(f"<{len(all_mono)}h", *all_mono))
+
+            trimmed_mono = load_trimmed_pcm_44k_stereo(mono_path)
+            self.assertIsNotNone(trimmed_mono)
+            assert trimmed_mono is not None
+            # Expected: (44 lead-in + 2205 tone) stereo frames * 4 bytes = 8996 bytes
+            self.assertEqual(len(trimmed_mono), (44 + 2205) * 4)
 
 
 class TestUISoundIntegration(unittest.TestCase):
@@ -365,6 +401,53 @@ class TestUISoundIntegration(unittest.TestCase):
         settings.test_sound_label_var.set("UI Click")
         settings.test_sound_button.invoke()
         self.assertEqual(sm.history, ["click"])
+
+    def test_brutalist_button_plays_click_on_press_without_duplicate_on_release(self) -> None:
+        sm = self.app.sound_manager
+        sm.reset_priority_lock()
+        sm.clear_history()
+
+        fired: list[str] = []
+        host = self.app.screens["dashboard"].scroll.content
+        btn = BrutalistButton(
+            host,
+            text="Instant Click",
+            command=lambda: fired.append("clicked"),
+        )
+        btn.pack()
+        self.app.update()
+
+        # Mouse press plays 'click' immediately before release
+        btn._on_press(SimpleNamespace())  # type: ignore[arg-type]
+        self.assertEqual(sm.history, ["click"])
+        self.assertEqual(fired, [])
+
+        # Releasing inside runs command without playing a second 'click'
+        btn._on_release(SimpleNamespace(widget=btn._label, x=5, y=5))  # type: ignore[arg-type]
+        self.assertEqual(fired, ["clicked"])
+        self.assertEqual(sm.history, ["click"])
+
+        # Destructive release-gated sound ('delete') only plays on confirmed inside release
+        sm.clear_history()
+        del_btn = BrutalistButton(
+            host,
+            text="Destructive",
+            command=lambda: fired.append("deleted"),
+            click_sound="delete",
+        )
+        del_btn.pack()
+        self.app.update()
+
+        del_btn._on_press(SimpleNamespace())  # type: ignore[arg-type]
+        self.assertEqual(sm.history, [])
+        del_btn._on_release(SimpleNamespace(widget=del_btn._label, x=-20, y=-20))  # type: ignore[arg-type]
+        self.assertEqual(sm.history, [])
+        self.assertEqual(fired, ["clicked"])
+
+        del_btn._on_press(SimpleNamespace())  # type: ignore[arg-type]
+        del_btn._on_release(SimpleNamespace(widget=del_btn._label, x=5, y=5))  # type: ignore[arg-type]
+        self.assertEqual(sm.history, ["delete"])
+        self.assertEqual(fired, ["clicked", "deleted"])
 
 
 if __name__ == "__main__":

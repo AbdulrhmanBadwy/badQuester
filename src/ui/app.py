@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ctypes
-from datetime import datetime
+from datetime import date, datetime
 from typing import Callable
 import tkinter as tk
 from tkinter import ttk
@@ -17,7 +17,7 @@ from src.services import (
     StreakService,
     XPService,
 )
-from src.ui.components import BrutalistModal, Sidebar
+from src.ui.components import BrutalistModal, Sidebar, install_input_clipboard_support
 from src.ui.sound import SoundManager, set_active_sound_manager
 from src.ui.screens import (
     AchievementsScreen,
@@ -77,6 +77,7 @@ class BadQuesterApp(tk.Tk):
     ) -> None:
         super().__init__()
         ThemeFonts.init_for_root(self)
+        install_input_clipboard_support(self)
 
         self.quest_service = quest_service if quest_service is not None else QuestService()
         shared_storage = self.quest_service._storage
@@ -118,6 +119,8 @@ class BadQuesterApp(tk.Tk):
 
         self.current_screen_name: str = ""
         self._toast_after_id: str | None = None
+        self._last_shell_token: tuple[object, ...] | None = None
+        self._screen_cache_tokens: dict[str, tuple[object, ...]] = {}
         self.screens: dict[str, tk.Frame] = {}
 
         self._build_layout()
@@ -238,6 +241,7 @@ class BadQuesterApp(tk.Tk):
         for name, screen_cls in screen_classes.items():
             frame = screen_cls(self.screen_container, self)
             frame.grid(row=0, column=0, sticky="nsew")
+            frame.grid_remove()
             self.screens[name] = frame
 
     def _build_top_header(self, parent: tk.Frame) -> None:
@@ -413,6 +417,8 @@ class BadQuesterApp(tk.Tk):
     def apply_theme_preference(self, mode: str) -> None:
         """Apply 'cream' (#FAF7F0) or 'paper' (#FFFFFF) theme across shell and screens."""
         ThemePalette.set_mode(mode)
+        self._last_shell_token = None
+        self._screen_cache_tokens.clear()
         bg = get_main_bg()
         self.configure(bg=bg)
         self._right_shell.configure(bg=bg)
@@ -436,27 +442,100 @@ class BadQuesterApp(tk.Tk):
     # Navigation, Shared Quest Actions, Confirmations, and Toasts
     # ------------------------------------------------------------------
 
+    def _current_shell_token(self) -> tuple[object, ...]:
+        now = datetime.now()
+        return (
+            self.quest_service.get_state_token(),
+            ThemePalette.mode,
+            now.date().isoformat(),
+            now.hour >= 21,
+        )
+
+    def _compute_screen_cache_token(
+        self,
+        screen_name: str,
+        context: dict[str, object],
+    ) -> tuple[object, ...] | None:
+        if screen_name == "quest_form":
+            return None
+        screen = self.screens.get(screen_name)
+        if screen is None:
+            return None
+        key_fn = getattr(screen, "cache_key", None)
+        if callable(key_fn):
+            extra = key_fn(**context)
+            if extra is None:
+                return None
+        else:
+            scroll = getattr(screen, "scroll", None)
+            vp_bucket = (scroll.viewport_width() // 40) if scroll is not None else 0
+            extra = (vp_bucket,)
+        return (
+            self.quest_service.get_state_token(),
+            ThemePalette.mode,
+            date.today().isoformat(),
+            extra,
+        )
+
+    def mark_screen_clean(self, screen_name: str) -> None:
+        """Record that `screen_name` just finished rendering the current application state."""
+        tok = self._compute_screen_cache_token(screen_name, {})
+        if tok is not None:
+            self._screen_cache_tokens[screen_name] = tok
+
     def navigate(self, screen_name: str, **context: object) -> None:
         if screen_name not in self.screens:
             raise ValueError(f"Unknown screen {screen_name!r}.")
 
+        prev_name = self.current_screen_name
+        prev_screen = self.screens.get(prev_name) if prev_name else None
+        target_screen = self.screens[screen_name]
+
         self.current_screen_name = screen_name
-        self.refresh_shell_status()
+        if self._current_shell_token() != self._last_shell_token:
+            self.refresh_shell_status()
         self.sidebar.set_active_screen(screen_name)
 
-        target_screen = self.screens[screen_name]
+        target_token = self._compute_screen_cache_token(screen_name, context)
+        is_cache_hit = (
+            target_token is not None
+            and self._screen_cache_tokens.get(screen_name) == target_token
+        )
+
+        if is_cache_hit:
+            if prev_screen is not None and prev_screen is not target_screen:
+                prev_screen.grid_remove()
+            target_screen.grid()
+            target_screen.tkraise()
+            if context:
+                scroll = getattr(target_screen, "scroll", None)
+                if scroll is not None and hasattr(scroll, "scroll_to_top"):
+                    scroll.scroll_to_top()
+            return
+
+        if prev_screen is not target_screen:
+            target_screen.grid_remove()
+
         on_show = getattr(target_screen, "on_show", None)
         if callable(on_show):
             on_show(**context)
+
+        if prev_screen is not None and prev_screen is not target_screen:
+            prev_screen.grid_remove()
+        target_screen.grid()
         target_screen.tkraise()
+        self.mark_screen_clean(screen_name)
 
     def refresh_current_screen(self) -> None:
+        self._last_shell_token = None
+        self._screen_cache_tokens.pop(self.current_screen_name, None)
         self.refresh_shell_status()
         current = self.screens.get(self.current_screen_name)
         if current is not None:
             refresh_fn = getattr(current, "refresh", None)
             if callable(refresh_fn):
                 refresh_fn()
+                self.mark_screen_clean(self.current_screen_name)
 
     def refresh_shell_status(self) -> None:
         player = self.quest_service.get_player()
@@ -495,6 +574,7 @@ class BadQuesterApp(tk.Tk):
             total_xp=progress.total_xp,
             current_streak=streak.current_streak,
         )
+        self._last_shell_token = self._current_shell_token()
 
     def confirm_action(
         self,
@@ -588,6 +668,9 @@ class BadQuesterApp(tk.Tk):
             )
             new_unlocks = self.achievement_service.evaluate_and_unlock() if delta > 0 else []
             self.refresh_shell_status()
+            st_toast_title = " / ".join(
+                part.strip() for part in st.title.splitlines() if part.strip()
+            ) or st.title.strip()
             if delta >= 0 and st.is_completed:
                 if auto_completed:
                     self._emit_completion_feedback(
@@ -601,7 +684,7 @@ class BadQuesterApp(tk.Tk):
                     )
                 else:
                     self._emit_completion_feedback(
-                        base_msg=f"Subtask '{st.title}' checked off! +{delta} XP",
+                        base_msg=f"Subtask '{st_toast_title}' checked off! +{delta} XP",
                         prev_xp=prev_xp,
                         new_unlock_ids=[u.achievement_id for u in new_unlocks],
                         default_sound="subtask_complete",
@@ -609,7 +692,7 @@ class BadQuesterApp(tk.Tk):
             else:
                 self.sound_manager.play("click")
                 self.show_toast(
-                    f"Subtask '{st.title}' marked pending ({delta} XP).",
+                    f"Subtask '{st_toast_title}' marked pending ({delta} XP).",
                     kind="success",
                 )
             return True
@@ -708,6 +791,16 @@ class BadQuesterApp(tk.Tk):
     def _on_profile_chip_click(self, _event: tk.Event | None = None) -> None:  # type: ignore[type-arg]
         self.sound_manager.play("click")
         self.navigate("settings")
+
+    def destroy(self) -> None:
+        if self._toast_after_id is not None:
+            try:
+                self.after_cancel(self._toast_after_id)
+            except tk.TclError:
+                pass
+            self._toast_after_id = None
+        self.sound_manager.close()
+        super().destroy()
 
     def run(self) -> None:
         self.sound_manager.set_audible(True)

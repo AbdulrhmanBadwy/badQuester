@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 from datetime import datetime
 import json
@@ -88,6 +89,26 @@ class JsonManager:
 
     def __init__(self, file_path: Path | str | None = None) -> None:
         self.file_path: Path = Path(file_path) if file_path is not None else _default_data_file()
+        self._write_revision: int = 0
+        self._cached_stat: tuple[int, int] | None = None
+        self._cached_data: AppData | None = None
+
+    def _stat_signature(self) -> tuple[int, int] | None:
+        """Return (st_mtime_ns, st_size) if file_path is a regular file, else None."""
+        try:
+            st = self.file_path.stat()
+        except OSError:
+            return None
+        if self.file_path.is_dir():
+            return None
+        return (st.st_mtime_ns, st.st_size)
+
+    def get_state_token(self) -> tuple[int, int, int]:
+        """Return a fast O(1) revision token reflecting both internal saves and disk state."""
+        sig = self._stat_signature()
+        if sig is None:
+            return (self._write_revision, 0, 0)
+        return (self._write_revision, sig[0], sig[1])
 
     def exists(self) -> bool:
         """Return True if the target JSON data file exists on disk."""
@@ -119,20 +140,32 @@ class JsonManager:
             return default_data
 
         if self.file_path.is_dir():
+            self._cached_stat = None
+            self._cached_data = None
             raise StorageError(f"Expected a JSON file but found a directory: {self.file_path}")
+
+        sig = self._stat_signature()
+        if sig is not None and sig == self._cached_stat and self._cached_data is not None:
+            return copy.deepcopy(self._cached_data)
 
         try:
             raw_text = self.file_path.read_text(encoding="utf-8")
         except UnicodeDecodeError as exc:
+            self._cached_stat = None
+            self._cached_data = None
             raise CorruptedDataError(
                 f"Data file '{self.file_path.name}' is not valid UTF-8 text."
             ) from exc
         except OSError as exc:
+            self._cached_stat = None
+            self._cached_data = None
             raise StorageError(
                 f"Unable to read data file '{self.file_path}': {exc}"
             ) from exc
 
         if not raw_text.strip():
+            self._cached_stat = None
+            self._cached_data = None
             raise CorruptedDataError(
                 f"Data file '{self.file_path.name}' is empty or corrupted."
             )
@@ -140,12 +173,17 @@ class JsonManager:
         try:
             raw_data = json.loads(raw_text)
         except json.JSONDecodeError as exc:
+            self._cached_stat = None
+            self._cached_data = None
             raise CorruptedDataError(
                 f"Data file '{self.file_path.name}' contains invalid JSON "
                 f"(line {exc.lineno}, column {exc.colno})."
             ) from exc
 
-        return self.validate_dict(raw_data)
+        validated = self.validate_dict(raw_data)
+        self._cached_stat = self._stat_signature()
+        self._cached_data = copy.deepcopy(validated)
+        return validated
 
     def save(self, data: AppData | dict[str, Any]) -> None:
         """Validate data and atomically persist it to data.json in UTF-8."""
@@ -153,6 +191,9 @@ class JsonManager:
         validated = self.validate_dict(payload)
         serialized = json.dumps(validated.to_dict(), indent=2, ensure_ascii=False) + "\n"
         self._atomic_write(self.file_path, serialized)
+        self._write_revision += 1
+        self._cached_stat = self._stat_signature()
+        self._cached_data = copy.deepcopy(validated)
 
     def export(self, destination: Path | str) -> Path:
         """Validate current data and export a copy to the given destination path."""

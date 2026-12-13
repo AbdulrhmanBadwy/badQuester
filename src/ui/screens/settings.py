@@ -68,6 +68,8 @@ class SettingsScreen(tk.Frame):
         self.email_var = tk.StringVar(value="")
         self.test_sound_label_var = tk.StringVar(value=self.PREVIEW_SOUND_OPTIONS[0][0])
         self.export_path_provider: Callable[[], str | Path | None] | None = None
+        self._cached_about_logo_photo: tk.PhotoImage | None = None
+        self._about_logo_loaded: bool = False
 
         self.scroll = ScrollableFrame(self, bg=bg, padding=28)
         self.scroll.pack(fill="both", expand=True)
@@ -83,6 +85,22 @@ class SettingsScreen(tk.Frame):
         if new_compact != self._compact and self.app.current_screen_name == "settings":
             self._compact = new_compact
             self.refresh()
+
+    def cache_key(self, **_context: object) -> tuple[object, ...]:
+        return (self.scroll.viewport_width() < 780,)
+
+    def _get_about_logo_photo(self) -> tk.PhotoImage | None:
+        if not self._about_logo_loaded:
+            self._about_logo_loaded = True
+            about_png = resolve_asset_path("icons", "badquester.png")
+            if about_png.exists():
+                try:
+                    raw = tk.PhotoImage(file=str(about_png))
+                    factor = max(1, raw.width() // 48)
+                    self._cached_about_logo_photo = raw.subsample(factor, factor)
+                except tk.TclError:
+                    self._cached_about_logo_photo = None
+        return self._cached_about_logo_photo
 
     def on_show(self, **_context: object) -> None:
         self._compact = self.scroll.viewport_width() < 780
@@ -600,21 +618,14 @@ class SettingsScreen(tk.Frame):
         about_title_row = tk.Frame(about_card.body, bg=CARD_BG)
         about_title_row.pack(fill="x")
 
-        self._about_logo_photo: tk.PhotoImage | None = None
-        about_png = resolve_asset_path("icons", "badquester.png")
-        if about_png.exists():
-            try:
-                raw = tk.PhotoImage(file=str(about_png))
-                factor = max(1, raw.width() // 48)
-                self._about_logo_photo = raw.subsample(factor, factor)
-                tk.Label(
-                    about_title_row,
-                    image=self._about_logo_photo,
-                    bg=CARD_BG,
-                    bd=0,
-                ).pack(side="left", padx=(0, 12))
-            except tk.TclError:
-                self._about_logo_photo = None
+        self._about_logo_photo: tk.PhotoImage | None = self._get_about_logo_photo()
+        if self._about_logo_photo is not None:
+            tk.Label(
+                about_title_row,
+                image=self._about_logo_photo,
+                bg=CARD_BG,
+                bd=0,
+            ).pack(side="left", padx=(0, 12))
 
         about_copy_box = tk.Frame(about_title_row, bg=CARD_BG)
         about_copy_box.pack(side="left", fill="x", expand=True)
@@ -650,6 +661,7 @@ class SettingsScreen(tk.Frame):
             BrutalistBadge(meta_row, text=tag, variant="neutral").pack(
                 side="left", padx=(0, 8)
             )
+        self.app.mark_screen_clean("settings")
 
     # ------------------------------------------------------------------
     # Action Handlers

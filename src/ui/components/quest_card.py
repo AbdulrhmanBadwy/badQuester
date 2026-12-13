@@ -57,6 +57,7 @@ class QuestCard(BrutalistCard):
         actions: list[tuple[str, str, Callable[[], None], bool]] | None = None,
         on_open: Callable[[], None] | None = None,
         wraplength: int = 380,
+        estimated_width: int | None = None,
         parent_bg: str | None = None,
     ) -> None:
         resolved_parent_bg = parent_bg if parent_bg is not None else get_main_bg()
@@ -96,6 +97,12 @@ class QuestCard(BrutalistCard):
                 on_open=on_open,
             )
         else:
+            initial_wrap = (
+                max(160, estimated_width - 36) if estimated_width is not None else wraplength
+            )
+            initial_footer_w = (
+                max(220, estimated_width - 36) if estimated_width is not None else 360
+            )
             self._build_grid_layout(
                 title=title,
                 category=category,
@@ -114,7 +121,8 @@ class QuestCard(BrutalistCard):
                 completed_surface=completed_surface,
                 actions=actions,
                 on_open=on_open,
-                wraplength=wraplength,
+                wraplength=initial_wrap,
+                initial_footer_width=initial_footer_w,
             )
 
     def _build_grid_layout(
@@ -138,6 +146,7 @@ class QuestCard(BrutalistCard):
         actions: list[tuple[str, str, Callable[[], None], bool]] | None,
         on_open: Callable[[], None] | None,
         wraplength: int,
+        initial_footer_width: int = 360,
     ) -> None:
         surface_bg = self._surface_bg
         top_section = tk.Frame(self.body, bg=surface_bg)
@@ -361,7 +370,7 @@ class QuestCard(BrutalistCard):
                 _layout_action_buttons(avail_w)
                 btn_row.pack(fill="x", anchor="w")
 
-        _sync_footer(360)
+        _sync_footer(initial_footer_width)
         footer.bind("<Configure>", lambda evt: _sync_footer(evt.width))
 
     def _build_list_layout(

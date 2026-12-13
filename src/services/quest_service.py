@@ -52,6 +52,10 @@ class QuestService:
     def __init__(self, storage: JsonManager | None = None) -> None:
         self._storage: JsonManager = storage if storage is not None else JsonManager()
 
+    def get_state_token(self) -> tuple[int, int, int]:
+        """Return an O(1) storage revision token so UI screens can skip redundant rebuilds."""
+        return self._storage.get_state_token()
+
     def _load_data(self) -> AppData:
         """Load validated AppData from storage, translating StorageError to QuestServiceError."""
         try:

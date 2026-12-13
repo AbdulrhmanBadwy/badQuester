@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 import tempfile
+import time
 import tkinter as tk
 import unittest
 
@@ -12,6 +13,7 @@ from src.services import QuestService, StatisticsService, StreakService, XPServi
 from src.storage import JsonManager
 from src.ui.app import BadQuesterApp
 from src.ui.components import BrutalistTabs, QuestCard
+from src.ui.screens import QuestsScreen
 
 
 class TestPhase6UINavigation(unittest.TestCase):
@@ -102,6 +104,61 @@ class TestPhase6UINavigation(unittest.TestCase):
         self.app.show_toast("Quest completed! +25 XP", kind="success", duration_ms=0)
         self.assertIn("OK // Quest completed!", self.app._toast_label.cget("text"))
         self.app.hide_toast()
+
+    def test_screen_caching_single_mapped_screen_and_progressive_card_streaming(self) -> None:
+        for idx in range(14):
+            self.quest_service.create_quest(
+                title=f"Streamed Quest {idx + 1}",
+                category="Programming",
+                difficulty="Medium",
+            )
+
+        self.app.navigate("quests", tab="normal")
+        quests_screen: QuestsScreen = self.app.screens["quests"]  # type: ignore[assignment]
+
+        # Only the active screen remains gridded in screen_container
+        for name, frame in self.app.screens.items():
+            if name == "quests":
+                self.assertNotEqual(frame.grid_info(), {})
+            else:
+                self.assertEqual(frame.grid_info(), {})
+
+        # First synchronous paint renders INITIAL_SYNC_CARDS (6), then streams remaining 8
+        self.assertEqual(
+            len(quests_screen.list_container.winfo_children()),
+            QuestsScreen.INITIAL_SYNC_CARDS,
+        )
+        deadline = time.monotonic() + 2.5
+        while (
+            len(quests_screen.list_container.winfo_children()) < 14
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.022)
+            self.app.update()
+        self.assertEqual(len(quests_screen.list_container.winfo_children()), 14)
+
+        # Clean navigation away and back reuses exact widget instances (0 rebuilds)
+        cached_first_card = quests_screen.list_container.winfo_children()[0]
+        self.app.navigate("dashboard")
+        self.assertEqual(self.app.screens["quests"].grid_info(), {})
+        self.assertNotEqual(self.app.screens["dashboard"].grid_info(), {})
+
+        self.app.navigate("quests", tab="normal")
+        self.assertIs(quests_screen.list_container.winfo_children()[0], cached_first_card)
+
+        # Data mutation via QuestService invalidates cache token automatically
+        self.quest_service.create_quest("Fresh Quest 15", "Other", "Easy")
+        self.app.navigate("dashboard")
+        self.app.navigate("quests", tab="normal")
+        deadline = time.monotonic() + 2.5
+        while (
+            len(quests_screen.list_container.winfo_children()) < 15
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.022)
+            self.app.update()
+        self.assertEqual(len(quests_screen.list_container.winfo_children()), 15)
+        self.assertIsNot(quests_screen.list_container.winfo_children()[0], cached_first_card)
 
 
 if __name__ == "__main__":
