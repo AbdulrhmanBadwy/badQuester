@@ -408,7 +408,7 @@ class TestUISoundIntegration(unittest.TestCase):
         sm.clear_history()
 
         fired: list[str] = []
-        host = self.app.screens["dashboard"].scroll.content
+        host = self.app
         btn = BrutalistButton(
             host,
             text="Instant Click",
