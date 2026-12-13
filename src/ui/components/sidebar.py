@@ -91,6 +91,8 @@ class _NavButton(tk.Frame):
         self._on_click(self.key)
 
     def set_active(self, active: bool) -> None:
+        if self._active == active:
+            return
         self._active = active
         self._refresh()
 

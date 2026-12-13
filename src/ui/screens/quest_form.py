@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 import tkinter as tk
 from tkinter import ttk
 
@@ -17,6 +17,7 @@ from src.ui.components import (
     PageHeaderBanner,
     ScrollableFrame,
     SectionEyebrow,
+    bind_dynamic_wrap,
 )
 from src.ui.sound import play_ui_sound
 from src.ui.theme import (
@@ -68,6 +69,9 @@ class QuestFormScreen(tk.Frame):
         self.split_xp_hint_label: tk.Label | None = None
         self.subtasks_list_frame: tk.Frame | None = None
         self._subtask_xp_badges: list[BrutalistBadge] = []
+        self._subtask_inputs: list[tk.Text] = []
+        self._subtask_sync_fns: list[Callable[[], None]] = []
+        self._subtask_var_traces: list[tuple[tk.StringVar, str]] = []
         self.error_frame: tk.Frame | None = None
         self.error_label: tk.Label | None = None
         self._first_section: tk.Widget | None = None
@@ -140,6 +144,7 @@ class QuestFormScreen(tk.Frame):
         self.scroll.scroll_to_top()
 
     def refresh(self) -> None:
+        self._sync_all_subtask_inputs()
         desc = self._get_description_value()
         self._render_form(desc)
 
@@ -304,6 +309,7 @@ class QuestFormScreen(tk.Frame):
             fg=INK,
             relief="flat",
             wrap="word",
+            undo=True,
             padx=10,
             pady=8,
             highlightbackground=INK,
@@ -313,6 +319,7 @@ class QuestFormScreen(tk.Frame):
         self.description_text.pack(fill="x")
         if description_value:
             self.description_text.insert("1.0", description_value)
+            self.description_text.edit_reset()
 
         # ------------------------------------------------------------------
         # Section 02: Classification & Automatic Fixed XP Reward
@@ -433,8 +440,11 @@ class QuestFormScreen(tk.Frame):
             self._build_timeline_section(container, bg, in_bg)
             self._build_subtasks_section(container, bg, in_bg)
         else:
+            self._clear_subtask_traces()
             self.subtasks_list_frame = None
             self._subtask_xp_badges = []
+            self._subtask_inputs = []
+            self._subtask_sync_fns = []
 
         self._update_xp_preview()
 
@@ -605,7 +615,7 @@ class QuestFormScreen(tk.Frame):
         BrutalistButton(
             hdr4,
             text="+ ADD SUBTASK",
-            command=lambda: self.add_subtask_row(""),
+            command=lambda: self.add_subtask_row("", focus=True),
             variant="yellow_hover",
             padx=12,
             pady=5,
@@ -614,42 +624,125 @@ class QuestFormScreen(tk.Frame):
 
         tk.Frame(sec4.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 12))
 
-        tk.Label(
+        hdr_help = tk.Label(
             sec4.body,
             text=(
                 "Break complex missions into checkable steps. The quest's XP reward is "
-                "automatically divided across subtasks as each step is checked off."
+                "automatically divided across subtasks. Press Enter to add a subtask · "
+                "Shift+Enter for a new line."
             ),
             font=ThemeFonts.body_sm(),
             bg=CARD_BG,
             fg=MUTED_INK,
             anchor="w",
-        ).pack(fill="x", pady=(0, 12))
+            justify="left",
+        )
+        hdr_help.pack(fill="x", pady=(0, 12))
+        bind_dynamic_wrap(hdr_help, sec4.body, margin=44, min_wrap=180)
 
         self.subtasks_list_frame = tk.Frame(sec4.body, bg=CARD_BG)
         self.subtasks_list_frame.pack(fill="x")
         self._rebuild_subtask_rows()
 
-    def add_subtask_row(self, title: str = "") -> tk.StringVar:
-        """Append a new subtask input row and recalculate split-XP badges."""
+    @staticmethod
+    def _calc_subtask_height(text: str) -> int:
+        """Compute visible line height (1..10) for a multi-line subtask input."""
+        return max(1, min(10, text.count("\n") + 1))
+
+    def _clear_subtask_traces(self) -> None:
+        for var, trace_id in self._subtask_var_traces:
+            try:
+                var.trace_remove("write", trace_id)
+            except tk.TclError:
+                pass
+        self._subtask_var_traces = []
+
+    def _sync_all_subtask_inputs(self) -> None:
+        """Synchronously flush any un-drained edits from live subtask Text widgets into StringVars."""
+        for sync_fn in list(self._subtask_sync_fns):
+            sync_fn()
+
+    def add_subtask_row(
+        self,
+        title: str = "",
+        index: int | None = None,
+        focus: bool = False,
+    ) -> tk.StringVar:
+        """Insert or append a subtask input row, recalculate split-XP badges, and optionally focus it."""
+        self._sync_all_subtask_inputs()
         var = tk.StringVar(value=title)
-        self.subtask_vars.append(var)
+        if index is None or index >= len(self.subtask_vars):
+            self.subtask_vars.append(var)
+            target_idx = len(self.subtask_vars) - 1
+        else:
+            target_idx = max(0, index)
+            self.subtask_vars.insert(target_idx, var)
         self._rebuild_subtask_rows()
         self._update_xp_preview()
+        if focus and 0 <= target_idx < len(self._subtask_inputs):
+            target_widget = self._subtask_inputs[target_idx]
+            if target_widget.winfo_exists():
+                target_widget.focus_set()
         return var
 
     def remove_subtask_row(self, index: int) -> None:
+        self._sync_all_subtask_inputs()
         if 0 <= index < len(self.subtask_vars):
             del self.subtask_vars[index]
             self._rebuild_subtask_rows()
             self._update_xp_preview()
 
+    @staticmethod
+    def _insert_subtask_newline(
+        subtask_text: tk.Text,
+        sync_fn: object,
+    ) -> str:
+        try:
+            if subtask_text.tag_ranges("sel"):
+                subtask_text.delete("sel.first", "sel.last")
+        except tk.TclError:
+            pass
+        subtask_text.insert("insert", "\n")
+        subtask_text.see("insert")
+        if callable(sync_fn):
+            sync_fn()
+        return "break"
+
+    def _on_subtask_return(
+        self,
+        event: tk.Event,  # type: ignore[type-arg]
+        index: int,
+        subtask_text: tk.Text,
+        sync_fn: object,
+    ) -> str:
+        state = int(getattr(event, "state", 0) or 0)
+        # Shift+Enter inserts a new line inside the current subtask.
+        if state & 0x0001:
+            return self._insert_subtask_newline(subtask_text, sync_fn)
+        # Ignore Ctrl/Alt-modified Return combinations.
+        if state & 0x2000C:
+            return "break"
+        if callable(sync_fn):
+            sync_fn()
+        self.add_subtask_row("", index=index + 1, focus=True)
+        return "break"
+
+    @staticmethod
+    def _focus_adjacent_widget(widget: tk.Widget, forward: bool) -> str:
+        target = widget.tk_focusNext() if forward else widget.tk_focusPrev()
+        if target is not None:
+            target.focus_set()
+        return "break"
+
     def _rebuild_subtask_rows(self) -> None:
+        self._clear_subtask_traces()
+        self._subtask_xp_badges = []
+        self._subtask_inputs = []
+        self._subtask_sync_fns = []
         if self.subtasks_list_frame is None or not self.subtasks_list_frame.winfo_exists():
             return
         for child in self.subtasks_list_frame.winfo_children():
             child.destroy()
-        self._subtask_xp_badges = []
 
         if not self.subtask_vars:
             empty_box = tk.Frame(
@@ -689,7 +782,7 @@ class QuestFormScreen(tk.Frame):
                 pady=6,
                 highlightbackground=INK,
                 highlightthickness=BORDER_WIDTH,
-            ).pack(side="left", padx=(0, 8))
+            ).pack(side="left", anchor="n", padx=(0, 8))
 
             BrutalistButton(
                 row,
@@ -699,25 +792,138 @@ class QuestFormScreen(tk.Frame):
                 padx=9,
                 pady=5,
                 parent_bg=CARD_BG,
-            ).pack(side="right", padx=(8, 0))
+            ).pack(side="right", anchor="n", padx=(8, 0))
 
             badge = BrutalistBadge(row, text=f"+{shares[idx]} XP", variant="yellow", padx=8, pady=5)
-            badge.pack(side="right", padx=(8, 0))
+            badge.pack(side="right", anchor="n", padx=(8, 0))
             self._subtask_xp_badges.append(badge)
 
-            entry = tk.Entry(
+            initial_text = var.get()
+            subtask_text = tk.Text(
                 row,
-                textvariable=var,
+                width=1,
+                height=self._calc_subtask_height(initial_text),
                 font=ThemeFonts.body_md(),
                 bg=in_bg,
                 fg=INK,
                 relief="flat",
+                wrap="word",
+                undo=True,
+                padx=8,
+                pady=5,
                 highlightbackground=INK,
                 highlightcolor=INK,
                 highlightthickness=BORDER_WIDTH,
             )
-            entry.pack(side="left", fill="x", expand=True, ipady=5)
-            entry.bind("<KeyRelease>", lambda _e: self._update_xp_preview())
+            subtask_text.pack(side="left", fill="x", expand=True)
+            if initial_text:
+                subtask_text.insert("1.0", initial_text)
+                subtask_text.edit_reset()
+            subtask_text.edit_modified(False)
+            self._subtask_inputs.append(subtask_text)
+
+            syncing = {"active": False}
+
+            def _sync_from_text(
+                _event: tk.Event | None = None,  # type: ignore[type-arg]
+                tw: tk.Text = subtask_text,
+                sv: tk.StringVar = var,
+                guard: dict[str, bool] = syncing,
+            ) -> None:
+                if not tw.winfo_exists():
+                    return
+                try:
+                    if tw.edit_modified():
+                        tw.edit_modified(False)
+                except tk.TclError:
+                    return
+                if guard["active"]:
+                    return
+                current_val = tw.get("1.0", "end-1c")
+                target_h = self._calc_subtask_height(current_val)
+                if int(tw.cget("height")) != target_h:
+                    tw.configure(height=target_h)
+                if sv.get() != current_val:
+                    guard["active"] = True
+                    try:
+                        sv.set(current_val)
+                    finally:
+                        guard["active"] = False
+                self._update_xp_preview()
+
+            def _sync_from_var(
+                *_args: object,
+                tw: tk.Text = subtask_text,
+                sv: tk.StringVar = var,
+                guard: dict[str, bool] = syncing,
+            ) -> None:
+                if guard["active"] or not tw.winfo_exists():
+                    return
+                new_val = sv.get()
+                curr_val = tw.get("1.0", "end-1c")
+                if new_val != curr_val:
+                    guard["active"] = True
+                    try:
+                        tw.delete("1.0", "end")
+                        if new_val:
+                            tw.insert("1.0", new_val)
+                        tw.edit_modified(False)
+                        target_h = self._calc_subtask_height(new_val)
+                        if int(tw.cget("height")) != target_h:
+                            tw.configure(height=target_h)
+                    finally:
+                        guard["active"] = False
+                    self._update_xp_preview()
+
+            trace_id = var.trace_add("write", _sync_from_var)
+            self._subtask_var_traces.append((var, trace_id))
+            self._subtask_sync_fns.append(_sync_from_text)
+            setattr(subtask_text, "_bq_on_clipboard_edit", _sync_from_text)
+
+            subtask_text.bind("<<Modified>>", _sync_from_text)
+            subtask_text.bind("<KeyRelease>", _sync_from_text)
+            subtask_text.bind(
+                "<<Paste>>",
+                lambda _e, sf=_sync_from_text: self.after_idle(sf),
+                add="+",
+            )
+            subtask_text.bind(
+                "<<Cut>>",
+                lambda _e, sf=_sync_from_text: self.after_idle(sf),
+                add="+",
+            )
+            subtask_text.bind(
+                "<Shift-Return>",
+                lambda _e, tw=subtask_text, sf=_sync_from_text: self._insert_subtask_newline(
+                    tw, sf
+                ),
+            )
+            subtask_text.bind(
+                "<Shift-KP_Enter>",
+                lambda _e, tw=subtask_text, sf=_sync_from_text: self._insert_subtask_newline(
+                    tw, sf
+                ),
+            )
+            subtask_text.bind(
+                "<Return>",
+                lambda e, i=idx, tw=subtask_text, sf=_sync_from_text: self._on_subtask_return(
+                    e, i, tw, sf
+                ),
+            )
+            subtask_text.bind(
+                "<KP_Enter>",
+                lambda e, i=idx, tw=subtask_text, sf=_sync_from_text: self._on_subtask_return(
+                    e, i, tw, sf
+                ),
+            )
+            subtask_text.bind(
+                "<Tab>",
+                lambda _e, tw=subtask_text: self._focus_adjacent_widget(tw, forward=True),
+            )
+            subtask_text.bind(
+                "<Shift-Tab>",
+                lambda _e, tw=subtask_text: self._focus_adjacent_widget(tw, forward=False),
+            )
 
     def _on_type_changed(self, new_type: str) -> None:
         self.quest_type = "Daily" if new_type == "Daily" else "Normal"
@@ -780,6 +986,7 @@ class QuestFormScreen(tk.Frame):
         self._update_xp_preview()
 
     def _handle_save(self) -> None:
+        self._sync_all_subtask_inputs()
         title = self.title_var.get()
         if not title or not title.strip():
             self._show_validation_error("Quest title cannot be empty or whitespace only.")

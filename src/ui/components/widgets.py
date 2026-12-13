@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import sys
 from typing import Callable
 import tkinter as tk
+from tkinter import ttk
 
 from src.ui.sound import play_ui_sound
 from src.ui.theme import (
@@ -121,29 +123,25 @@ class BrutalistButton(tk.Frame):
         self._click_sound = click_sound
         self._pressed = False
         self._hovered = False
+        self._visual_geometry_state: str = ""
 
         self._shadow = tk.Frame(self, bg=INK, bd=0, highlightthickness=0)
-        self._surface = tk.Frame(
+        self._label = tk.Label(
             self,
+            text=text.upper(),
+            font=font if font is not None else ThemeFonts.label_md(),
+            padx=padx,
+            pady=pady,
             bd=0,
             highlightbackground=INK,
             highlightcolor=INK,
             highlightthickness=BORDER_WIDTH,
         )
-        self._label = tk.Label(
-            self._surface,
-            text=text.upper(),
-            font=font if font is not None else ThemeFonts.label_md(),
-            padx=padx,
-            pady=pady,
-        )
-        self._label.pack(fill="both", expand=True)
 
-        for widget in (self._surface, self._label):
-            widget.bind("<Enter>", self._on_enter)
-            widget.bind("<Leave>", self._on_leave)
-            widget.bind("<ButtonPress-1>", self._on_press)
-            widget.bind("<ButtonRelease-1>", self._on_release)
+        self._label.bind("<Enter>", self._on_enter)
+        self._label.bind("<Leave>", self._on_leave)
+        self._label.bind("<ButtonPress-1>", self._on_press)
+        self._label.bind("<ButtonRelease-1>", self._on_release)
 
         self._apply_visual_state()
 
@@ -171,29 +169,33 @@ class BrutalistButton(tk.Frame):
     def _apply_visual_state(self) -> None:
         offset = self._shadow_offset
         if not self._enabled:
-            self._shadow.place_forget()
-            self._surface.pack_forget()
-            self._surface.pack(
-                fill="both",
-                expand=True,
-                padx=(0, offset),
-                pady=(0, offset),
-            )
-            self._surface.configure(bg=SECONDARY_BG, cursor="arrow")
             self._label.configure(bg=SECONDARY_BG, fg=MUTED_INK, cursor="arrow")
+            if self._visual_geometry_state != "disabled":
+                self._visual_geometry_state = "disabled"
+                self._shadow.place_forget()
+                self._label.pack_forget()
+                self._label.pack(
+                    fill="both",
+                    expand=True,
+                    padx=(0, offset),
+                    pady=(0, offset),
+                )
             return
 
         default_bg, default_fg, hover_bg, hover_fg = self.VARIANTS[self._variant]
         bg = hover_bg if self._hovered else default_bg
         fg = hover_fg if self._hovered else default_fg
-
-        self._surface.configure(bg=bg, cursor="hand2")
         self._label.configure(bg=bg, fg=fg, cursor="hand2")
 
-        self._surface.pack_forget()
-        if self._pressed or offset <= 0:
+        target_geom = "pressed" if (self._pressed or offset <= 0) else "raised"
+        if self._visual_geometry_state == target_geom:
+            return
+        self._visual_geometry_state = target_geom
+
+        self._label.pack_forget()
+        if target_geom == "pressed":
             self._shadow.place_forget()
-            self._surface.pack(
+            self._label.pack(
                 fill="both",
                 expand=True,
                 padx=(offset, 0),
@@ -208,13 +210,13 @@ class BrutalistButton(tk.Frame):
                 width=-offset,
                 height=-offset,
             )
-            self._surface.pack(
+            self._label.pack(
                 fill="both",
                 expand=True,
                 padx=(0, offset),
                 pady=(0, offset),
             )
-            self._surface.lift()
+            self._label.lift()
 
     def _on_enter(self, _event: tk.Event) -> None:  # type: ignore[type-arg]
         if self._enabled and not self._hovered:
@@ -231,6 +233,8 @@ class BrutalistButton(tk.Frame):
         if self._enabled:
             self._pressed = True
             self._apply_visual_state()
+            if self._click_sound == "click":
+                play_ui_sound("click")
 
     def _on_release(self, event: tk.Event) -> None:  # type: ignore[type-arg]
         if not self._enabled:
@@ -245,13 +249,13 @@ class BrutalistButton(tk.Frame):
         self._hovered = inside
         self._apply_visual_state()
         if was_pressed and inside and self._command is not None:
-            if self._click_sound is not None:
+            if self._click_sound not in (None, "click"):
                 play_ui_sound(self._click_sound)
             self._command()
 
 
-class BrutalistBadge(tk.Frame):
-    """Sharp 2px-bordered status or numeric XP tag."""
+class BrutalistBadge(tk.Label):
+    """Sharp 2px-bordered single-widget status or numeric XP tag."""
 
     BADGE_STYLES: dict[str, tuple[str, str]] = {
         "yellow": (PRIMARY_YELLOW, ON_PRIMARY_YELLOW),
@@ -275,29 +279,25 @@ class BrutalistBadge(tk.Frame):
         bg, fg = self.BADGE_STYLES.get(variant, self.BADGE_STYLES["neutral"])
         super().__init__(
             parent,
-            bg=bg,
-            bd=0,
-            highlightbackground=INK,
-            highlightcolor=INK,
-            highlightthickness=BORDER_WIDTH,
-        )
-        self._label = tk.Label(
-            self,
             text=text.upper(),
             font=ThemeFonts.mono_sm(),
             bg=bg,
             fg=fg,
             padx=padx,
             pady=pady,
+            bd=0,
+            highlightbackground=INK,
+            highlightcolor=INK,
+            highlightthickness=BORDER_WIDTH,
         )
-        self._label.pack()
+        self._label = self
 
     def set_badge(self, text: str, variant: str | None = None) -> None:
         if variant is not None and variant in self.BADGE_STYLES:
             bg, fg = self.BADGE_STYLES[variant]
-            self.configure(bg=bg)
-            self._label.configure(bg=bg, fg=fg)
-        self._label.configure(text=text.upper())
+            self.configure(text=text.upper(), bg=bg, fg=fg)
+        else:
+            self.configure(text=text.upper())
 
 
 class BrutalistProgressBar(tk.Canvas):
@@ -926,6 +926,7 @@ class ScrollableFrame(tk.Frame):
         self._base_padding = padding
         self._last_width: int = 0
         self._resize_after_id: str | None = None
+        self._bbox_after_id: str | None = None
         self._resize_callback: Callable[[int], None] | None = None
 
         self.canvas = tk.Canvas(self, bg=resolved_bg, bd=0, highlightthickness=0)
@@ -960,14 +961,31 @@ class ScrollableFrame(tk.Frame):
         root = self.winfo_toplevel()
         rw = root.winfo_width()
         if rw > 300:
-            return max(400, rw - 270)
+            return max(400, rw - 257)
         return default
 
     def scroll_to_top(self) -> None:
         self.canvas.yview_moveto(0.0)
 
     def _on_content_configure(self, _event: tk.Event) -> None:  # type: ignore[type-arg]
-        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        if self._bbox_after_id is None:
+            self._bbox_after_id = self.after_idle(self._flush_scrollregion)
+
+    def _flush_scrollregion(self) -> None:
+        self._bbox_after_id = None
+        if self.canvas.winfo_exists():
+            self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
+    def destroy(self) -> None:
+        for attr in ("_bbox_after_id", "_resize_after_id"):
+            after_id = getattr(self, attr, None)
+            if after_id is not None:
+                try:
+                    self.after_cancel(after_id)
+                except tk.TclError:
+                    pass
+                setattr(self, attr, None)
+        super().destroy()
 
     def _on_canvas_configure(self, event: tk.Event) -> None:  # type: ignore[type-arg]
         width = max(1, int(event.width))
@@ -1005,7 +1023,11 @@ class ScrollableFrame(tk.Frame):
     def _dispatch_mousewheel(event: tk.Event) -> None:  # type: ignore[type-arg]
         widget = getattr(event, "widget", None)
         if isinstance(widget, tk.Text):
-            return
+            try:
+                if widget.yview() != (0.0, 1.0):
+                    return
+            except tk.TclError:
+                return
         curr: tk.Misc | None = widget
         while curr is not None:
             if isinstance(curr, ScrollableFrame):
@@ -1112,3 +1134,332 @@ def _widget_bg(widget: tk.Misc) -> str:
         return str(widget.cget("bg"))
     except tk.TclError:
         return get_main_bg()
+
+
+# ------------------------------------------------------------------
+# Project-Wide Input Clipboard & Context Menu Support
+# ------------------------------------------------------------------
+
+_WIN_VK_SHORTCUTS: dict[int, str] = {
+    65: "a",  # VK_A -> Select All
+    67: "c",  # VK_C -> Copy
+    86: "v",  # VK_V -> Paste
+    88: "x",  # VK_X -> Cut
+    89: "y",  # VK_Y -> Redo
+    90: "z",  # VK_Z -> Undo
+}
+
+_X11_KEYCODE_SHORTCUTS: dict[int, str] = {
+    38: "a",
+    54: "c",
+    55: "v",
+    53: "x",
+    29: "y",
+    52: "z",
+}
+
+_INPUT_BIND_CLASSES: tuple[str, ...] = ("Entry", "Text", "TEntry", "TCombobox")
+
+
+def _is_widget_editable(widget: tk.Misc) -> bool:
+    """Return True when an Entry, Text, or Combobox accepts user text edits."""
+    try:
+        state = str(widget.cget("state"))
+    except tk.TclError:
+        state = "normal"
+    if state in ("disabled", "readonly"):
+        return False
+    instate = getattr(widget, "instate", None)
+    if callable(instate):
+        try:
+            if instate(("disabled",)) or instate(("readonly",)):
+                return False
+        except tk.TclError:
+            pass
+    return True
+
+
+def _has_selection(widget: tk.Misc) -> bool:
+    """Return True if the input widget currently has a non-empty text selection."""
+    try:
+        if isinstance(widget, tk.Text):
+            return bool(widget.tag_ranges("sel"))
+        if isinstance(widget, (tk.Entry, ttk.Entry)):
+            return bool(widget.selection_present())
+    except tk.TclError:
+        return False
+    return False
+
+
+def _clipboard_has_text(widget: tk.Misc) -> bool:
+    """Return True if the system clipboard currently holds non-empty text."""
+    try:
+        return bool(widget.clipboard_get())
+    except tk.TclError:
+        return False
+
+
+def clipboard_copy(widget: tk.Misc) -> bool:
+    """Copy selected text (or current readonly Combobox value) to the clipboard."""
+    try:
+        if isinstance(widget, tk.Text):
+            if widget.tag_ranges("sel"):
+                selected = widget.get("sel.first", "sel.last")
+                widget.clipboard_clear()
+                widget.clipboard_append(selected)
+                return True
+            return False
+
+        if isinstance(widget, ttk.Combobox):
+            if _has_selection(widget):
+                selected = widget.selection_get()
+                widget.clipboard_clear()
+                widget.clipboard_append(selected)
+                return True
+            val = widget.get()
+            if val:
+                widget.clipboard_clear()
+                widget.clipboard_append(val)
+                return True
+            return False
+
+        if isinstance(widget, (tk.Entry, ttk.Entry)):
+            if str(widget.cget("show") or ""):
+                return False
+            if _has_selection(widget):
+                selected = widget.selection_get()
+                widget.clipboard_clear()
+                widget.clipboard_append(selected)
+                return True
+            return False
+    except tk.TclError:
+        return False
+    return False
+
+
+def _notify_clipboard_edit(widget: tk.Misc) -> None:
+    """Invoke any widget-level post-edit hook registered for clipboard Cut/Paste updates."""
+    hook = getattr(widget, "_bq_on_clipboard_edit", None)
+    if callable(hook):
+        hook()
+
+
+def clipboard_cut(widget: tk.Misc) -> bool:
+    """Cut selected text from an editable input widget into the clipboard."""
+    if not _is_widget_editable(widget) or not _has_selection(widget):
+        return False
+    try:
+        if isinstance(widget, (tk.Entry, ttk.Entry)) and str(widget.cget("show") or ""):
+            return False
+        if not clipboard_copy(widget):
+            return False
+        if isinstance(widget, tk.Text):
+            widget.delete("sel.first", "sel.last")
+        elif isinstance(widget, (tk.Entry, ttk.Entry)):
+            widget.delete("sel.first", "sel.last")
+        _notify_clipboard_edit(widget)
+        return True
+    except tk.TclError:
+        return False
+
+
+def clipboard_paste(widget: tk.Misc) -> bool:
+    """Paste clipboard text into an editable input widget."""
+    if not _is_widget_editable(widget):
+        return False
+    try:
+        clip_text = widget.clipboard_get()
+    except tk.TclError:
+        return False
+    if not clip_text:
+        return False
+    try:
+        if isinstance(widget, tk.Text):
+            widget.tk.call("tk_textPaste", str(widget))
+            _notify_clipboard_edit(widget)
+            return True
+        if isinstance(widget, (tk.Entry, ttk.Entry)):
+            if _has_selection(widget):
+                widget.delete("sel.first", "sel.last")
+            widget.insert("insert", clip_text)
+            _notify_clipboard_edit(widget)
+            return True
+    except tk.TclError:
+        return False
+    return False
+
+
+def clipboard_select_all(widget: tk.Misc) -> bool:
+    """Select all text inside an Entry or Text widget (excluding synthetic Text trailing newline)."""
+    try:
+        if isinstance(widget, tk.Text):
+            widget.tag_remove("sel", "1.0", "end")
+            widget.tag_add("sel", "1.0", "end-1c")
+            widget.mark_set("insert", "end-1c")
+            widget.see("insert")
+            return True
+        if isinstance(widget, ttk.Combobox) and not _is_widget_editable(widget):
+            return False
+        if isinstance(widget, (tk.Entry, ttk.Entry)):
+            widget.selection_range(0, "end")
+            widget.icursor("end")
+            return True
+    except tk.TclError:
+        return False
+    return False
+
+
+def resolve_ctrl_shortcut_action(keysym: str, keycode: int) -> str | None:
+    """Resolve a Ctrl+<Key> event into 'a', 'c', 'v', 'x', 'y', or 'z' across keyboard layouts."""
+    if isinstance(keysym, str) and len(keysym) == 1 and keysym.lower() in ("a", "c", "v", "x", "y", "z"):
+        return keysym.lower()
+    if sys.platform == "win32":
+        return _WIN_VK_SHORTCUTS.get(keycode)
+    if sys.platform.startswith("linux"):
+        return _X11_KEYCODE_SHORTCUTS.get(keycode)
+    return None
+
+
+def handle_input_ctrl_shortcut(event: tk.Event) -> str | None:  # type: ignore[type-arg]
+    """Fallback Ctrl+C/V/X/A/Z/Y handler for non-Latin keyboard layouts and Caps Lock."""
+    state = int(getattr(event, "state", 0) or 0)
+    # Ignore AltGr (Ctrl+Alt) combinations so international character entry is never hijacked.
+    if state & 0x20008:
+        return None
+
+    widget = getattr(event, "widget", None)
+    if not isinstance(widget, tk.Misc):
+        return None
+
+    action = resolve_ctrl_shortcut_action(
+        str(getattr(event, "keysym", "") or ""),
+        int(getattr(event, "keycode", 0) or 0),
+    )
+    if action == "c":
+        clipboard_copy(widget)
+        return "break"
+    if action == "v":
+        clipboard_paste(widget)
+        return "break"
+    if action == "x":
+        clipboard_cut(widget)
+        return "break"
+    if action == "a":
+        clipboard_select_all(widget)
+        return "break"
+    if action == "z" and isinstance(widget, tk.Text) and _is_widget_editable(widget):
+        try:
+            widget.edit_undo()
+        except tk.TclError:
+            pass
+        return "break"
+    if action == "y" and isinstance(widget, tk.Text) and _is_widget_editable(widget):
+        try:
+            widget.edit_redo()
+        except tk.TclError:
+            pass
+        return "break"
+    return None
+
+
+def show_input_context_menu(event: tk.Event) -> str:  # type: ignore[type-arg]
+    """Display the Neo-Brutalist Cut / Copy / Paste / Select All right-click menu on any input."""
+    widget = getattr(event, "widget", None)
+    if not isinstance(widget, tk.Misc):
+        return "break"
+
+    toplevel = widget.winfo_toplevel()
+    try:
+        widget.focus_set()
+    except tk.TclError:
+        pass
+
+    menu: tk.Menu | None = getattr(toplevel, "_bq_input_context_menu", None)
+    if menu is None or not menu.winfo_exists():
+        menu = tk.Menu(
+            toplevel,
+            tearoff=0,
+            bg=CARD_BG,
+            fg=INK,
+            activebackground=PRIMARY_YELLOW,
+            activeforeground=ON_PRIMARY_YELLOW,
+            disabledforeground=MUTED_INK,
+            font=ThemeFonts.mono_sm(),
+            relief="solid",
+            bd=BORDER_WIDTH,
+        )
+        setattr(toplevel, "_bq_input_context_menu", menu)
+
+    editable = _is_widget_editable(widget)
+    has_sel = _has_selection(widget)
+    has_clip = _clipboard_has_text(widget)
+
+    can_copy = has_sel or (isinstance(widget, ttk.Combobox) and bool(widget.get()))
+    if isinstance(widget, (tk.Entry, ttk.Entry)) and str(widget.cget("show") or ""):
+        can_copy = False
+    can_cut = editable and has_sel and can_copy
+    can_paste = editable and has_clip
+
+    if isinstance(widget, tk.Text):
+        has_any_text = bool(widget.get("1.0", "end-1c"))
+    elif isinstance(widget, ttk.Combobox):
+        has_any_text = editable and bool(widget.get())
+    elif isinstance(widget, (tk.Entry, ttk.Entry)):
+        has_any_text = bool(widget.get())
+    else:
+        has_any_text = False
+
+    menu.delete(0, "end")
+    menu.add_command(
+        label="CUT          CTRL+X",
+        state="normal" if can_cut else "disabled",
+        command=lambda w=widget: clipboard_cut(w),
+    )
+    menu.add_command(
+        label="COPY         CTRL+C",
+        state="normal" if can_copy else "disabled",
+        command=lambda w=widget: clipboard_copy(w),
+    )
+    menu.add_command(
+        label="PASTE        CTRL+V",
+        state="normal" if can_paste else "disabled",
+        command=lambda w=widget: clipboard_paste(w),
+    )
+    menu.add_separator()
+    menu.add_command(
+        label="SELECT ALL   CTRL+A",
+        state="normal" if has_any_text else "disabled",
+        command=lambda w=widget: clipboard_select_all(w),
+    )
+
+    try:
+        menu.tk_popup(int(event.x_root), int(event.y_root))
+    finally:
+        menu.grab_release()
+    return "break"
+
+
+def install_input_clipboard_support(root: tk.Misc) -> None:
+    """Install right-click clipboard menu and layout-independent Ctrl shortcuts on all inputs."""
+    toplevel = root.winfo_toplevel()
+    if getattr(toplevel, "_bq_clipboard_installed", False):
+        return
+    setattr(toplevel, "_bq_clipboard_installed", True)
+
+    for cls_name in _INPUT_BIND_CLASSES:
+        toplevel.bind_class(cls_name, "<Control-KeyPress>", handle_input_ctrl_shortcut, add="+")
+        toplevel.bind_class(cls_name, "<Button-3>", show_input_context_menu)
+
+    def _on_text_select_all(event: tk.Event) -> str:  # type: ignore[type-arg]
+        if isinstance(event.widget, tk.Text):
+            clipboard_select_all(event.widget)
+        return "break"
+
+    def _on_combobox_copy(event: tk.Event) -> str | None:  # type: ignore[type-arg]
+        if isinstance(event.widget, ttk.Combobox) and not _has_selection(event.widget):
+            clipboard_copy(event.widget)
+            return "break"
+        return None
+
+    toplevel.bind_class("Text", "<<SelectAll>>", _on_text_select_all)
+    toplevel.bind_class("TCombobox", "<<Copy>>", _on_combobox_copy, add="+")

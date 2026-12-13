@@ -64,6 +64,9 @@ class AchievementsScreen(tk.Frame):
             self._cols = new_cols
             self.refresh()
 
+    def cache_key(self, **_context: object) -> tuple[object, ...]:
+        return (self._compute_cols(self.scroll.viewport_width()),)
+
     def on_show(self, **_context: object) -> None:
         self._cols = self._compute_cols(self.scroll.viewport_width())
         self.refresh()
@@ -183,6 +186,7 @@ class AchievementsScreen(tk.Frame):
                 pad_l = 0 if c == 0 else 7
                 pad_r = 0 if c == cols - 1 else 7
                 card.grid(row=r, column=c, sticky="nsew", padx=(pad_l, pad_r), pady=(0, 14))
+        self.app.mark_screen_clean("achievements")
 
     @staticmethod
     def _build_unlocked_card(

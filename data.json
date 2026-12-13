@@ -1,50 +1,248 @@
 {
   "schema_version": 2,
   "player": {
-    "name": "badWayer",
-    "created_at": "2026-12-07T14:38:57",
+    "name": "Player",
+    "created_at": "2026-12-13T07:07:50",
     "handle": "@operator",
     "role_title": "Tactical Architect",
     "email": "",
     "theme_preference": "cream",
     "notify_daily_briefing": true,
     "notify_streak_alert": true,
-    "notify_xp_milestone": true
+    "notify_xp_milestone": true,
+    "sound_enabled": true
   },
-  "quests": [
-    {
-      "id": "q_0eb4ff09",
-      "title": "boot.dev finish prorject",
-      "description": "boot.dev finish project",
-      "category": "Programming",
-      "difficulty": "Hard",
-      "xp_reward": 50,
-      "created_at": "2026-12-07T14:41:31"
-    }
-  ],
+  "quests": [],
   "quest_history": [
     {
-      "id": "qh_f7cdfba1",
-      "quest_id": "q_1a91884f",
-      "title": "test the badQuest application",
-      "category": "Programming",
-      "difficulty": "Easy",
-      "xp_awarded": 10,
-      "created_at": "2026-12-07T14:39:41",
-      "completed_at": "2026-12-07T14:40:36"
+      "id": "qh_66bf1746",
+      "quest_id": "q_5ea1d46b",
+      "title": "nomal",
+      "category": "Education",
+      "difficulty": "Hard",
+      "xp_awarded": 50,
+      "created_at": "2026-12-13T07:08:53",
+      "completed_at": "2026-12-13T07:09:10",
+      "description": "noraml",
+      "subtasks": [
+        {
+          "id": "st_925219f4",
+          "title": "badfwferwerew",
+          "xp_share": 12,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:09:04"
+        },
+        {
+          "id": "st_eee5e122",
+          "title": "adfadsfasdfasdf",
+          "xp_share": 12,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:09:06"
+        },
+        {
+          "id": "st_72e5c361",
+          "title": "asdfasdfasdfasdf",
+          "xp_share": 13,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:09:07"
+        },
+        {
+          "id": "st_adbd9758",
+          "title": "adfasdfasdfasdfasdf",
+          "xp_share": 13,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:09:07"
+        }
+      ]
     },
     {
-      "id": "qh_0008747d",
-      "quest_id": "q_85d62e8a",
-      "title": "test 2",
-      "category": "Education",
+      "id": "qh_eb6375f1",
+      "quest_id": "q_3e4dac01",
+      "title": "adfadfasddf",
+      "category": "Programming",
+      "difficulty": "Hard",
+      "xp_awarded": 50,
+      "created_at": "2026-12-13T07:11:01",
+      "completed_at": "2026-12-13T07:12:03",
+      "description": "afdasdfasdf",
+      "start_date": "2026-12-13",
+      "deadline": "2026-12-13",
+      "subtasks": [
+        {
+          "id": "st_2f45d961",
+          "title": "asadfasdf",
+          "xp_share": 16,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:11:52"
+        },
+        {
+          "id": "st_7cb20ec2",
+          "title": "adfasdfadf",
+          "xp_share": 17,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:11:53"
+        },
+        {
+          "id": "st_dbd45fbb",
+          "title": "asdfasdfasdf",
+          "xp_share": 17,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:11:59"
+        }
+      ]
+    },
+    {
+      "id": "qh_a9b20dc6",
+      "quest_id": "q_23214feb",
+      "title": "asfadf",
+      "category": "Programming",
       "difficulty": "Medium",
       "xp_awarded": 25,
-      "created_at": "2026-12-07T14:40:02",
-      "completed_at": "2026-12-07T14:40:38"
+      "created_at": "2026-12-13T07:21:36",
+      "completed_at": "2026-12-13T07:21:56",
+      "description": "adfdasdf",
+      "start_date": "2026-12-13",
+      "deadline": "2026-12-13",
+      "subtasks": [
+        {
+          "id": "st_2d6231a0",
+          "title": "asdfasdf",
+          "xp_share": 6,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:21:49"
+        },
+        {
+          "id": "st_6719701d",
+          "title": "adfasdfadf",
+          "xp_share": 6,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:21:50"
+        },
+        {
+          "id": "st_c6e8516f",
+          "title": "adfasdfadff",
+          "xp_share": 6,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:21:52"
+        },
+        {
+          "id": "st_eafbe11d",
+          "title": "adfasdfasdfasfd",
+          "xp_share": 7,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:21:54"
+        }
+      ]
+    },
+    {
+      "id": "qh_2b30a7aa",
+      "quest_id": "q_0e5115da",
+      "title": "fadfads",
+      "category": "Programming",
+      "difficulty": "Medium",
+      "xp_awarded": 25,
+      "created_at": "2026-12-13T07:29:25",
+      "completed_at": "2026-12-13T07:29:32",
+      "description": "fasdfasdfafd",
+      "start_date": "2026-12-13",
+      "deadline": "2026-12-13",
+      "subtasks": [
+        {
+          "id": "st_2bf4ff7c",
+          "title": "asdfasdfadf",
+          "xp_share": 25,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:29:32"
+        }
+      ]
+    },
+    {
+      "id": "qh_f1bd8e2a",
+      "quest_id": "q_4e049808",
+      "title": "asdfadsf",
+      "category": "Programming",
+      "difficulty": "Medium",
+      "xp_awarded": 25,
+      "created_at": "2026-12-13T07:29:56",
+      "completed_at": "2026-12-13T07:30:15",
+      "description": "adfasdf",
+      "start_date": "2026-12-13",
+      "deadline": "2026-12-13",
+      "subtasks": [
+        {
+          "id": "st_2f10587d",
+          "title": "adfasdfasdfasd",
+          "xp_share": 8,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:30:13"
+        },
+        {
+          "id": "st_3701173f",
+          "title": "afdasdfasdfadsf",
+          "xp_share": 8,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:30:14"
+        },
+        {
+          "id": "st_ce71f30b",
+          "title": "afdasdfdasfdasdfasdfasdf",
+          "xp_share": 9,
+          "is_completed": true,
+          "completed_at": "2026-12-13T07:30:15"
+        }
+      ]
+    },
+    {
+      "id": "qh_aefb7c4a",
+      "quest_id": "q_7ab1ec91",
+      "title": "fadfasdf",
+      "category": "Programming",
+      "difficulty": "Medium",
+      "xp_awarded": 25,
+      "created_at": "2026-12-13T19:48:08",
+      "completed_at": "2026-12-13T19:49:02",
+      "description": "afsdfasdf"
     }
   ],
-  "daily_quests": [],
-  "daily_completions": [],
-  "achievements": []
+  "daily_quests": [
+    {
+      "id": "dq_ce7d0355",
+      "title": "daily",
+      "description": "dailytask",
+      "category": "Programming",
+      "difficulty": "Medium",
+      "xp_reward": 25,
+      "is_active": true,
+      "created_at": "2026-12-13T07:08:15"
+    }
+  ],
+  "daily_completions": [
+    {
+      "id": "dc_923380f8",
+      "daily_quest_id": "dq_ce7d0355",
+      "completed_date": "2026-12-13",
+      "xp_awarded": 25,
+      "completed_at": "2026-12-13T07:08:18"
+    }
+  ],
+  "achievements": [
+    {
+      "id": "ach_eb448a53",
+      "achievement_id": "subtask_tactician",
+      "unlocked_at": "2026-12-13T07:21:52",
+      "xp_awarded": 40
+    },
+    {
+      "id": "ach_30bcde02",
+      "achievement_id": "field_operative",
+      "unlocked_at": "2026-12-13T07:29:32",
+      "xp_awarded": 25
+    },
+    {
+      "id": "ach_7e70d815",
+      "achievement_id": "zero_overdue",
+      "unlocked_at": "2026-12-13T07:29:32",
+      "xp_awarded": 40
+    }
+  ]
 }

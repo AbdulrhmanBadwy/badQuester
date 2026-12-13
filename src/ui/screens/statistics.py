@@ -189,6 +189,12 @@ class StatisticsScreen(tk.Frame):
             self._layout_mode = new_mode
             self.refresh()
 
+    def cache_key(self, **_context: object) -> tuple[object, ...]:
+        return (
+            self._compute_layout_mode(self.scroll.viewport_width()),
+            self._timeline_mode,
+        )
+
     def on_show(self, **_context: object) -> None:
         self._layout_mode = self._compute_layout_mode(self.scroll.viewport_width())
         self.refresh()
@@ -520,6 +526,7 @@ class StatisticsScreen(tk.Frame):
                         is_latest=(idx == 0),
                         is_last=(idx == len(summary.recent_activity) - 1),
                     )
+        self.app.mark_screen_clean("statistics")
 
     def _toggle_timeline_mode(self) -> None:
         play_ui_sound("click")
@@ -527,6 +534,7 @@ class StatisticsScreen(tk.Frame):
             "quests" if self._timeline_mode == "achievements" else "achievements"
         )
         self.refresh()
+        self.app.mark_screen_clean("statistics")
 
     def _build_timeline_header(self, parent: tk.Frame) -> None:
         hdr = tk.Frame(parent, bg=CARD_BG)

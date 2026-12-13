@@ -73,6 +73,12 @@ class DashboardScreen(tk.Frame):
             self._layout_mode = new_mode
             self.refresh()
 
+    def cache_key(self, **_context: object) -> tuple[object, ...]:
+        return (
+            self._compute_layout_mode(self.scroll.viewport_width()),
+            self._feed_mode,
+        )
+
     def on_show(self, **_context: object) -> None:
         self._layout_mode = self._compute_layout_mode(self.scroll.viewport_width())
         self.refresh()
@@ -453,6 +459,12 @@ class DashboardScreen(tk.Frame):
             for c_i in range(eff_aq_cols):
                 aq_grid.columnconfigure(c_i, weight=1, uniform="dash_aq")
 
+            vp_w = self.scroll.viewport_width()
+            pad = 16 if vp_w < 720 else 28
+            inner_w = max(320, vp_w - 2 * pad)
+            left_w = int(inner_w * 0.58) if ws_cols == 2 else inner_w
+            est_card_w = left_w if eff_aq_cols == 1 else max(240, (left_w - 12) // 2)
+
             for idx, quest in enumerate(active_quests[:4]):
                 qid = quest.id
                 row_i = idx // eff_aq_cols
@@ -500,6 +512,7 @@ class DashboardScreen(tk.Frame):
                     progress_label=prog_lbl,
                     progress_fill_color=fill_col,
                     wraplength=240,
+                    estimated_width=est_card_w,
                     on_open=lambda q_id=qid: self.app.navigate(
                         "quest_details",
                         quest_type="Normal",
@@ -867,6 +880,11 @@ class DashboardScreen(tk.Frame):
                         text=format_xp(item.xp_awarded, signed=True),
                         variant="success",
                     ).pack(side="right", padx=(8, 0))
+
+        self._toggle_feed_sync()
+
+    def _toggle_feed_sync(self) -> None:
+        self.app.mark_screen_clean("dashboard")
 
     def _toggle_feed_mode(self) -> None:
         play_ui_sound("click")

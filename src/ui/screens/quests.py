@@ -56,6 +56,8 @@ class QuestsScreen(tk.Frame):
 
     DIFFICULTY_RANK: dict[str, int] = {"Hard": 0, "Medium": 1, "Easy": 2}
     GRID_COLUMNS: int = 2
+    INITIAL_SYNC_CARDS: int = 6
+    ASYNC_CARD_BATCH_SIZE: int = 4
 
     def __init__(self, parent: tk.Widget, app: BadQuesterApp) -> None:
         bg = get_main_bg()
@@ -73,6 +75,8 @@ class QuestsScreen(tk.Frame):
         self._grid_columns: int = self.GRID_COLUMNS
         self._compact_controls: bool = False
         self._compact_filters: bool = False
+        self._batch_after_id: str | None = None
+        self._render_generation: int = 0
 
         self.scroll = ScrollableFrame(self, bg=bg, padding=28)
         self.scroll.pack(fill="both", expand=True)
@@ -86,6 +90,7 @@ class QuestsScreen(tk.Frame):
         self._rebuild_static_chrome()
 
     def _rebuild_static_chrome(self) -> None:
+        self._cancel_pending_card_batches()
         for child in self.scroll.content.winfo_children():
             child.destroy()
         self._build_static_chrome()
@@ -199,7 +204,18 @@ class QuestsScreen(tk.Frame):
             highlightthickness=BORDER_WIDTH,
         )
         self.search_entry.pack(fill="x", ipady=4)
+        setattr(self.search_entry, "_bq_on_clipboard_edit", self._render_list)
         self.search_entry.bind("<KeyRelease>", lambda _e: self._render_list())
+        self.search_entry.bind(
+            "<<Paste>>",
+            lambda _e: self.after_idle(self._render_list),
+            add="+",
+        )
+        self.search_entry.bind(
+            "<<Cut>>",
+            lambda _e: self.after_idle(self._render_list),
+            add="+",
+        )
 
         # Category filter
         self.cat_box = tk.Frame(self.filter_grid, bg=CARD_BG)
@@ -320,6 +336,8 @@ class QuestsScreen(tk.Frame):
         if grid_changed:
             self._grid_columns = new_cols
             self._render_list()
+        if chrome_changed or grid_changed:
+            self.app.mark_screen_clean("quests")
 
     def _apply_responsive_chrome(self, width: int) -> None:
         self._compact_controls = width < 980
@@ -337,17 +355,40 @@ class QuestsScreen(tk.Frame):
 
         self._sync_filter_controls()
 
-    def on_show(self, **context: object) -> None:
-        tab = context.get("tab")
-        if isinstance(tab, str):
+    @staticmethod
+    def _resolve_tab_key(raw_tab: object, fallback: str) -> str:
+        if isinstance(raw_tab, str):
             alias_map = {
                 "active": "normal",
                 "completed": "history",
             }
-            resolved = alias_map.get(tab.lower(), tab.lower())
+            resolved = alias_map.get(raw_tab.lower(), raw_tab.lower())
             if resolved in ("all", "normal", "daily", "history", "archived"):
-                self.active_tab = resolved
-                self.tabs.select(resolved, notify=False)
+                return resolved
+        return fallback
+
+    def cache_key(self, **context: object) -> tuple[object, ...]:
+        width = self.scroll.viewport_width()
+        target_tab = self._resolve_tab_key(context.get("tab"), self.active_tab)
+        cols = 1 if self.view_mode == "list" else (2 if width >= 860 else 1)
+        return (
+            target_tab,
+            self.view_mode,
+            cols,
+            width < 980,
+            width < 1020,
+            self.search_var.get(),
+            self.category_var.get(),
+            self.difficulty_var.get(),
+            self.daily_status_var.get(),
+            self.sort_var.get(),
+        )
+
+    def on_show(self, **context: object) -> None:
+        resolved = self._resolve_tab_key(context.get("tab"), self.active_tab)
+        if resolved != self.active_tab:
+            self.active_tab = resolved
+            self.tabs.select(resolved, notify=False)
         self._apply_responsive_chrome(self.scroll.viewport_width())
         self.refresh()
         self.scroll.scroll_to_top()
@@ -360,11 +401,13 @@ class QuestsScreen(tk.Frame):
         self._update_tab_counts()
         self._sync_filter_controls()
         self._render_list()
+        self.app.mark_screen_clean("quests")
 
     def _on_tab_selected(self, key: str) -> None:
         self.active_tab = key
         self._sync_filter_controls()
         self._render_list()
+        self.app.mark_screen_clean("quests")
 
     def _on_view_mode_selected(self, mode: str) -> None:
         self.view_mode = "list" if mode == "list" else "grid"
@@ -372,6 +415,7 @@ class QuestsScreen(tk.Frame):
             1 if self.view_mode == "list" else (2 if self.scroll.viewport_width() >= 860 else 1)
         )
         self._render_list()
+        self.app.mark_screen_clean("quests")
 
     def _open_create_for_current_tab(self) -> None:
         q_type = "Daily" if self.active_tab == "daily" else "Normal"
@@ -508,7 +552,30 @@ class QuestsScreen(tk.Frame):
             key=lambda item: (not item.is_active, item.id in completed_today_ids),
         )
 
+    def _cancel_pending_card_batches(self) -> None:
+        self._render_generation += 1
+        if self._batch_after_id is not None:
+            try:
+                self.after_cancel(self._batch_after_id)
+            except tk.TclError:
+                pass
+            self._batch_after_id = None
+
+    def destroy(self) -> None:
+        self._cancel_pending_card_batches()
+        super().destroy()
+
+    def _estimated_card_width(self) -> int:
+        vp_w = self.scroll.viewport_width()
+        pad = 16 if vp_w < 720 else 28
+        inner_w = max(320, vp_w - 2 * pad)
+        cols = 1 if self.view_mode == "list" else self._grid_columns
+        if cols <= 1:
+            return inner_w
+        return max(260, (inner_w - 16) // 2)
+
     def _render_list(self) -> None:
+        self._cancel_pending_card_batches()
         for child in self.list_container.winfo_children():
             child.destroy()
 
@@ -524,8 +591,30 @@ class QuestsScreen(tk.Frame):
             self._render_history()
 
     # ------------------------------------------------------------------
-    # Grid / List Layout Helper
+    # Grid / List Layout Helper (Above-the-Fold Sync + Async Streaming)
     # ------------------------------------------------------------------
+
+    def _place_card_slice(
+        self,
+        card_factories: list[Callable[[tk.Widget], QuestCard]],
+        start_idx: int,
+        end_idx: int,
+        cols: int,
+        row_gap: int,
+    ) -> None:
+        for idx in range(start_idx, min(end_idx, len(card_factories))):
+            row = idx // cols
+            col = idx % cols
+            pad_l = 0 if col == 0 else 8
+            pad_r = 0 if col == cols - 1 else 8
+            card = card_factories[idx](self.list_container)
+            card.grid(
+                row=row,
+                column=col,
+                sticky="nsew",
+                padx=(pad_l, pad_r),
+                pady=(0, row_gap),
+            )
 
     def _render_cards_grid(
         self,
@@ -539,18 +628,35 @@ class QuestsScreen(tk.Frame):
                 self.list_container.columnconfigure(col, weight=0, uniform="")
 
         row_gap = 10 if self.view_mode == "list" else 16
-        for idx, factory in enumerate(card_factories):
-            row = idx // cols
-            col = idx % cols
-            pad_l = 0 if col == 0 else 8
-            pad_r = 0 if col == cols - 1 else 8
-            card = factory(self.list_container)
-            card.grid(
-                row=row,
-                column=col,
-                sticky="nsew",
-                padx=(pad_l, pad_r),
-                pady=(0, row_gap),
+        total = len(card_factories)
+        initial_end = min(total, self.INITIAL_SYNC_CARDS)
+        self._place_card_slice(card_factories, 0, initial_end, cols, row_gap)
+
+        if initial_end < total:
+            gen = self._render_generation
+
+            def _schedule_after_paint(next_idx: int) -> None:
+                if gen != self._render_generation or not self.list_container.winfo_exists():
+                    return
+                self.list_container.update_idletasks()
+                if gen != self._render_generation or not self.list_container.winfo_exists():
+                    return
+                self._batch_after_id = self.after(
+                    20,
+                    lambda ni=next_idx: _stream_next(ni),
+                )
+
+            def _stream_next(next_idx: int) -> None:
+                self._batch_after_id = None
+                if gen != self._render_generation or not self.list_container.winfo_exists():
+                    return
+                batch_end = min(total, next_idx + self.ASYNC_CARD_BATCH_SIZE)
+                self._place_card_slice(card_factories, next_idx, batch_end, cols, row_gap)
+                if batch_end < total:
+                    _schedule_after_paint(batch_end)
+
+            self._batch_after_id = self.after_idle(
+                lambda ni=initial_end: _schedule_after_paint(ni)
             )
 
     # ------------------------------------------------------------------
@@ -682,6 +788,7 @@ class QuestsScreen(tk.Frame):
             progress_fill_color=fill_col,
             archived_surface=quest.is_archived,
             layout_mode=self.view_mode,
+            estimated_width=self._estimated_card_width(),
             on_open=lambda q_id=qid: self.app.navigate(
                 "quest_details",
                 quest_type="Normal",
@@ -825,6 +932,7 @@ class QuestsScreen(tk.Frame):
             completed_surface=completed_bg,
             archived_surface=not dq.is_active,
             layout_mode=self.view_mode,
+            estimated_width=self._estimated_card_width(),
             on_open=lambda d_id=dq_id: self.app.navigate(
                 "quest_details",
                 quest_type="Daily",
@@ -903,6 +1011,7 @@ class QuestsScreen(tk.Frame):
             completed_surface=not rec.is_archived,
             archived_surface=rec.is_archived,
             layout_mode=self.view_mode,
+            estimated_width=self._estimated_card_width(),
             on_open=lambda r_id=rid: self.app.navigate(
                 "quest_details",
                 quest_type="History",

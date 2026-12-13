@@ -70,6 +70,29 @@ class QuestDetailsScreen(tk.Frame):
             self._compact_meta = new_compact
             self.refresh()
 
+    def cache_key(self, **context: object) -> tuple[object, ...] | None:
+        if self._celebration_xp is not None:
+            return None
+        q_type = self.quest_type
+        if "quest_type" in context:
+            raw_t = str(context["quest_type"]).lower()
+            if raw_t == "daily":
+                q_type = "Daily"
+            elif raw_t == "history":
+                q_type = "History"
+            else:
+                q_type = "Normal"
+        q_id = self.quest_id
+        if "quest_id" in context:
+            raw_id = context["quest_id"]
+            q_id = str(raw_id) if isinstance(raw_id, str) and raw_id else None
+        ret = self.return_to
+        if "return_to" in context:
+            raw_ret = context["return_to"]
+            if isinstance(raw_ret, str) and raw_ret in self.app.screens:
+                ret = raw_ret
+        return (q_type, q_id, ret, self.scroll.viewport_width() < 780)
+
     def on_show(self, **context: object) -> None:
         self._celebration_xp = None
         if "quest_type" in context:
@@ -134,6 +157,7 @@ class QuestDetailsScreen(tk.Frame):
                     self._render_history_details(container, rec, bg)
         except QuestServiceError:
             self._render_missing_selection(container, bg)
+        self.app.mark_screen_clean("quest_details")
 
     def _render_missing_selection(self, container: tk.Frame, bg: str) -> None:
         PageHeaderBanner(
