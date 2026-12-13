@@ -612,7 +612,7 @@ class SettingsScreen(tk.Frame):
         about_hdr = tk.Frame(about_card.body, bg=CARD_BG)
         about_hdr.pack(fill="x")
         SectionEyebrow(about_hdr, text="05 · ABOUT APPLICATION", bg=CARD_BG).pack(side="left")
-        BrutalistBadge(about_hdr, text="VERSION 2.1", variant="yellow").pack(side="right")
+        BrutalistBadge(about_hdr, text="VERSION 2.2", variant="yellow").pack(side="right")
         tk.Frame(about_card.body, bg=INK, height=BORDER_WIDTH).pack(fill="x", pady=(10, 14))
 
         about_title_row = tk.Frame(about_card.body, bg=CARD_BG)
@@ -657,7 +657,7 @@ class SettingsScreen(tk.Frame):
 
         meta_row = tk.Frame(about_card.body, bg=CARD_BG)
         meta_row.pack(fill="x")
-        for tag in ("PYTHON + TKINTER", "JSON STORAGE v2", "STITCH PARITY", "RELEASE v2.1"):
+        for tag in ("PYTHON + TKINTER", "JSON STORAGE v2", "STITCH PARITY", "RELEASE v2.2"):
             BrutalistBadge(meta_row, text=tag, variant="neutral").pack(
                 side="left", padx=(0, 8)
             )

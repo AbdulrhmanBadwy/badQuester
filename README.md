@@ -1,8 +1,8 @@
-# badQuester v2.1
+# badQuester v2.2
 
 A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkinter** that turns everyday tasks and recurring habits into structured quests with split-XP subtasks, deadlines, milestone achievements, tactile sound effects, linear leveling, and calendar-based streaks.
 
-**Version:** 2.1.0 · **Data schema:** 2 (auto-upgrades v1 saves) · **Status:** Full Google Stitch 7-Screen & Tactical Audio Parity
+**Version:** 2.2.0 · **Data schema:** 2 (auto-upgrades v1 saves) · **Status:** Full Google Stitch 7-Screen & Tactical Audio Parity
 
 ---
 
@@ -42,6 +42,12 @@ A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkin
 - **Unified `My Quests → ALL` Roster:** View all non-archived tasks together in `ALL`—uncompleted Normal quests, Daily quests (pending & completed today), and completed Normal quests—with live search, filters, and sorting.
 - **Adaptive Card Footers & Hero Baseline Alignment:** Overflow-proof multi-row action button wrapping on narrow `QuestCard` footers and pixel-aligned `PageHeaderBanner` headline baselines.
 
+### New in v2.2.0 (Instant Navigation, Zero-Lag Audio & Multi-Line Input UX)
+- **Instant Screen Transitions & Progressive Card Streaming:** Single-mapped-screen routing with O(1) `(mtime_ns, size)`-validated storage revision tokens, off-screen layout construction, flattened Win32 widget hierarchy, upfront card width sizing, and progressive above-the-fold card streaming—reducing repeat screen switches to **~3–4 ms** and accelerating cold large-roster renders by **5×**.
+- **Zero-Lag Persistent WinMM In-Memory Audio Engine:** Warm persistent `44.1 kHz, 16-bit stereo` WinMM `HWAVEOUT` stream with preloaded, pre-roll-trimmed RAM buffers and instant `<ButtonPress-1>` tactile click triggers, eliminating ~500 ms WASAPI cold-start latency while keeping zero third-party dependencies.
+- **Multi-Line Subtasks (`Enter` & `Shift+Enter`):** Subtask inputs in **Create / Edit Quest** now expand automatically across lines—press **`Enter`** to insert and focus a new subtask directly below, or **`Shift+Enter`** to add a new line inside the same subtask.
+- **Universal Input Clipboard & Right-Click Context Menu:** Every input across the application (`Entry`, `Text`, `Combobox`) supports a Neo-Brutalist right-click **`CUT / COPY / PASTE / SELECT ALL`** menu plus keyboard-layout-independent `Ctrl+C / Ctrl+V / Ctrl+X / Ctrl+A` (and `Ctrl+Z / Ctrl+Y` undo/redo) shortcuts that work reliably across non-Latin keyboard layouts (e.g., Arabic) and Caps Lock.
+
 ---
 
 ## Roadmap (Upcoming Releases)
@@ -52,7 +58,7 @@ A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkin
 
 ## Customizing Sound Effects (`assets/sounds/`)
 
-`badQuester` ships with 8 crisp 16-bit `44.1 kHz` PCM `.wav` sounds played asynchronously via Python's built-in `winsound` (zero third-party packages required). You can replace any of these files with your own `.wav` audio while keeping the same filename:
+`badQuester` ships with 8 crisp 16-bit `44.1 kHz` PCM `.wav` sounds preloaded into memory and played over a persistent low-latency Windows WinMM audio stream (with automatic `winsound` / OS CLI fallback and zero third-party packages required). You can replace any of these files with your own `.wav` audio while keeping the same filename:
 
 | File | Trigger |
 |---|---|
@@ -103,16 +109,16 @@ python -m unittest discover -s tests -v
 
 ## Install on Windows
 
-Download the latest Windows setup installer (`badQuester-setup-2.1.0.exe`) directly from the [GitHub Releases](https://github.com/AbdulrhmanBadwy/badQuester/releases/latest) page.
+Download the latest Windows setup installer (`badQuester-setup-2.2.0.exe`) directly from the [GitHub Releases](https://github.com/AbdulrhmanBadwy/badQuester/releases/latest) page.
 
-The Windows installer creates a Start Menu shortcut and can optionally create a desktop shortcut. It installs per-user and does not require administrator access. The app stores your save data at `%APPDATA%\badQuester\data.json`; upgrading over an older version (e.g., `v1.0.0` / `v1.1.0` / `v2.0.0` → `v2.1.0`) or uninstalling the app preserves and upgrades your saved data automatically.
+The Windows installer creates a Start Menu shortcut and can optionally create a desktop shortcut. It installs per-user and does not require administrator access. The app stores your save data at `%APPDATA%\badQuester\data.json`; upgrading over an older version (e.g., `v1.0.0` / `v1.1.0` / `v2.0.0` / `v2.1.0` → `v2.2.0`) or uninstalling the app preserves and upgrades your saved data automatically.
 
 To build the installer from the repository:
 
 1. Install [Inno Setup](https://jrsoftware.org/isinfo.php).
 2. Install the build dependency: `python -m pip install -r requirements-build.txt`.
 3. Run `.\build_windows.ps1` from PowerShell in the repository directory.
-4. Run `dist\installer\badQuester-setup-2.1.0.exe` and follow the setup prompts.
+4. Run `dist\installer\badQuester-setup-2.2.0.exe` and follow the setup prompts.
 
 The script also creates `dist\badQuester.exe`. The installer and executable are local build outputs and are not checked into the repository.
 

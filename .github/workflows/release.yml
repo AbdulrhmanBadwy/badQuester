@@ -48,11 +48,11 @@ jobs:
           $notes = @"
           ## What's New in $tag
 
-          - **8-Slot Tactical Sound Effects System**: Zero-dependency asynchronous `.wav` audio feedback (`click`, `create_task`, `subtask_complete`, `quest_complete`, `levelup`, `new_achievement_gain`, `delete`, and `error` in `assets/sounds/`) with priority lock protection, persisted mute toggle, 8-slot Settings audio preview selector, and drop-in `.wav` customization.
-          - **Final-Subtask Parent Quest Auto-Completion**: Checking off the last remaining uncompleted subtask automatically completes the parent Normal Quest into Completed History with zero XP double-counting, plays the completion chime, and transitions Quest Details to the `MISSION ACCOMPLISHED` banner.
-          - **Unified `My Quests -> ALL` Roster**: View all tasks together in `ALL`—including uncompleted Normal quests, Daily quests (pending & completed today), and completed Normal quests—with live search, category/difficulty filters, and sorting.
-          - **Overflow-Proof Card Footers & Hero Baseline Polish**: Responsive multi-row button wrapping on narrow `QuestCard` footers (`COMPLETE`, `INSPECT ->`, etc. never clip), full-width single active quest card on Dashboard, aligned `PageHeaderBanner` headline baselines, and dedicated `delete.wav` feedback on `CLEAR FORM`.
-          - **Seamless In-Place Upgrades (`v1.x / v2.0.0 -> v2.1.0`)**: Installing $tag over an earlier release automatically closes any running instance, updates in place, and preserves `%APPDATA%\badQuester\data.json` with zero data loss.
+          - **Instant Screen Transitions & Progressive Card Streaming**: Single-mapped-screen routing with O(1) storage revision caching, off-screen layout construction, flattened Win32 widget hierarchy, upfront card sizing, and progressive above-the-fold card streaming (~3–4 ms repeat screen switches; 5x faster cold large-roster renders).
+          - **Zero-Lag Persistent WinMM In-Memory Audio Engine**: Warm persistent 44.1 kHz 16-bit stereo WinMM `HWAVEOUT` stream with preloaded, pre-roll-trimmed RAM buffers and instant `<ButtonPress-1>` tactile click triggers—eliminating ~500 ms WASAPI cold-start latency with zero third-party dependencies.
+          - **Multi-Line Subtasks (`Enter` & `Shift+Enter`)**: Subtask rows in **Create / Edit Quest** automatically expand across lines—press `Enter` to insert and focus a new subtask directly below, or `Shift+Enter` to add a new line inside the same subtask.
+          - **Universal Input Clipboard & Right-Click Menu**: Neo-Brutalist right-click `CUT / COPY / PASTE / SELECT ALL` menu and keyboard-layout-independent `Ctrl+C / Ctrl+V / Ctrl+X / Ctrl+A` (+ `Ctrl+Z / Ctrl+Y` undo/redo) shortcuts across every input field in the app (working seamlessly across Arabic/non-Latin keyboard layouts and Caps Lock).
+          - **Seamless In-Place Upgrades (`v1.x / v2.0.0 / v2.1.0 -> v2.2.0`)**: Installing $tag over an earlier release automatically closes any running instance, updates in place, and preserves `%APPDATA%\badQuester\data.json` with zero data loss.
 
           ## Next on the Roadmap
           - **Timeline & Calendar View**: Interactive calendar and visual timeline schedule for planning and tracking multi-day quests, deadlines, and daily check-in history.
