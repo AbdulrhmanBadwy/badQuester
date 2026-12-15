@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import ctypes
-from datetime import date, datetime
+from datetime import datetime
 from typing import Callable
 import tkinter as tk
 from tkinter import ttk
 
-from src.models import ACHIEVEMENT_BY_ID
 from src.services import (
     AchievementService,
     QuestService,
@@ -17,6 +16,9 @@ from src.services import (
     StreakService,
     XPService,
 )
+from src.ui_shared.actions import ActionOutcome, QuestActions
+from src.ui_shared.screen_cache import build_screen_cache_token, build_shell_cache_token
+from src.ui_shared.screens import SCREEN_NAMES
 from src.ui.components import BrutalistModal, Sidebar, install_input_clipboard_support
 from src.ui.sound import SoundManager, set_active_sound_manager
 from src.ui.screens import (
@@ -56,15 +58,7 @@ from src.ui.theme import (
 class BadQuesterApp(tk.Tk):
     """Single-window Neo-Brutalist shell with persistent sidebar, top header, and 7 screens."""
 
-    SCREEN_NAMES: tuple[str, ...] = (
-        "dashboard",
-        "quests",
-        "quest_form",
-        "quest_details",
-        "statistics",
-        "achievements",
-        "settings",
-    )
+    SCREEN_NAMES: tuple[str, ...] = SCREEN_NAMES
 
     def __init__(
         self,
@@ -94,6 +88,12 @@ class BadQuesterApp(tk.Tk):
             achievement_service
             if achievement_service is not None
             else AchievementService(shared_storage)
+        )
+        self._actions = QuestActions(
+            quest_service=self.quest_service,
+            xp_service=self.xp_service,
+            achievement_service=self.achievement_service,
+            statistics_service=self.statistics_service,
         )
         self.confirm_handler: Callable[[str, str], bool] | None = confirm_handler
 
@@ -443,13 +443,7 @@ class BadQuesterApp(tk.Tk):
     # ------------------------------------------------------------------
 
     def _current_shell_token(self) -> tuple[object, ...]:
-        now = datetime.now()
-        return (
-            self.quest_service.get_state_token(),
-            ThemePalette.mode,
-            now.date().isoformat(),
-            now.hour >= 21,
-        )
+        return build_shell_cache_token(self.quest_service.get_state_token())
 
     def _compute_screen_cache_token(
         self,
@@ -470,12 +464,7 @@ class BadQuesterApp(tk.Tk):
             scroll = getattr(screen, "scroll", None)
             vp_bucket = (scroll.viewport_width() // 40) if scroll is not None else 0
             extra = (vp_bucket,)
-        return (
-            self.quest_service.get_state_token(),
-            ThemePalette.mode,
-            date.today().isoformat(),
-            extra,
-        )
+        return build_screen_cache_token(self.quest_service.get_state_token(), extra)
 
     def mark_screen_clean(self, screen_name: str) -> None:
         """Record that `screen_name` just finished rendering the current application state."""
@@ -599,149 +588,45 @@ class BadQuesterApp(tk.Tk):
         self.wait_variable(self.modal.result_var)
         return bool(self.modal.result)
 
-    def _emit_completion_feedback(
-        self,
-        base_msg: str,
-        prev_xp: int,
-        new_unlock_ids: list[str],
-        default_sound: str = "quest_complete",
-    ) -> None:
-        player = self.quest_service.get_player()
-        new_total_xp = self.xp_service.get_total_xp()
-        added_xp = max(0, new_total_xp - prev_xp)
-        transition = self.xp_service.calculate_level_transition(prev_xp, added_xp)
-
-        if new_unlock_ids:
-            self.sound_manager.play("achievement_unlock")
-        elif transition.leveled_up:
-            self.sound_manager.play("level_up")
-        else:
-            self.sound_manager.play(default_sound)
-
-        unlock_suffix = ""
-        if new_unlock_ids and player.notify_xp_milestone:
-            titles = [
-                ACHIEVEMENT_BY_ID[aid].title
-                for aid in new_unlock_ids
-                if aid in ACHIEVEMENT_BY_ID
-            ]
-            if titles:
-                unlock_suffix = f" · BADGE UNLOCKED: {', '.join(titles)}!"
-
-        if transition.leveled_up and player.notify_xp_milestone:
+    def _apply_action_outcome(self, outcome: ActionOutcome) -> None:
+        if outcome.sound is not None:
+            self.sound_manager.play(outcome.sound)
+        if outcome.toast is not None:
             self.show_toast(
-                f"{base_msg} — Reached LEVEL {transition.new_level}!{unlock_suffix}",
-                kind="level_up",
+                outcome.toast,
+                kind=outcome.toast_kind,
+                duration_ms=outcome.toast_duration_ms,
             )
-        elif unlock_suffix:
-            self.show_toast(f"{base_msg}{unlock_suffix}", kind="level_up")
-        else:
-            self.show_toast(base_msg, kind="success")
 
     def complete_normal_quest_action(self, quest_id: str) -> bool:
         """Complete a normal quest, evaluate achievements, and refresh shell."""
-        try:
-            prev_xp = self.xp_service.get_total_xp()
-            quest_before = self.quest_service.get_quest(quest_id)
-            net_quest_xp = quest_before.remaining_xp
-            record = self.quest_service.complete_quest(quest_id)
-            new_unlocks = self.achievement_service.evaluate_and_unlock()
+        outcome = self._actions.complete_normal(quest_id)
+        if outcome.ok:
             self.refresh_shell_status()
-            xp_display = net_quest_xp if quest_before.subtasks else record.xp_awarded
-            self._emit_completion_feedback(
-                base_msg=f"Quest '{record.title}' completed! +{xp_display} XP awarded",
-                prev_xp=prev_xp,
-                new_unlock_ids=[u.achievement_id for u in new_unlocks],
-            )
-            return True
-        except QuestServiceError as exc:
-            self.show_toast(str(exc), kind="error")
-            return False
+        self._apply_action_outcome(outcome)
+        return outcome.ok
 
     def toggle_subtask_action(self, quest_id: str, subtask_id: str) -> bool:
         """Toggle a subtask on an active quest, award/revoke split XP, and check achievements."""
-        try:
-            prev_xp = self.xp_service.get_total_xp()
-            quest, st, delta = self.quest_service.toggle_subtask(quest_id, subtask_id)
-            auto_completed = bool(quest.subtasks) and all(
-                item.is_completed for item in quest.subtasks
-            )
-            new_unlocks = self.achievement_service.evaluate_and_unlock() if delta > 0 else []
+        outcome = self._actions.toggle_subtask(quest_id, subtask_id)
+        if outcome.ok:
             self.refresh_shell_status()
-            st_toast_title = " / ".join(
-                part.strip() for part in st.title.splitlines() if part.strip()
-            ) or st.title.strip()
-            if delta >= 0 and st.is_completed:
-                if auto_completed:
-                    self._emit_completion_feedback(
-                        base_msg=(
-                            f"All subtasks complete — Quest '{quest.title}' completed! "
-                            f"+{delta} XP (+{quest.xp_reward} XP total)"
-                        ),
-                        prev_xp=prev_xp,
-                        new_unlock_ids=[u.achievement_id for u in new_unlocks],
-                        default_sound="quest_complete",
-                    )
-                else:
-                    self._emit_completion_feedback(
-                        base_msg=f"Subtask '{st_toast_title}' checked off! +{delta} XP",
-                        prev_xp=prev_xp,
-                        new_unlock_ids=[u.achievement_id for u in new_unlocks],
-                        default_sound="subtask_complete",
-                    )
-            else:
-                self.sound_manager.play("click")
-                self.show_toast(
-                    f"Subtask '{st_toast_title}' marked pending ({delta} XP).",
-                    kind="success",
-                )
-            return True
-        except QuestServiceError as exc:
-            self.show_toast(str(exc), kind="error")
-            return False
+        self._apply_action_outcome(outcome)
+        return outcome.ok
 
     def complete_daily_quest_action(self, daily_quest_id: str) -> bool:
         """Complete a daily quest for today, evaluate achievements, and refresh."""
-        try:
-            prev_xp = self.xp_service.get_total_xp()
-            dq = self.quest_service.get_daily_quest(daily_quest_id)
-            record = self.quest_service.complete_daily_quest(daily_quest_id)
-            new_unlocks = self.achievement_service.evaluate_and_unlock()
+        outcome = self._actions.complete_daily(daily_quest_id)
+        if outcome.ok:
             self.refresh_shell_status()
-            self._emit_completion_feedback(
-                base_msg=f"Daily quest '{dq.title}' completed for today! +{record.xp_awarded} XP awarded",
-                prev_xp=prev_xp,
-                new_unlock_ids=[u.achievement_id for u in new_unlocks],
-            )
-            return True
-        except QuestServiceError as exc:
-            self.show_toast(str(exc), kind="error")
-            return False
+        self._apply_action_outcome(outcome)
+        return outcome.ok
 
     def check_startup_notifications(self) -> None:
         """Show optional Daily Mission Briefing banner on interactive app launch."""
-        try:
-            player = self.quest_service.get_player()
-            if not player.notify_daily_briefing:
-                return
-            summary = self.statistics_service.get_statistics_summary(recent_limit=1)
-            active_total = summary.active_normal_quests_count
-            overdue = summary.overdue_quests_count
-            due_soon = summary.due_soon_quests_count
-            if overdue > 0:
-                self.show_toast(
-                    f"DAILY BRIEFING: {active_total} active quest(s) · {overdue} OVERDUE!",
-                    kind="error",
-                    duration_ms=6500,
-                )
-            elif due_soon > 0:
-                self.show_toast(
-                    f"DAILY BRIEFING: {active_total} active quest(s) · {due_soon} due within 24h.",
-                    kind="level_up",
-                    duration_ms=6000,
-                )
-        except QuestServiceError:
-            pass
+        outcome = self._actions.startup_briefing()
+        if outcome is not None:
+            self._apply_action_outcome(outcome)
 
     def show_toast(
         self,
