@@ -80,4 +80,5 @@ BADGE_STYLES: dict[str, tuple[str, str]] = {
     "neutral": (SECONDARY_BG, INK),
     "white": (CARD_BG, INK),
     "ink": (INK, PRIMARY_YELLOW),
+    "ink_white": (INK, ON_INK),
 }

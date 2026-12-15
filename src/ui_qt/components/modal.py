@@ -10,7 +10,7 @@ from src.ui_qt.components.button import NeoButton
 from src.ui_qt.components.eyebrow import NeoEyebrow
 from src.ui_qt.components.neo_card import NeoCard
 from src.ui_qt.theme.fonts import QtFonts
-from src.ui_shared.tokens import CARD_BG, CARD_SHADOW_OFFSET, ERROR_RED, MODAL_BACKDROP_BG
+from src.ui_shared.tokens import BORDER_WIDTH, CARD_BG, CARD_SHADOW_OFFSET, ERROR_RED, INK
 
 
 class NeoModal(QWidget):
@@ -43,8 +43,21 @@ class NeoModal(QWidget):
         card_layout.setContentsMargins(0, 0, 0, 0)
         card_layout.setSpacing(12)
 
+        header = QHBoxLayout()
         self.eyebrow = NeoEyebrow("CONFIRMATION REQUIRED", self.card, square_color=ERROR_RED)
-        card_layout.addWidget(self.eyebrow, 0, Qt.AlignmentFlag.AlignLeft)
+        header.addWidget(self.eyebrow)
+        header.addStretch(1)
+        self.close_btn = NeoButton(
+            "[X]", self.card, command=self.cancel, variant="secondary", padx=6, pady=4
+        )
+        self.close_btn.setAccessibleName("Close")
+        header.addWidget(self.close_btn)
+        card_layout.addLayout(header)
+
+        divider = QWidget(self.card)
+        divider.setFixedHeight(BORDER_WIDTH)
+        divider.setStyleSheet(f"background-color: {INK};")
+        card_layout.addWidget(divider)
 
         self.title_label = QLabel("", self.card)
         self.title_label.setFont(QtFonts.headline_md())
@@ -167,7 +180,7 @@ class NeoModal(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        backdrop = QColor(MODAL_BACKDROP_BG)
-        backdrop.setAlpha(235)
+        backdrop = QColor(INK)
+        backdrop.setAlphaF(0.5)
         painter.fillRect(self.rect(), backdrop)
         painter.end()

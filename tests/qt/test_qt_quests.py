@@ -18,6 +18,25 @@ if HAS_PYSIDE6:
 class TestQtQuestsScreen(QtAppTestCase):
     """Verifies progressive card streaming, cache reuse, filters/tabs, history hiding & 210-quest perf."""
 
+    def test_overdue_card_surface_and_deferred_teardown(self) -> None:
+        from src.ui_shared.tokens import ERROR_BG
+
+        self.quest_service.create_quest(
+            "Late mission", "Education", "Medium",
+            deadline=(date.today() - timedelta(days=1)).isoformat(),
+            subtask_titles=["Read the chapter"],
+        )
+        self.app.show()
+        self.app.navigate("quests", tab="normal")
+        screen = self.app.screens["quests"]
+        for mode in ("grid", "list"):
+            screen.view_tabs.select(mode, notify=True)
+            card = screen.rendered_cards[0]
+            self.assertEqual(card.surface_bg, ERROR_BG)
+            screen.refresh()
+            self.assertTrue(card.isHidden())
+            self.assertIs(card.parentWidget(), screen.list_container)
+
     def test_progressive_streaming_generation_guard_and_clean_cache_reuse(self) -> None:
         for idx in range(14):
             self.quest_service.create_quest(
@@ -188,7 +207,7 @@ class TestQtQuestsScreen(QtAppTestCase):
             for _ in range(8):
                 self.qapp.processEvents()
 
-        for width, height in ((1280, 800), (1024, 720), (820, 600)):
+        for width, height in ((1920, 1080), (1280, 800), (1024, 720), (820, 600)):
             self.app.resize(width, height)
             _flush_layout()
 

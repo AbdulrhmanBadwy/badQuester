@@ -24,6 +24,31 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 class TestQtLayoutGeometry(QtAppTestCase):
     """Prevents layout regressions across text clipping, grid stretching, and narrow viewports."""
 
+    def test_toast_stays_bottom_right_without_shifting_router(self) -> None:
+        self.app.resize(1280, 800)
+        self.app.show()
+        self.qapp.processEvents()
+        before = self.app.router.geometry()
+        self.app.show_toast("Quest done!", duration_ms=0)
+        self.qapp.processEvents()
+        self.assertEqual(self.app.router.geometry(), before)
+        toast = self.app.toast
+        central = self.app.centralWidget()
+        self.assertIs(toast.parentWidget(), central)
+        self.assertEqual(toast.text, "OK // Quest done!")
+        for width, height in ((1280, 800), (820, 600)):
+            self.app.resize(width, height)
+            self.qapp.processEvents()
+            self.assertTrue(toast.isVisible())
+            self.assertTrue(central.rect().contains(toast.geometry()))
+            self.assertEqual(central.rect().right() - toast.geometry().right(), 24)
+            self.assertEqual(central.rect().bottom() - toast.geometry().bottom(), 24)
+
+        before = self.app.router.geometry()
+        self.app.hide_toast()
+        self.qapp.processEvents()
+        self.assertEqual(self.app.router.geometry(), before)
+
     def test_theme_switch_preserves_cached_screens_and_updates_canvas_in_place(self) -> None:
         self.app.resize(1280, 800)
         self.app.show()
@@ -325,6 +350,26 @@ class TestQtLayoutGeometry(QtAppTestCase):
             host.deleteLater()
             self.qapp.processEvents()
 
+    def test_wrapped_subtask_reflows_in_both_directions(self) -> None:
+        editor = AutoGrowPlainTextEdit("Study the code gypqj " * 8)
+        self.addCleanup(editor.close)
+        editor.show()
+        for px in (14, 18, 21):
+            font = editor.font()
+            font.setPixelSize(px)
+            editor.setFont(font)
+            heights = []
+            for width in (320, 640, 320):
+                editor.setFixedWidth(width)
+                self.qapp.processEvents()
+                block = editor.document().firstBlock()
+                self.assertGreater(block.layout().lineCount(), 1)
+                bottom = editor.blockBoundingGeometry(block).translated(editor.contentOffset()).bottom()
+                self.assertGreaterEqual(editor.viewport().height() + 0.5, bottom)
+                heights.append(editor.height())
+            self.assertGreater(heights[0], heights[1])
+            self.assertEqual(heights[0], heights[2])
+
     def test_grid_cards_stay_compact_with_single_item_and_match_row_siblings(self) -> None:
         q1 = self.quest_service.create_quest("Solo Active Mission", "Programming", "Medium")
         self.app.show()
@@ -390,12 +435,28 @@ class TestQtLayoutGeometry(QtAppTestCase):
         self.assertLess(c0.height(), int(quests_scr.scroll.viewport().height() * 0.55))
         self.assertIsNotNone(q1.id)
 
+    def test_statistics_and_achievement_rows_do_not_grow_with_spare_height(self) -> None:
+        self.quest_service.create_quest("Solo mission", "Education", "Easy")
+        self.app.show()
+        for name in ("statistics", "achievements"):
+            # Both heights fit all rows so a disappearing scrollbar cannot change wrapping.
+            self.app.resize(1920, 1600)
+            self.app.navigate(name)
+            screen = self.app.screens[name]
+            self.assertTrue(pump_until(lambda: not screen.scroll._resize_timer.isActive()))
+            cards = screen.locked_cards if name == "achievements" else [screen.timeline_card]
+            before = [card.size() for card in cards]
+            self.assertTrue(before)
+            self.app.resize(1920, 2100)
+            self.assertTrue(pump_until(lambda: not screen.scroll._resize_timer.isActive()))
+            self.assertEqual([card.size() for card in cards], before, name)
+
     def test_zero_horizontal_overflow_across_all_7_screens_at_4_resolutions(self) -> None:
-        # Seed >100 items so status tabs render 3-digit counts: ALL (115), ACTIVE (102), etc.
+        # Seed >100 items so status tabs render 3-digit counts: ALL (120), ACTIVE (107), etc.
         cats = list(QUEST_CATEGORIES)
         diffs = list(DIFFICULTY_XP.keys())
         sample_qid: str | None = None
-        for idx in range(102):
+        for idx in range(107):
             q = self.quest_service.create_quest(
                 f"Overflow Guard Quest #{idx + 1:03d}",
                 cats[idx % len(cats)],
@@ -435,6 +496,19 @@ class TestQtLayoutGeometry(QtAppTestCase):
                 vp_w = scr.scroll.viewport().width()
                 content_w = scr.scroll.content.width()
                 min_hint_w = scr.scroll.content.minimumSizeHint().width()
+                if win_w == 1920:
+                    if screen_name == "quests":
+                        self.assertEqual(scr._grid_columns, 3)
+                        cards = scr.rendered_cards
+                        self.assertEqual(cards[0].y(), cards[2].y())
+                        self.assertGreater(cards[3].y(), cards[0].y())
+                    else:
+                        margins = scr.scroll.content_layout.contentsMargins()
+                        self.assertEqual(margins.left(), margins.right())
+                        limit = {"quest_details": 1040, "quest_form": 960, "settings": 960}
+                        self.assertAlmostEqual(
+                            content_w - 2 * margins.left(), limit.get(screen_name, 1360), delta=1
+                        )
 
                 self.assertLessEqual(
                     content_w,

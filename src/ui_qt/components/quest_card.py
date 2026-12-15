@@ -25,6 +25,8 @@ from src.ui_shared.tokens import (
     BADGE_STYLES,
     BORDER_WIDTH,
     CARD_BG,
+    CONTROL_SHADOW_OFFSET,
+    ERROR_BG,
     ERROR_RED,
     INK,
     MUTED_INK,
@@ -281,11 +283,14 @@ class QuestCard(NeoCard):
             surface_bg = SUCCESS_BG
         elif archived_surface:
             surface_bg = SECONDARY_BG
+        elif status_variant == "error_solid":
+            surface_bg = ERROR_BG
         else:
             surface_bg = CARD_BG
 
         pad = (16, 12) if layout_mode == "list" else 16
         super().__init__(parent, bg=surface_bg, padding=pad)
+        self._white_accents = surface_bg in (SUCCESS_BG, ERROR_BG)
         self._on_open = on_open
         self.action_buttons: list[NeoButton] = []
 
@@ -358,15 +363,15 @@ class QuestCard(NeoCard):
         top_row.setContentsMargins(0, 0, 0, 2)
         top_row.setSpacing(6)
 
-        diff_var = "white" if completed_surface else difficulty_badge_variant(difficulty)
-        cat_var = "white" if completed_surface else "neutral"
+        diff_var = "white" if self._white_accents else difficulty_badge_variant(difficulty)
+        cat_var = "white" if self._white_accents else "neutral"
         left_tags: list[tuple[str, str]] = [(difficulty, diff_var), (category, cat_var)]
         if quest_type_label:
             type_var = "ink" if quest_type_label.upper() == "DAILY" else "white"
             left_tags.append((quest_type_label, type_var))
         top_row.addWidget(_BadgeStrip(left_tags, self), 1)
 
-        xp_var = "white" if completed_surface else "yellow"
+        xp_var = "white" if self._white_accents else "yellow"
         top_row.addWidget(
             NeoBadge(format_xp(xp_value, signed=True), self, variant=xp_var),
             0,
@@ -412,7 +417,7 @@ class QuestCard(NeoCard):
                         else (ERROR_RED if meta_urgent else PRIMARY_YELLOW)
                     )
                 )
-                track_bg = CARD_BG if completed_surface else SECONDARY_BG
+                track_bg = CARD_BG if self._white_accents else SECONDARY_BG
                 root.addWidget(
                     NeoProgressBar(
                         self,
@@ -440,36 +445,33 @@ class QuestCard(NeoCard):
 
         if actions and len(actions) <= 2 and not subtask_summary:
             # Inline buttons when compact (matches Stitch Grid card footer)
-            for btn_text, btn_variant, callback, is_enabled in actions:
-                btn = NeoButton(
-                    btn_text,
-                    self,
-                    command=callback,
-                    variant=btn_variant,
-                    padx=9,
-                    pady=4,
-                    enabled=is_enabled,
-                )
-                self.action_buttons.append(btn)
-                status_row.addWidget(btn)
+            for action in actions:
+                status_row.addWidget(self._action_button(action))
             root.addLayout(status_row)
         else:
             root.addLayout(status_row)
             if actions:
                 btn_row = NeoFlowLayout(h_spacing=6, v_spacing=6, margins=(0, 2, 0, 0))
-                for btn_text, btn_variant, callback, is_enabled in actions:
-                    btn = NeoButton(
-                        btn_text,
-                        self,
-                        command=callback,
-                        variant=btn_variant,
-                        padx=9,
-                        pady=4,
-                        enabled=is_enabled,
-                    )
-                    self.action_buttons.append(btn)
-                    btn_row.addWidget(btn)
+                for action in actions:
+                    btn_row.addWidget(self._action_button(action))
                 root.addLayout(btn_row)
+
+    def _action_button(
+        self, action: tuple[str, str, Callable[[], None], bool], *, compact: bool = False
+    ) -> NeoButton:
+        text, variant, callback, enabled = action
+        btn = NeoButton(
+            text,
+            self,
+            command=callback,
+            variant=variant,
+            shadow_offset=4 if text == "COMPLETE" else CONTROL_SHADOW_OFFSET,
+            padx=8 if compact else 9,
+            pady=3 if compact else 4,
+            enabled=enabled,
+        )
+        self.action_buttons.append(btn)
+        return btn
 
     def _build_list_layout(
         self,
@@ -499,8 +501,8 @@ class QuestCard(NeoCard):
         top_row.setContentsMargins(0, 0, 0, 0)
         top_row.setSpacing(8)
 
-        diff_var = "white" if completed_surface else difficulty_badge_variant(difficulty)
-        cat_var = "white" if completed_surface else "neutral"
+        diff_var = "white" if self._white_accents else difficulty_badge_variant(difficulty)
+        cat_var = "white" if self._white_accents else "neutral"
         tags: list[tuple[str, str]] = [
             (status_label, status_variant),
             (difficulty, diff_var),
@@ -510,7 +512,7 @@ class QuestCard(NeoCard):
             tags.append((quest_type_label, "ink" if quest_type_label.upper() == "DAILY" else "white"))
         top_row.addWidget(_BadgeStrip(tags, self), 1)
 
-        xp_var = "white" if completed_surface else "yellow"
+        xp_var = "white" if self._white_accents else "yellow"
         top_row.addWidget(
             NeoBadge(format_xp(xp_value, signed=True), self, variant=xp_var),
             0,
@@ -554,25 +556,15 @@ class QuestCard(NeoCard):
                     percentage=progress_percentage,
                     height=8,
                     fill_color=bar_fill,
-                    track_color=CARD_BG if completed_surface else SECONDARY_BG,
+                    track_color=CARD_BG if self._white_accents else SECONDARY_BG,
                 )
             )
 
         # Row 4: Wrapping Neo-Brutalist action strip (zero horizontal overflow down to 820px)
         if actions:
             btn_row = NeoFlowLayout(h_spacing=6, v_spacing=6, margins=(0, 2, 0, 0))
-            for btn_text, btn_variant, callback, is_enabled in actions:
-                btn = NeoButton(
-                    btn_text,
-                    self,
-                    command=callback,
-                    variant=btn_variant,
-                    padx=8,
-                    pady=3,
-                    enabled=is_enabled,
-                )
-                self.action_buttons.append(btn)
-                btn_row.addWidget(btn)
+            for action in actions:
+                btn_row.addWidget(self._action_button(action, compact=True))
             root.addLayout(btn_row)
 
     @staticmethod

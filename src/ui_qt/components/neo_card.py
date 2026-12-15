@@ -18,12 +18,14 @@ class NeoCard(QFrame):
         parent: QWidget | None = None,
         *,
         bg: str = CARD_BG,
+        graph_grid: bool = False,
         padding: int | tuple[int, int] = 18,
         shadow_offset: int = CARD_SHADOW_OFFSET,
         border_width: int = BORDER_WIDTH,
         border_color: str = INK,
     ) -> None:
         super().__init__(parent)
+        self._graph_grid = graph_grid
         self._surface_bg = QColor(bg)
         self._border_color = QColor(border_color)
         self._shadow_offset = max(0, int(shadow_offset))
@@ -82,7 +84,7 @@ class NeoCard(QFrame):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        paint_neo_box(
+        inner = paint_neo_box(
             painter,
             self.rect(),
             self._surface_bg,
@@ -90,4 +92,11 @@ class NeoCard(QFrame):
             border_width=self._border_width,
             border_color=self._border_color,
         )
+        if self._graph_grid:
+            grid = QColor(INK)
+            grid.setAlpha(15)
+            for x in range(inner.left() + 24, inner.right(), 24):
+                painter.fillRect(x, inner.top(), 1, inner.height(), grid)
+            for y in range(inner.top() + 24, inner.bottom(), 24):
+                painter.fillRect(inner.left(), y, inner.width(), 1, grid)
         painter.end()

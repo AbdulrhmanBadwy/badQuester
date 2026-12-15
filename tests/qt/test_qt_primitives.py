@@ -131,9 +131,11 @@ class TestQtNeoPrimitives(unittest.TestCase):
     def test_badge_progress_checkbox_toggle_eyebrow_tabs_and_autogrow(self) -> None:
         badge = NeoBadge("+50 XP", self.host, variant="yellow")
         self.assertEqual(badge.text, "+50 XP")
-        badge.set_badge("OVERDUE", "error")
+        badge.set_badge("OVERDUE", "error_solid")
         self.assertEqual(badge.text, "OVERDUE")
-        self.assertEqual(badge.variant, "error")
+        self.assertEqual(badge.variant, "error_solid")
+        badge.set_badge("COMPLETED", "ink_white")
+        self.assertEqual(badge.variant, "ink_white")
 
         bar = NeoProgressBar(self.host, percentage=50.0)
         bar.set_progress(125.0)

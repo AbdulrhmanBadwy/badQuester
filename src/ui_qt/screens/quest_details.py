@@ -6,7 +6,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Callable
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
@@ -42,6 +42,7 @@ from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
     BORDER_WIDTH,
     CARD_BG,
+    CREAM_BG,
     ERROR_RED,
     INK,
     MUTED_INK,
@@ -68,6 +69,21 @@ class _InkRule(QWidget):
         painter.end()
 
 
+class _CompletionMark(QWidget):
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setFixedSize(48, 48)
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        painter = QPainter(self)
+        paint_neo_box(painter, self.rect(), SUCCESS_GREEN, shadow=0)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor(CARD_BG), 4))
+        painter.drawLine(13, 24, 21, 32)
+        painter.drawLine(21, 32, 35, 16)
+        painter.end()
+
+
 class _SubtaskRow(QWidget):
     """Clickable 2px-bordered subtask checklist row preserving padding across QSS polish."""
 
@@ -82,6 +98,7 @@ class _SubtaskRow(QWidget):
         super().__init__(parent)
         self.subtask_id = subtask.id
         self._bg = SUCCESS_BG if subtask.is_completed else CARD_BG
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, editable and not subtask.is_completed)
         self._editable = editable
         self._on_toggle = on_toggle
         self._margins = (
@@ -147,7 +164,8 @@ class _SubtaskRow(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        paint_neo_box(painter, self.rect(), self._bg, shadow=0, border_width=BORDER_WIDTH)
+        hover = self._editable and self._bg == CARD_BG and self.underMouse()
+        paint_neo_box(painter, self.rect(), CREAM_BG if hover else self._bg, shadow=0, border_width=BORDER_WIDTH)
         painter.end()
 
 
@@ -324,7 +342,7 @@ class QuestDetailsScreen(BaseScreen):
         if quest.is_archived:
             st_lbl, st_var = "ARCHIVED", "neutral"
         elif urgency == "overdue":
-            st_lbl, st_var = "OVERDUE", "error"
+            st_lbl, st_var = "OVERDUE", "error_solid"
         elif urgency == "due_soon":
             st_lbl, st_var = "DUE SOON", "yellow"
         else:
@@ -347,16 +365,15 @@ class QuestDetailsScreen(BaseScreen):
         badges_row.addWidget(NeoBadge(quest.category, dossier, variant="neutral"))
         badges_row.addWidget(NeoBadge("NORMAL QUEST", dossier, variant="white"))
         badges_row.addWidget(NeoBadge(st_lbl, dossier, variant=st_var))
-        badges_row.addWidget(
-            NeoBadge(
-                f"{format_xp(quest.xp_reward, signed=True)} REWARD",
-                dossier,
-                variant="yellow",
-                padx=10,
-                pady=4,
-            )
+        reward = NeoBadge(
+            f"{format_xp(quest.xp_reward, signed=True)} REWARD",
+            dossier, variant="yellow", padx=10, pady=4,
         )
-        dl.addLayout(badges_row)
+        reward.setFont(QtFonts.mono_md())
+        top = QHBoxLayout()
+        top.addLayout(badges_row, 1)
+        top.addWidget(reward, 0, Qt.AlignmentFlag.AlignTop)
+        dl.addLayout(top)
 
         title_lbl = QLabel(quest.title.upper(), dossier)
         title_lbl.setFont(QtFonts.display_lg())
@@ -491,6 +508,7 @@ class QuestDetailsScreen(BaseScreen):
                     actions_card,
                     command=lambda: self._complete_normal(quest.id),
                     variant="primary",
+                    shadow_offset=4,
                     padx=18,
                     pady=9,
                 )
@@ -557,6 +575,7 @@ class QuestDetailsScreen(BaseScreen):
 
         b_top = QHBoxLayout()
         b_top.setContentsMargins(0, 0, 0, 0)
+        b_top.addWidget(_CompletionMark(banner))
         b_top.addWidget(NeoEyebrow("MISSION ACCOMPLISHED", banner, square_color=SUCCESS_GREEN))
         b_top.addStretch(1)
         b_top.addWidget(NeoBadge(f"TOTAL: {format_xp(lp.total_xp)}", banner, variant="white"))
@@ -579,7 +598,7 @@ class QuestDetailsScreen(BaseScreen):
             NeoBadge(rec.difficulty, dossier, variant=difficulty_badge_variant(rec.difficulty))
         )
         badges_row.addWidget(NeoBadge(rec.category, dossier, variant="neutral"))
-        badges_row.addWidget(NeoBadge("COMPLETED", dossier, variant="success"))
+        badges_row.addWidget(NeoBadge("COMPLETED", dossier, variant="ink_white"))
         badges_row.addWidget(
             NeoBadge(
                 f"{format_xp(rec.xp_awarded, signed=True)} EARNED",
@@ -703,7 +722,7 @@ class QuestDetailsScreen(BaseScreen):
         if not dq.is_active:
             status_text, status_variant = "INACTIVE", "neutral"
         elif done_today:
-            status_text, status_variant = "COMPLETED TODAY", "success"
+            status_text, status_variant = "COMPLETED TODAY", "ink_white"
         else:
             status_text, status_variant = "AVAILABLE TODAY", "blue"
 
@@ -796,6 +815,7 @@ class QuestDetailsScreen(BaseScreen):
                 actions_card,
                 command=lambda: self._complete_daily(dq.id),
                 variant="primary",
+                shadow_offset=4,
                 padx=18,
                 pady=9,
                 enabled=can_complete,

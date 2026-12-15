@@ -28,6 +28,7 @@ class NeoScrollArea(QScrollArea):
         parent: QWidget | None = None,
         *,
         padding: int = 28,
+        max_width: int | None = None,
         debounce_ms: int = 50,
     ) -> None:
         super().__init__(parent)
@@ -45,6 +46,8 @@ class NeoScrollArea(QScrollArea):
         self.content_layout.setSpacing(20)
         self.content_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
+        self._padding = padding
+        self._max_width = max_width
         self.setWidget(self.content)
 
         self._last_emitted_width: int = 0
@@ -67,6 +70,9 @@ class NeoScrollArea(QScrollArea):
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
+        if self._max_width is not None:
+            inset = max(self._padding, (self.viewport().width() - self._max_width + 1) // 2)
+            self.content_layout.setContentsMargins(inset, self._padding, inset, self._padding)
         self._resize_timer.start()
 
     def _emit_viewport_width(self) -> None:
@@ -84,7 +90,6 @@ class NeoScrollArea(QScrollArea):
                 widget = item.widget()
                 if widget is not None:
                     widget.hide()
-                    widget.setParent(None)
                     widget.deleteLater()
                 else:
                     sub = item.layout()
@@ -100,7 +105,6 @@ class NeoScrollArea(QScrollArea):
             widget = item.widget()
             if widget is not None:
                 widget.hide()
-                widget.setParent(None)
                 widget.deleteLater()
             else:
                 sub = item.layout()

@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QP
 from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QSizePolicy, QWidget
 
 from src.ui_qt.painting.icons import draw_tab_icon
-from src.ui_qt.painting.neo import paint_neo_box
+from src.ui_qt.painting.neo import paint_tab_segment
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
@@ -30,19 +30,21 @@ class _NeoTabButton(QAbstractButton):
         label: str,
         parent: QWidget | None = None,
         *,
+        first: bool,
         icon_kind: str | None = None,
         padx: int = 12,
         pady: int = 6,
     ) -> None:
         super().__init__(parent)
         self.key = key
+        self._first = first
         self._icon_kind = icon_kind
         self._padx = padx
         self._pady = pady
         self._min_pad = 4
         self._compact = False
         self._hovered = False
-        self._normal_font = QtFonts.mono_sm()
+        self._normal_font = QtFonts.label_md()
         self._compact_font = QFont(self._normal_font)
         self._compact_font.setPixelSize(10)
         self._compact_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
@@ -69,17 +71,16 @@ class _NeoTabButton(QAbstractButton):
             self.update()
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        fm = QFontMetrics(self.font())
-        icon_w = 18 if self._icon_kind else 0
-        w = icon_w + fm.horizontalAdvance(self.text()) + 2 * self._padx + 2 * BORDER_WIDTH + 2
-        h = max(16, fm.height()) + 2 * self._pady + 2 * BORDER_WIDTH
-        return QSize(w, h)
+        return self._size_for_padding(self._padx)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return self._size_for_padding(min(self._padx, self._min_pad))
+
+    def _size_for_padding(self, pad: int) -> QSize:
         fm = QFontMetrics(self.font())
         icon_w = 18 if self._icon_kind else 0
-        min_pad = min(self._padx, self._min_pad)
-        w = icon_w + fm.horizontalAdvance(self.text()) + 2 * min_pad + 2 * BORDER_WIDTH + 2
+        edges = 2 if self._first else 1
+        w = icon_w + fm.horizontalAdvance(self.text()) + 2 * pad + edges * BORDER_WIDTH + 2
         h = max(16, fm.height()) + 2 * self._pady + 2 * BORDER_WIDTH
         return QSize(w, h)
 
@@ -108,7 +109,7 @@ class _NeoTabButton(QAbstractButton):
             bg, fg = CARD_BG, INK
 
         painter = QPainter(self)
-        inner = paint_neo_box(painter, self.rect(), bg, shadow=0, border_width=BORDER_WIDTH)
+        inner = paint_tab_segment(painter, self.rect(), bg, first=self._first)
 
         text_rect = QRect(inner)
         if self._icon_kind:
@@ -153,7 +154,9 @@ class NeoTabs(QWidget):
             else:
                 key, label = item  # type: ignore[misc]
                 icon_kind = None
-            btn = _NeoTabButton(key, label, self, icon_kind=icon_kind, padx=padx, pady=pady)
+            btn = _NeoTabButton(
+                key, label, self, first=not self._buttons, icon_kind=icon_kind, padx=padx, pady=pady
+            )
             btn.clicked.connect(lambda _checked=False, k=key: self.select(k, notify=True))
             self._buttons[key] = btn
             layout.addWidget(btn)

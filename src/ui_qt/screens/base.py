@@ -18,6 +18,10 @@ class BaseScreen(QWidget):
     """Base class for all 7 PySide6 screens with scroll viewport and theme/cache hooks."""
 
     SCREEN_KEY: str = ""
+    CONTENT_WIDTHS = {
+        "quest_form": 960, "settings": 960, "quest_details": 1040,
+        "dashboard": 1360, "statistics": 1360, "achievements": 1360,
+    }
 
     def __init__(
         self,
@@ -34,7 +38,7 @@ class BaseScreen(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        self.scroll = NeoScrollArea(self, padding=padding)
+        self.scroll = NeoScrollArea(self, padding=padding, max_width=self.CONTENT_WIDTHS.get(self.SCREEN_KEY))
         self.scroll.viewportResized.connect(self._handle_viewport_resize)
         root.addWidget(self.scroll)
 

@@ -341,7 +341,7 @@ class QuestFormScreen(BaseScreen):
         title_lbl.setFont(QtFonts.label_eyebrow())
         s1.addWidget(title_lbl)
 
-        self.title_edit = NeoLineEdit(self._title_value, sec1)
+        self.title_edit = NeoLineEdit(self._title_value, sec1, placeholder="e.g. Ship API v2 Rate Limiter")
         self.title_edit.setFont(QtFonts.body_lg())
         s1.addWidget(self.title_edit)
 
@@ -486,6 +486,7 @@ class QuestFormScreen(BaseScreen):
                 container,
                 command=self._handle_save,
                 variant="primary",
+                shadow_offset=4,
                 padx=22,
                 pady=10,
             )
@@ -513,7 +514,7 @@ class QuestFormScreen(BaseScreen):
         s_col.setSpacing(6)
         sl = QLabel("START DATE (YYYY-MM-DD)", sec3)
         sl.setFont(QtFonts.label_eyebrow())
-        self.start_date_edit = NeoLineEdit(self._start_date_value, sec3)
+        self.start_date_edit = NeoLineEdit(self._start_date_value, sec3, placeholder="YYYY-MM-DD")
         self.start_date_edit.setFont(QtFonts.mono_md())
         s_btns = QHBoxLayout()
         s_btns.setContentsMargins(0, 0, 0, 0)
@@ -549,7 +550,7 @@ class QuestFormScreen(BaseScreen):
         d_col.setSpacing(6)
         dl = QLabel("DEADLINE (YYYY-MM-DD)", sec3)
         dl.setFont(QtFonts.label_eyebrow())
-        self.deadline_edit = NeoLineEdit(self._deadline_value, sec3)
+        self.deadline_edit = NeoLineEdit(self._deadline_value, sec3, placeholder="YYYY-MM-DD")
         self.deadline_edit.setFont(QtFonts.mono_md())
         d_btns = QHBoxLayout()
         d_btns.setContentsMargins(0, 0, 0, 0)

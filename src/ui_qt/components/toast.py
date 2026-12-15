@@ -1,4 +1,4 @@
-"""NeoToast — inline Neo-Brutalist notification banner with auto-dismiss timer."""
+"""NeoToast — floating Neo-Brutalist notification with auto-dismiss timer."""
 
 from __future__ import annotations
 
@@ -11,12 +11,16 @@ from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
     BORDER_WIDTH,
+    CARD_SHADOW_OFFSET,
     ERROR_BG,
+    ERROR_RED,
     ON_ERROR_BG,
     ON_PRIMARY_YELLOW,
     ON_SUCCESS_BG,
     PRIMARY_YELLOW,
+    SECONDARY_BLUE,
     SUCCESS_BG,
+    SUCCESS_GREEN,
 )
 
 
@@ -36,22 +40,26 @@ class _DismissLabel(QLabel):
 
 
 class NeoToast(QWidget):
-    """Inline 2px-bordered Neo-Brutalist toast bar matching Tk's notification banner."""
+    """Bottom-right notification overlay with a clickable dismiss action."""
 
     dismissed = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._bg_color = QColor(SUCCESS_BG)
-        self._fg_color = ON_SUCCESS_BG
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.hide_toast)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16 + BORDER_WIDTH, 8 + BORDER_WIDTH, 16 + BORDER_WIDTH, 8 + BORDER_WIDTH)
+        x, y = 16 + BORDER_WIDTH, 8 + BORDER_WIDTH
+        layout.setContentsMargins(x, y, x + CARD_SHADOW_OFFSET, y + CARD_SHADOW_OFFSET)
         layout.setSpacing(12)
+
+        self.status_square = QWidget(self)
+        self.status_square.setFixedSize(12, 12)
+        layout.addWidget(self.status_square)
 
         self.message_label = QLabel("", self)
         self.message_label.setFont(QtFonts.label_md())
@@ -67,6 +75,15 @@ class NeoToast(QWidget):
     def text(self) -> str:
         return self.message_label.text()
 
+    def position_overlay(self) -> None:
+        parent = self.parentWidget()
+        if parent is None:
+            return
+        margin = 24
+        width = min(520, parent.width() - 2 * margin, self.sizeHint().width())
+        height = self.heightForWidth(width)
+        self.setGeometry(parent.width() - width - margin, parent.height() - height - margin, width, height)
+
     def show_toast(
         self,
         message: str,
@@ -77,18 +94,20 @@ class NeoToast(QWidget):
         self._timer.stop()
 
         if kind == "error":
-            bg, fg, prefix = ERROR_BG, ON_ERROR_BG, "ERROR // "
+            bg, fg, status, prefix = ERROR_BG, ON_ERROR_BG, ERROR_RED, "ERROR // "
         elif kind == "level_up":
-            bg, fg, prefix = PRIMARY_YELLOW, ON_PRIMARY_YELLOW, "LEVEL UP // "
+            bg, fg, status, prefix = PRIMARY_YELLOW, ON_PRIMARY_YELLOW, SECONDARY_BLUE, "LEVEL UP // "
         else:
-            bg, fg, prefix = SUCCESS_BG, ON_SUCCESS_BG, "OK // "
+            bg, fg, status, prefix = SUCCESS_BG, ON_SUCCESS_BG, SUCCESS_GREEN, "OK // "
 
         self._bg_color = QColor(bg)
-        self._fg_color = fg
+        self.status_square.setStyleSheet(f"background-color: {status};")
         self.message_label.setText(f"{prefix}{message}")
         self.message_label.setStyleSheet(f"color: {fg}; background: transparent;")
         self.dismiss_label.setStyleSheet(f"color: {fg}; background: transparent;")
         self.setVisible(True)
+        self.position_overlay()
+        self.raise_()
         self.update()
 
         if duration_ms > 0:
@@ -108,7 +127,7 @@ class NeoToast(QWidget):
             painter,
             self.rect(),
             self._bg_color,
-            shadow=0,
+            shadow=CARD_SHADOW_OFFSET,
             border_width=BORDER_WIDTH,
         )
         painter.end()

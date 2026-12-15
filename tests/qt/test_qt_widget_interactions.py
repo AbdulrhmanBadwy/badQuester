@@ -8,7 +8,7 @@ import unittest
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase
 
 if HAS_PYSIDE6:
-    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
     from PySide6.QtGui import QMouseEvent
     from PySide6.QtWidgets import QWidget
 
@@ -22,6 +22,8 @@ if HAS_PYSIDE6:
 
 
 def _find_buttons(root: QWidget, text: str) -> list[NeoButton]:
+    # processEvents alone leaves retired controls in the parent tree until the next loop.
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     target = text.upper()
     return [b for b in root.findChildren(NeoButton) if b.text() == target]
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QColor, QPainter, QPaintEvent
+from PySide6.QtGui import QCloseEvent, QColor, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
 
 from src.services import (
@@ -146,18 +146,6 @@ class QtBadQuesterApp(QMainWindow):
         )
         right_v.addWidget(self.header)
 
-        toast_wrap = QWidget(right_shell)
-        toast_wrap.setProperty("role", "page")
-        toast_wrap_layout = QVBoxLayout(toast_wrap)
-        toast_wrap_layout.setContentsMargins(24, 14, 24, 0)
-        toast_wrap_layout.setSpacing(0)
-        self.toast = NeoToast(toast_wrap)
-        self.toast.dismissed.connect(lambda: self._toast_wrap.setVisible(False))
-        toast_wrap_layout.addWidget(self.toast)
-        toast_wrap.setVisible(False)
-        self._toast_wrap = toast_wrap
-        right_v.addWidget(toast_wrap)
-
         self.router = ScreenRouter(
             state_token_provider=self.quest_service.get_state_token,
             parent=right_shell,
@@ -166,6 +154,13 @@ class QtBadQuesterApp(QMainWindow):
         right_v.addWidget(self.router, 1)
 
         root_h.addWidget(right_shell, 1)
+        self.toast = NeoToast(central)
+        self._toast_wrap = self.toast  # Preserve the existing visibility handle.
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if not self.toast.isHidden():
+            self.toast.position_overlay()
 
     def _register_screens(self) -> None:
         ported: dict[str, type[BaseScreen]] = {
@@ -380,12 +375,10 @@ class QtBadQuesterApp(QMainWindow):
     ) -> None:
         if kind == "error":
             self.sound_manager.play("error")
-        self._toast_wrap.setVisible(True)
         self.toast.show_toast(message, kind=kind, duration_ms=duration_ms)
 
     def hide_toast(self) -> None:
         self.toast.hide_toast()
-        self._toast_wrap.setVisible(False)
 
     # ------------------------------------------------------------------
     # Window Lifecycle & Single-Instance Focus Helper

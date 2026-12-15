@@ -10,6 +10,16 @@ from src.ui_shared.tokens import BORDER_WIDTH, INK
 _INK_COLOR = QColor(INK)
 
 
+def paint_tab_segment(painter: QPainter, outer: QRect, surface: str, *, first: bool) -> QRect:
+    """Only the first tab needs a left edge; its siblings share the preceding right edge."""
+    bw = BORDER_WIDTH
+    inner = outer.adjusted(bw if first else 0, bw, -bw, -bw)
+    painter.fillRect(outer, _INK_COLOR)
+    if inner.isValid():
+        painter.fillRect(inner, QColor(surface))
+    return inner
+
+
 def paint_neo_box(
     painter: QPainter,
     outer: QRect,

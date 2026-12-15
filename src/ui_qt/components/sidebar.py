@@ -16,6 +16,7 @@ from src.ui_qt.painting.neo import paint_neo_box
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.app_identity import APP_NAME
 from src.ui_shared.formatting import format_xp
+from src.ui_shared.palette import ThemePalette
 from src.ui_shared.screens import SCREEN_TO_NAV_KEY, SIDEBAR_NAV_SPECS
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
@@ -165,6 +166,14 @@ class _BrandHeader(QWidget):
         super().mousePressEvent(event)
 
 
+class _OperatorTray(QWidget):
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.fillRect(event.rect(), QColor(ThemePalette.main_bg()))
+        painter.fillRect(0, 0, self.width(), BORDER_WIDTH, QColor(INK))
+        painter.end()
+
+
 class Sidebar(QWidget):
     """Persistent left navigation sidebar with Brand Logo, Nav Links, and Operator Status."""
 
@@ -216,9 +225,9 @@ class Sidebar(QWidget):
         root.addStretch(1)
 
         # 3. Operator Status Card at bottom (preserves xp_label, pct_label, streak_label names)
-        status_wrap = QWidget(self)
+        status_wrap = _OperatorTray(self)
         status_outer = QVBoxLayout(status_wrap)
-        status_outer.setContentsMargins(14, 10, 14, 16)
+        status_outer.setContentsMargins(14, 10 + BORDER_WIDTH, 14, 16)
 
         status_card = NeoCard(
             status_wrap,
@@ -232,10 +241,14 @@ class Sidebar(QWidget):
 
         top_row = QHBoxLayout()
         top_row.setContentsMargins(0, 0, 0, 0)
-        self.level_label = QLabel("LEVEL 1", status_card)
+        self.level_label = QLabel("OPERATOR LVL 1", status_card)
         self.level_label.setFont(QtFonts.label_eyebrow())
         self.pct_label = QLabel("0%", status_card)
         self.pct_label.setFont(QtFonts.mono_sm())
+        self.pct_label.setStyleSheet(
+            f"background-color: {PRIMARY_YELLOW}; color: {ON_PRIMARY_YELLOW}; "
+            f"border: {BORDER_WIDTH}px solid {INK}; padding: 1px 4px;"
+        )
         top_row.addWidget(self.level_label)
         top_row.addStretch(1)
         top_row.addWidget(self.pct_label)
@@ -273,7 +286,7 @@ class Sidebar(QWidget):
         current_streak: int,
     ) -> None:
         pct = int(round(progress_percentage))
-        self.level_label.setText(f"LEVEL {level}")
+        self.level_label.setText(f"OPERATOR LVL {level}")
         self.pct_label.setText(f"{pct}%")
         self.xp_bar.set_progress(progress_percentage)
         self.xp_label.setText(format_xp(total_xp))
