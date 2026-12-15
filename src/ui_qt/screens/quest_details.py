@@ -244,9 +244,8 @@ class QuestDetailsScreen(BaseScreen):
         self._compact_meta = is_compact_detail_layout(effective_width)
 
         back_label = (
-            "<- BACK TO DASHBOARD"
-            if self.return_to == "dashboard"
-            else "<- BACK TO TIMELINE" if self.return_to == "timeline"
+            f"<- BACK TO {self.return_to.upper()}"
+            if self.return_to in ("dashboard", "timeline", "statistics")
             else "<- BACK TO QUEST MANAGEMENT"
         )
         layout.addWidget(
@@ -1001,7 +1000,7 @@ class QuestDetailsScreen(BaseScreen):
             self.app.show_toast(str(exc), kind="error")
 
     def _go_back(self) -> None:
-        if self.return_to in ("dashboard", "timeline"):
+        if self.return_to in ("dashboard", "timeline", "statistics"):
             self.app.navigate(self.return_to)
         elif self.quest_type == "History":
             self.app.navigate("quests", tab="history")

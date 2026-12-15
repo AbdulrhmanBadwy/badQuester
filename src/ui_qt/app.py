@@ -110,6 +110,7 @@ class QtBadQuesterApp(QMainWindow):
         self.refresh_shell_status()
         self.navigate("dashboard")
         self._interactive = False
+        self._archive_retry_pending = False
         self._briefing_timer = QTimer(self)
         self._briefing_timer.setSingleShot(True)
         self._briefing_timer.timeout.connect(self.check_startup_notifications)
@@ -123,23 +124,33 @@ class QtBadQuesterApp(QMainWindow):
         now = datetime.now()
         tomorrow = datetime.combine(now.date() + timedelta(days=1), datetime.min.time())
         self._midnight.start(int((tomorrow - now).total_seconds() * 1000) + 50)
-        if now.date() != self._local_day:
+        rollover = now.date() != self._local_day
+        if rollover or self._archive_retry_pending:
             self._local_day = now.date()
-            self._process_calendar_change(self._local_day, rollover=True)
+            self._process_calendar_change(self._local_day, rollover=rollover)
 
     def _process_calendar_change(self, today: date, *, rollover: bool = False) -> None:
         """Refresh from the committed snapshot, leaving any open quest form intact."""
-        try:
-            archive = self.quest_service.run_monthly_archive(today) if self._interactive else None
-            if rollover or archive is not None:
-                self.router.invalidate_all()
+        archive = None
+        if self._interactive:
+            try:
+                archive = self.quest_service.run_monthly_archive(today)
+            except QuestServiceError as exc:
+                self._archive_retry_pending = True
+                self.show_toast(str(exc), kind="error", title="Couldn’t update monthly quests")
+            else:
+                self._archive_retry_pending = False
+
+        if rollover or archive is not None:
+            self.router.invalidate_all()
+            try:
                 if self.current_screen_name == "quest_form":
                     self.refresh_shell_status()
                 else:
                     self.refresh_current_screen()
-        except QuestServiceError as exc:
-            self.show_toast(str(exc), kind="error", title="Couldn’t update monthly quests")
-            return
+            except QuestServiceError as exc:
+                self.show_toast(str(exc), kind="error", title="Couldn’t refresh your data")
+                return
         if archive and archive.count:
             noun = "quest" if archive.count == 1 else "quests"
             self.show_toast(

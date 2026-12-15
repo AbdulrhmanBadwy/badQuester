@@ -33,6 +33,25 @@ class TestQtStatisticsScreen(QtAppTestCase):
         screen.findChild(NeoButton, "focusAction").click()
         self.assertEqual(self.app.current_screen_name, "quest_details")
         self.assertEqual(self.app.screens["quest_details"].quest_id, daily.id)
+        details = self.app.screens["quest_details"]
+        next(b for b in details.findChildren(NeoButton) if b.text() == "<- BACK TO STATISTICS").click()
+        self.assertEqual(self.app.current_screen_name, "statistics")
+
+    def test_new_quest_returns_to_statistics_on_cancel_and_save(self) -> None:
+        self.app.show()
+        self.app.navigate("statistics")
+        screen = self.app.screens["statistics"]
+        screen.findChild(NeoButton, "focusAction").click()
+        self.assertEqual(self.app.current_screen_name, "quest_form")
+        form = self.app.screens["quest_form"]
+        next(b for b in form.findChildren(NeoButton) if b.text() == "<- BACK TO STATISTICS").click()
+        self.assertEqual(self.app.current_screen_name, "statistics")
+
+        screen.findChild(NeoButton, "focusAction").click()
+        form.title_edit.setText("Read chapter one")
+        form._handle_save()
+        self.assertEqual(self.app.current_screen_name, "statistics")
+        self.assertEqual(screen._last_summary.review.focus.title, "Read chapter one")
 
     def test_dashboard_fits_both_themes_and_aligns_saturday_first(self) -> None:
         then = datetime.now() - timedelta(days=12)

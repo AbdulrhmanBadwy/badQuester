@@ -50,6 +50,36 @@ class TestQtMonthlyArchive(QtAppTestCase):
             self.app._check_day()
             self.assertFalse(self.quest_service.get_quest(q.id).is_archived)
 
+    def test_failed_rollover_refreshes_and_retries_on_same_day_activation(self) -> None:
+        from PySide6.QtCore import QEvent
+
+        self.app.show()
+        self.app.start_interactive_session()
+        quest = self.quest_service.create_quest("Current", "Reading", "Easy")
+        self.app.refresh_current_screen()
+        next_month = (date.today().replace(day=28) + timedelta(days=4)).replace(day=1)
+        with patch("src.ui_qt.app.datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime.combine(next_month, datetime.min.time())
+            router = self.app.router
+            with (
+                patch.object(self.storage, "_atomic_write", side_effect=StorageError("disk full")),
+                patch.object(router, "invalidate_all", wraps=router.invalidate_all) as invalidate,
+                patch.object(self.app, "refresh_current_screen", wraps=self.app.refresh_current_screen) as refresh,
+            ):
+                self.app._check_day()
+                invalidate.assert_called_once()
+                refresh.assert_called_once()
+            self.assertEqual(self.app._local_day, next_month)
+            self.assertIn("disk full", self.app.toast.text)
+            self.assertFalse(self.quest_service.get_quest(quest.id).is_archived)
+
+            service = self.quest_service
+            with patch.object(service, "run_monthly_archive", wraps=service.run_monthly_archive) as run:
+                self.qapp.sendEvent(self.app, QEvent(QEvent.Type.WindowActivate))
+                self.assertTrue(service.get_quest(quest.id).is_archived)
+                self.qapp.sendEvent(self.app, QEvent(QEvent.Type.WindowActivate))
+                run.assert_called_once_with(next_month)
+
     def test_toggle_persists_disabled_and_rolls_back_on_error(self) -> None:
         self.app.show()
         self.app.navigate("settings")

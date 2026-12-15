@@ -249,7 +249,7 @@ class QuestFormScreen(BaseScreen):
         # Back Bar
         layout.addWidget(
             NeoButton(
-                "<- CANCEL & RETURN",
+                "<- BACK TO STATISTICS" if self.return_to == "statistics" else "<- CANCEL & RETURN",
                 container,
                 command=self._navigate_back,
                 variant="secondary",
@@ -941,7 +941,6 @@ class QuestFormScreen(BaseScreen):
                     self.app.show_toast(
                         dq.title, title="Daily quest created",
                     )
-                    target_tab = "daily"
                 else:
                     quest = self.app.quest_service.create_quest(
                         title=title,
@@ -956,12 +955,7 @@ class QuestFormScreen(BaseScreen):
                     self.app.show_toast(
                         quest.title, title="Quest created",
                     )
-                    target_tab = "normal"
-
-                if self.return_to in ("dashboard", "timeline"):
-                    self.app.navigate(self.return_to)
-                else:
-                    self.app.navigate("quests", tab=target_tab)
+                self._navigate_back()
             else:
                 assert self.quest_id is not None
                 if self.quest_type == "Daily":
@@ -1006,7 +1000,7 @@ class QuestFormScreen(BaseScreen):
                 quest_id=self.quest_id,
                 return_to=self.details_origin,
             )
-        elif self.return_to in ("dashboard", "timeline"):
+        elif self.return_to in ("dashboard", "timeline", "statistics"):
             self.app.navigate(self.return_to)
         else:
             tab = "daily" if self.quest_type == "Daily" else "normal"
