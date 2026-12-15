@@ -18,21 +18,13 @@ from src.services import (
     StreakService,
     XPService,
 )
+from src.ui_qt import screens
 from src.ui_qt.assets import load_icon
 from src.ui_qt.components import NeoModal, NeoToast, Sidebar, TopHeader
 from src.ui_qt.live_reload import DataFileWatcher
 from src.ui_qt.platform.windows import release_app_mutex
 from src.ui_qt.router import ScreenRouter
-from src.ui_qt.screens import (
-    AchievementsScreen,
-    BaseScreen,
-    DashboardScreen,
-    QuestDetailsScreen,
-    QuestFormScreen,
-    QuestsScreen,
-    SettingsScreen,
-    StatisticsScreen,
-)
+from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts, ThemeManager
 from src.ui_shared.actions import ActionOutcome, QuestActions
 from src.ui_shared.app_identity import APP_NAME
@@ -102,8 +94,8 @@ class QtBadQuesterApp(QMainWindow):
         self._last_shell_token: tuple[object, ...] | None = None
         self._last_state_token: tuple[object, ...] | None = None
 
+        self._modal: NeoModal | None = None
         self._build_layout()
-        self.modal = NeoModal(self)
 
         self._file_watcher: DataFileWatcher | None = None
         if enable_file_watcher and self._data_file_path is not None:
@@ -163,21 +155,23 @@ class QtBadQuesterApp(QMainWindow):
             self.toast.position_overlay()
 
     def _register_screens(self) -> None:
-        ported: dict[str, type[BaseScreen]] = {
-            "dashboard": DashboardScreen,
-            "quests": QuestsScreen,
-            "quest_form": QuestFormScreen,
-            "quest_details": QuestDetailsScreen,
-            "statistics": StatisticsScreen,
-            "achievements": AchievementsScreen,
-            "settings": SettingsScreen,
+        factories = {
+            "dashboard": lambda: screens.DashboardScreen(self, self.router),
+            "quests": lambda: screens.QuestsScreen(self, self.router),
+            "quest_form": lambda: screens.QuestFormScreen(self, self.router),
+            "quest_details": lambda: screens.QuestDetailsScreen(self, self.router),
+            "statistics": lambda: screens.StatisticsScreen(self, self.router),
+            "achievements": lambda: screens.AchievementsScreen(self, self.router),
+            "settings": lambda: screens.SettingsScreen(self, self.router),
         }
         for spec in SCREEN_REGISTRY:
-            screen_cls = ported[spec.key]
-            self.router.register(
-                spec.key,
-                lambda cls=screen_cls: cls(self, self.router),
-            )
+            self.router.register(spec.key, factories[spec.key])
+
+    @property
+    def modal(self) -> NeoModal:
+        if self._modal is None:
+            self._modal = NeoModal(self)
+        return self._modal
 
     @property
     def current_screen_name(self) -> str:
@@ -395,7 +389,7 @@ class QtBadQuesterApp(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         # Adjustment 3b: cancel any open NeoModal and exit its local QEventLoop cleanly first
-        if self.modal.is_open:
+        if self._modal is not None and self._modal.is_open:
             self.modal.cancel()
         if self._file_watcher is not None:
             self._file_watcher.stop()

@@ -55,10 +55,6 @@ def run_qt(
         qt_app = existing_app  # type: ignore[assignment]
 
     qt_app.setApplicationName(APP_NAME)
-    QtFonts.init_fonts()
-    app_icon = load_icon("icons", "badquester.ico")
-    if not app_icon.isNull():
-        qt_app.setWindowIcon(app_icon)
 
     # 3. Single-instance QLocalServer focus handoff + Win32 AppMutex
     guard: SingleInstanceGuard | None = None
@@ -67,6 +63,12 @@ def run_qt(
         if guard.forward_to_primary():
             return 0
         guard.listen()
+
+    # Secondary launches only hand off focus and never need UI assets.
+    QtFonts.init_fonts()
+    app_icon = load_icon("icons", "badquester.ico")
+    if not app_icon.isNull():
+        qt_app.setWindowIcon(app_icon)
 
     # 4. Validate and load data.json safely (never overwrites corrupted data)
     error_body = load_storage_error()
