@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.models import DIFFICULTY_XP, QUEST_CATEGORIES, allocate_subtask_xp
+from src.models import DIFFICULTY_XP, QUEST_CATEGORIES, allocate_subtask_xp, validate_optional_iso_date
 from src.services import QuestServiceError
 from src.ui_qt.components import (
     AutoGrowPlainTextEdit,
@@ -122,6 +122,8 @@ class QuestFormScreen(BaseScreen):
 
         self.error_panel: _BorderedBox | None = None
         self.error_label: QLabel | None = None
+        self.field_errors: dict[NeoLineEdit, QLabel] = {}
+        self._show_errors = False
         self.title_edit: NeoLineEdit | None = None
         self.description_edit: NeoPlainTextEdit | None = None
         self.category_combo: NeoComboBox | None = None
@@ -163,6 +165,7 @@ class QuestFormScreen(BaseScreen):
             self._subtask_values = [ed.toPlainText() for ed in self.subtask_inputs]
 
     def on_show(self, **context: object) -> None:
+        self._show_errors = False
         mode = context.get("mode", "create")
         self.mode = mode if mode in ("create", "edit") else "create"
 
@@ -199,7 +202,7 @@ class QuestFormScreen(BaseScreen):
                     dq = self.app.quest_service.get_daily_quest(self.quest_id)
                     if not dq.is_active:
                         self.app.show_toast(
-                            "Inactive daily quests must be reactivated before editing.",
+                            "Reactivate this daily quest to edit it.",
                             kind="error",
                         )
                         self._navigate_back()
@@ -225,6 +228,7 @@ class QuestFormScreen(BaseScreen):
 
     def _render_form(self, *, viewport_width: int | None = None) -> None:
         self.scroll.clear_content()
+        self.field_errors.clear()
         self.subtask_inputs.clear()
         self._subtask_xp_badges.clear()
         self.subtasks_container = None
@@ -281,11 +285,12 @@ class QuestFormScreen(BaseScreen):
                 )
             )
 
-        # Validation Error Banner (hidden until validation fails)
+        # Reserve the page banner for failures unrelated to a specific field.
         self.error_panel = _BorderedBox(ERROR_BG, container, padx=14, pady=10)
         ep_layout = QHBoxLayout(self.error_panel)
         ep_layout.setContentsMargins(0, 0, 0, 0)
         self.error_label = QLabel("", self.error_panel)
+        self.error_label.setTextFormat(Qt.TextFormat.PlainText)
         self.error_label.setFont(QtFonts.label_md())
         self.error_label.setStyleSheet(f"color: {ON_ERROR_BG}; background: transparent;")
         self.error_label.setWordWrap(True)
@@ -345,6 +350,7 @@ class QuestFormScreen(BaseScreen):
         self.title_edit = NeoLineEdit(self._title_value, sec1, placeholder="e.g. Ship API v2 Rate Limiter")
         self.title_edit.setFont(QtFonts.body_lg())
         s1.addWidget(self.title_edit)
+        self._add_field_error(self.title_edit, s1)
 
         title_hint = QLabel("Required. Keep mission titles clear and action-oriented.", sec1)
         title_hint.setFont(QtFonts.body_sm())
@@ -486,6 +492,7 @@ class QuestFormScreen(BaseScreen):
                 save_text,
                 container,
                 command=self._handle_save,
+                click_sound=None,
                 variant="primary",
                 shadow_offset=4,
                 padx=22,
@@ -494,6 +501,7 @@ class QuestFormScreen(BaseScreen):
         )
         layout.addLayout(actions_row)
         layout.addStretch(1)
+        self._refresh_errors()
 
     def _build_timeline_section(self, container: QWidget, layout: QVBoxLayout) -> None:
         sec3 = NeoCard(container, bg=CARD_BG, padding=22)
@@ -543,6 +551,7 @@ class QuestFormScreen(BaseScreen):
         s_btns.addStretch(1)
         s_col.addWidget(sl)
         s_col.addWidget(self.start_date_edit)
+        self._add_field_error(self.start_date_edit, s_col)
         s_col.addLayout(s_btns)
 
         # Deadline
@@ -582,6 +591,7 @@ class QuestFormScreen(BaseScreen):
         d_btns.addStretch(1)
         d_col.addWidget(dl)
         d_col.addWidget(self.deadline_edit)
+        self._add_field_error(self.deadline_edit, d_col)
         d_col.addLayout(d_btns)
 
         if self._compact_cls:
@@ -612,6 +622,7 @@ class QuestFormScreen(BaseScreen):
                 "+ ADD SUBTASK",
                 sec4,
                 command=lambda: self.add_subtask_row("", focus=True),
+                click_sound=None,
                 variant="yellow_hover",
                 padx=12,
                 pady=5,
@@ -666,6 +677,7 @@ class QuestFormScreen(BaseScreen):
         self._rebuild_subtask_rows()
         self._update_xp_preview()
         if 0 <= target_idx < len(self.subtask_inputs):
+            play_ui_sound("click")
             target = self.subtask_inputs[target_idx]
             if focus:
                 target.moveCursor(QTextCursor.MoveOperation.End)
@@ -677,6 +689,7 @@ class QuestFormScreen(BaseScreen):
         self._sync_subtask_values_from_widgets()
         if 0 <= index < len(self._subtask_values):
             del self._subtask_values[index]
+            play_ui_sound("delete")
             self._rebuild_subtask_rows()
             self._update_xp_preview()
 
@@ -756,6 +769,7 @@ class QuestFormScreen(BaseScreen):
                 "X",
                 self.subtasks_container,
                 command=lambda i=idx: self.remove_subtask_row(i),
+                click_sound=None,
                 variant="destructive",
                 padx=10,
                 pady=6,
@@ -823,14 +837,47 @@ class QuestFormScreen(BaseScreen):
                     "Easy = +10 XP · Medium = +25 XP · Hard = +50 XP (assigned automatically)."
                 )
 
-    def _show_validation_error(self, message: str) -> None:
-        play_ui_sound("error")
-        if self.error_panel is not None and self.error_label is not None:
-            self.error_label.setText(f"VALIDATION ERROR // {message}")
-            self.error_panel.setVisible(True)
-            self.scroll.scroll_to_top()
+    def _add_field_error(self, field: NeoLineEdit, layout: QVBoxLayout) -> None:
+        label = QLabel(field.parentWidget())
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(True)
+        label.setFont(QtFonts.body_sm())
+        label.setStyleSheet(
+            f"background: {ERROR_BG}; color: {ON_ERROR_BG}; border: {BORDER_WIDTH}px solid {INK};"
+            " border-radius: 0px; padding: 6px 10px;"
+        )
+        label.hide()
+        layout.addWidget(label)
+        self.field_errors[field] = label
+        field.textChanged.connect(self._refresh_errors)
+
+    def _refresh_errors(self) -> NeoLineEdit | None:
+        errors = {}
+        if self._show_errors:
+            if not self.title_edit.text().strip():
+                errors[self.title_edit] = "Give your quest a title, like “Read chapter 1”."
+            start, due = self.start_date_edit, self.deadline_edit
+            if start is not None and due is not None:
+                for field, name in ((start, "start date"), (due, "deadline")):
+                    try:
+                        validate_optional_iso_date(field.text(), name)
+                    except ValueError:
+                        errors[field] = f"Enter a valid {name} in YYYY-MM-DD format, like 2026-12-15."
+                if start not in errors and due not in errors:
+                    first, last = start.text().strip(), due.text().strip()
+                    if first and last and date.fromisoformat(last) < date.fromisoformat(first):
+                        errors[due] = f"Choose a deadline on or after {first}, or change the start date."
+        for field, label in self.field_errors.items():
+            message = errors.get(field, "")
+            if label.text() != message:
+                label.setText(message)
+                label.setVisible(bool(message))
+                field.setAccessibleDescription(message)
+        return next(iter(errors), None)
 
     def _handle_clear(self) -> None:
+        self._show_errors = False
+        self._refresh_errors()
         self._title_value = ""
         self._description_value = ""
         self._category_value = QUEST_CATEGORIES[0]
@@ -863,11 +910,17 @@ class QuestFormScreen(BaseScreen):
 
     def _handle_save(self) -> None:
         self._snapshot_form_values()
-        title = self._title_value
-        if not title or not title.strip():
-            self._show_validation_error("Quest title cannot be empty or whitespace only.")
+        self.error_panel.hide()
+        self._show_errors = True
+        invalid = self._refresh_errors()
+        if invalid is not None:
+            play_ui_sound("error")
+            invalid.setFocus()
+            self.scroll.content_layout.activate()
+            self.scroll.ensureWidgetVisible(invalid, 0, 110)
             return
 
+        title = self._title_value
         category = self._category_value
         difficulty = self._difficulty_value
         description = self._description_value.strip()
@@ -886,8 +939,7 @@ class QuestFormScreen(BaseScreen):
                     )
                     play_ui_sound("create_task")
                     self.app.show_toast(
-                        f"Daily quest '{dq.title}' created successfully.",
-                        kind="success",
+                        dq.title, title="Daily quest created",
                     )
                     target_tab = "daily"
                 else:
@@ -902,8 +954,7 @@ class QuestFormScreen(BaseScreen):
                     )
                     play_ui_sound("create_task")
                     self.app.show_toast(
-                        f"Quest '{quest.title}' saved to active roster.",
-                        kind="success",
+                        quest.title, title="Quest created",
                     )
                     target_tab = "normal"
 
@@ -922,8 +973,7 @@ class QuestFormScreen(BaseScreen):
                         description=description,
                     )
                     self.app.show_toast(
-                        f"Daily quest '{dq.title}' updated successfully.",
-                        kind="success",
+                        dq.title, title="Daily quest updated",
                     )
                 else:
                     quest = self.app.quest_service.edit_quest(
@@ -938,12 +988,15 @@ class QuestFormScreen(BaseScreen):
                     )
                     self.app.refresh_shell_status()
                     self.app.show_toast(
-                        f"Quest '{quest.title}' updated successfully.",
-                        kind="success",
+                        quest.title, title="Quest updated",
                     )
+                play_ui_sound("click")
                 self._navigate_back()
         except QuestServiceError as exc:
-            self._show_validation_error(str(exc))
+            play_ui_sound("error")
+            self.error_label.setText(f"Couldn’t save this quest. Your inputs are still here.\n{exc}")
+            self.error_panel.show()
+            self.scroll.scroll_to_top()
 
     def _navigate_back(self) -> None:
         if self.return_to == "quest_details" and self.quest_id is not None:
