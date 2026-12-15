@@ -12,9 +12,12 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
+    from PySide6.QtCore import QCoreApplication, QEvent
     from PySide6.QtWidgets import QApplication
     HAS_PYSIDE6 = True
 except ImportError:
+    QCoreApplication = None  # type: ignore[assignment]
+    QEvent = None  # type: ignore[assignment]
     QApplication = None  # type: ignore[assignment]
     HAS_PYSIDE6 = False
 
@@ -91,6 +94,8 @@ class QtAppTestCase(unittest.TestCase):
         if hasattr(self, "app") and self.app is not None:
             self.app.close()
             self.app.deleteLater()
+            if QCoreApplication is not None and QEvent is not None:
+                QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             self.qapp.processEvents()
         if hasattr(self, "_tmp_dir"):
             self._tmp_dir.cleanup()

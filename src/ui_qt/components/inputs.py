@@ -112,11 +112,12 @@ class AutoGrowPlainTextEdit(NeoPlainTextEdit):
         *,
         placeholder: str = "",
         min_lines: int = 1,
-        max_lines: int = 6,
+        max_lines: int = 10,
     ) -> None:
         super().__init__(text, parent, placeholder=placeholder)
         self._min_lines = max(1, int(min_lines))
         self._max_lines = max(self._min_lines, int(max_lines))
+        self.setTabChangesFocus(True)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -124,7 +125,9 @@ class AutoGrowPlainTextEdit(NeoPlainTextEdit):
         self._sync_height()
 
     def _sync_height(self) -> None:
-        line_count = max(self._min_lines, min(self._max_lines, int(self.document().lineCount())))
+        explicit_lines = self.toPlainText().count("\n") + 1
+        doc_lines = int(self.document().lineCount())
+        line_count = max(self._min_lines, min(self._max_lines, max(explicit_lines, doc_lines)))
         line_h = self.fontMetrics().lineSpacing()
         target_h = line_count * line_h + 18
         if self.height() != target_h:
@@ -132,8 +135,11 @@ class AutoGrowPlainTextEdit(NeoPlainTextEdit):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            mods = event.modifiers()
+            if mods & Qt.KeyboardModifier.ShiftModifier:
                 self.insertPlainText("\n")
+                return
+            if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier):
                 return
             self.newRowRequested.emit()
             return

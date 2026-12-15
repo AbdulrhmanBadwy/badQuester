@@ -29,6 +29,8 @@ from src.ui_qt.screens import (
     DashboardScreen,
     PlaceholderScreen,
     QuestDetailsScreen,
+    QuestFormScreen,
+    QuestsScreen,
     SettingsScreen,
     StatisticsScreen,
 )
@@ -168,10 +170,12 @@ class QtBadQuesterApp(QMainWindow):
     def _register_screens(self) -> None:
         ported: dict[str, type[BaseScreen]] = {
             "dashboard": DashboardScreen,
+            "quests": QuestsScreen,
+            "quest_form": QuestFormScreen,
             "quest_details": QuestDetailsScreen,
+            "statistics": StatisticsScreen,
             "achievements": AchievementsScreen,
             "settings": SettingsScreen,
-            "statistics": StatisticsScreen,
         }
         for spec in SCREEN_REGISTRY:
             screen_cls = ported.get(spec.key)
