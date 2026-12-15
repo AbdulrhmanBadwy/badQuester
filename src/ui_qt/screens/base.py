@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from PySide6.QtGui import QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from src.ui_qt.components.scroll import NeoScrollArea
+from src.ui_shared.palette import ThemePalette
 
 if TYPE_CHECKING:
     from src.ui_qt.app import QtBadQuesterApp
@@ -61,3 +63,10 @@ class BaseScreen(QWidget):
         """Respond to live Cream / Paper theme changes."""
         del mode
         self.update()
+        self.scroll.viewport().update()
+        self.scroll.content.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.fillRect(event.rect(), QColor(ThemePalette.main_bg()))
+        painter.end()

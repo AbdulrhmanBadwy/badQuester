@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.ui_qt.theme.fonts import QtFonts
+from src.ui_qt.theme.qss import build_combo_input_qss, build_line_input_qss
 from src.ui_shared.tokens import INK
 
 
@@ -73,6 +74,7 @@ class NeoLineEdit(QLineEdit):
     ) -> None:
         super().__init__(text, parent)
         self.setFont(QtFonts.body_md())
+        self.setStyleSheet(build_line_input_qss())
         if placeholder:
             self.setPlaceholderText(placeholder)
 
@@ -93,6 +95,7 @@ class NeoPlainTextEdit(QPlainTextEdit):
     ) -> None:
         super().__init__(text, parent)
         self.setFont(QtFonts.body_md())
+        self.setStyleSheet(build_line_input_qss())
         if placeholder:
             self.setPlaceholderText(placeholder)
 
@@ -189,6 +192,7 @@ class NeoComboBox(QComboBox):
     ) -> None:
         super().__init__(parent)
         self.setFont(QtFonts.label_md())
+        self.setStyleSheet(build_combo_input_qss())
         self.setView(QListView(self))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)

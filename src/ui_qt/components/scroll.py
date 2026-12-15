@@ -3,8 +3,19 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtGui import QColor, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
+
+from src.ui_shared.palette import ThemePalette
+
+
+class _ScrollContentWidget(QWidget):
+    """Scroll content canvas painting active Cream/Paper page background directly."""
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.fillRect(event.rect(), QColor(ThemePalette.main_bg()))
+        painter.end()
 
 
 class NeoScrollArea(QScrollArea):
@@ -27,7 +38,7 @@ class NeoScrollArea(QScrollArea):
         self.setProperty("role", "page")
         self.viewport().setProperty("role", "scroll-viewport")
 
-        self.content = QWidget(self)
+        self.content = _ScrollContentWidget(self)
         self.content.setProperty("role", "scroll-content")
         self.content_layout = QVBoxLayout(self.content)
         self.content_layout.setContentsMargins(padding, padding, padding, padding)
@@ -66,16 +77,21 @@ class NeoScrollArea(QScrollArea):
 
     def clear_content(self) -> None:
         """Remove and schedule deletion of all child widgets/items inside `content_layout`."""
-        while self.content_layout.count():
-            item = self.content_layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.setParent(None)
-                widget.deleteLater()
-            else:
-                sub = item.layout()
-                if sub is not None:
-                    self._clear_layout(sub)
+        self.content.setUpdatesEnabled(False)
+        try:
+            while self.content_layout.count():
+                item = self.content_layout.takeAt(0)
+                widget = item.widget()
+                if widget is not None:
+                    widget.hide()
+                    widget.setParent(None)
+                    widget.deleteLater()
+                else:
+                    sub = item.layout()
+                    if sub is not None:
+                        self._clear_layout(sub)
+        finally:
+            self.content.setUpdatesEnabled(True)
 
     @classmethod
     def _clear_layout(cls, layout) -> None:
@@ -83,6 +99,7 @@ class NeoScrollArea(QScrollArea):
             item = layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                widget.hide()
                 widget.setParent(None)
                 widget.deleteLater()
             else:

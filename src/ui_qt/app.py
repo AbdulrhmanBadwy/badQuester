@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
 
 from src.services import (
@@ -209,13 +209,24 @@ class QtBadQuesterApp(QMainWindow):
     # ------------------------------------------------------------------
 
     def apply_theme_preference(self, mode: str) -> None:
-        """Apply 'cream' (#FAF7F0) or 'paper' (#FFFFFF) live via dynamic QSS."""
+        """Apply 'cream' (#FAF7F0) or 'paper' (#FFFFFF) live without rebuilding screens."""
+        previously_clean = list(self.router._cache_tokens.keys())
         normalized = self.theme_manager.apply(mode)
-        self._last_shell_token = None
-        self.router.invalidate_all()
         for screen in self.router.screens.values():
             screen.apply_theme(normalized)
-        self.refresh_current_screen()
+        state_tok = self.quest_service.get_state_token()
+        self._last_state_token = state_tok
+        self._last_shell_token = build_shell_cache_token(state_tok)
+        for name in previously_clean:
+            self.router.mark_clean(name)
+        if self.current_screen_name:
+            self.router.mark_clean(self.current_screen_name)
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.fillRect(event.rect(), QColor(ThemePalette.main_bg()))
+        painter.end()
 
     # ------------------------------------------------------------------
     # Navigation, Caching, Live Reload & Shell Status

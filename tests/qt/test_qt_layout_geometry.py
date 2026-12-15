@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+import time
 import unittest
+from unittest.mock import patch
 
 from src.models import DIFFICULTY_XP, QUEST_CATEGORIES
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase, pump_until
 
 if HAS_PYSIDE6:
-    from PySide6.QtGui import QFont
+    from PySide6.QtGui import QFont, QFontDatabase
     from PySide6.QtWidgets import QVBoxLayout, QWidget
 
     from src.ui_qt.components import AutoGrowPlainTextEdit, NeoCard
@@ -21,6 +23,115 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 class TestQtLayoutGeometry(QtAppTestCase):
     """Prevents layout regressions across text clipping, grid stretching, and narrow viewports."""
+
+    def test_theme_switch_preserves_cached_screens_and_updates_canvas_in_place(self) -> None:
+        self.app.resize(1280, 800)
+        self.app.show()
+        self.qapp.processEvents()
+
+        screen_names = ("dashboard", "quests", "achievements", "settings")
+        screens = {}
+        for name in screen_names:
+            self.app.navigate(name)
+            self.qapp.processEvents()
+            screens[name] = self.app.screens[name]
+
+        refresh_calls: dict[str, int] = {name: 0 for name in screen_names}
+        for name, screen in screens.items():
+            original_refresh = screen.refresh
+
+            def tracked_refresh(
+                *args: object,
+                _name: str = name,
+                _refresh=original_refresh,
+                **kwargs: object,
+            ) -> None:
+                refresh_calls[_name] += 1
+                _refresh(*args, **kwargs)
+
+            screen.refresh = tracked_refresh  # type: ignore[method-assign]
+
+        settings = screens["settings"]
+        original_theme_cards = dict(settings.theme_cards)
+        router_geometry = self.app.router.geometry()
+
+        for mode, expected_color in (("paper", "#FFFFFF"), ("cream", "#FAF7F0")):
+            self.quest_service.update_preferences(theme_preference=mode)
+            started = time.perf_counter()
+            self.app.apply_theme_preference(mode)
+            self.qapp.processEvents()
+            elapsed_ms = (time.perf_counter() - started) * 1000
+
+            self.assertLess(elapsed_ms, 50.0, f"{mode} theme switch took {elapsed_ms:.1f} ms")
+            self.assertEqual(self.app.theme_manager.mode, mode)
+            self.assertEqual(self.app.router.geometry(), router_geometry)
+            for name, screen in screens.items():
+                self.assertIs(self.app.screens[name], screen)
+                self.assertEqual(refresh_calls[name], 0, f"{name} refreshed during theme switch")
+
+            settings = screens["settings"]
+            self.assertIs(settings.theme_cards["cream"], original_theme_cards["cream"])
+            self.assertIs(settings.theme_cards["paper"], original_theme_cards["paper"])
+            selected = settings.theme_cards[mode]
+            self.assertEqual(selected._status_badge.text, "ACTIVE")
+
+            page_image = self.app.router.currentWidget().grab().toImage()
+            self.assertEqual(page_image.pixelColor(2, 2).name().upper(), expected_color)
+
+            for name in screen_names:
+                self.app.navigate(name)
+                self.qapp.processEvents()
+                self.assertIs(self.app.screens[name], screens[name])
+                self.assertEqual(refresh_calls[name], 0, f"{name} cache invalidated after {mode}")
+
+    def test_bundled_font_fast_path_does_not_enumerate_system_families(self) -> None:
+        from src.ui_qt.theme.fonts import QtFonts
+
+        original_state = (
+            QtFonts._initialized,
+            list(QtFonts._loaded_font_ids),
+            QtFonts.headline_family,
+            QtFonts.body_family,
+            QtFonts.mono_family,
+            dict(QtFonts._role_cache),
+        )
+        try:
+            QtFonts._initialized = False
+            QtFonts._loaded_font_ids = []
+            with (
+                patch(
+                    "src.ui_qt.theme.fonts.resolve_font_paths",
+                    return_value=(Path("headline.ttf"), Path("body.ttf"), Path("mono.ttf")),
+                ),
+                patch.object(QFontDatabase, "addApplicationFont", side_effect=(1, 2, 3)),
+                patch.object(
+                    QFontDatabase,
+                    "applicationFontFamilies",
+                    side_effect=(("Space Grotesk",), ("Plus Jakarta Sans",), ("JetBrains Mono",)),
+                ),
+                patch.object(
+                    QFontDatabase,
+                    "families",
+                    side_effect=AssertionError("system font enumeration must be skipped"),
+                ) as families,
+            ):
+                QtFonts.init_fonts()
+
+            self.assertEqual(QtFonts.headline_family, "Space Grotesk")
+            self.assertEqual(QtFonts.body_family, "Plus Jakarta Sans")
+            self.assertEqual(QtFonts.mono_family, "JetBrains Mono")
+            families.assert_not_called()
+        finally:
+            (
+                QtFonts._initialized,
+                QtFonts._loaded_font_ids,
+                QtFonts.headline_family,
+                QtFonts.body_family,
+                QtFonts.mono_family,
+                role_cache,
+            ) = original_state
+            QtFonts._role_cache.clear()
+            QtFonts._role_cache.update(role_cache)
 
     def test_autogrow_subtask_never_clips_across_lines_wraps_and_dpi_font_scales(self) -> None:
         self.app.resize(1280, 800)

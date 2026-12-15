@@ -142,18 +142,26 @@ class _ThemeOptionPanel(_BorderedPanel):
         top.addWidget(title)
         top.addStretch(1)
 
-        badge = NeoBadge(
+        self._status_badge = NeoBadge(
             "ACTIVE" if selected else "SELECT",
             self,
             variant="white" if selected else "neutral",
         )
-        top.addWidget(badge)
+        top.addWidget(self._status_badge)
         layout.addLayout(top)
 
         desc = QLabel(desc_txt, self)
         desc.setFont(QtFonts.body_sm())
         desc.setWordWrap(True)
         layout.addWidget(desc)
+
+    def set_selected(self, selected: bool) -> None:
+        self._bg = PRIMARY_YELLOW if selected else SECONDARY_BG
+        self._status_badge.set_badge(
+            "ACTIVE" if selected else "SELECT",
+            variant="white" if selected else "neutral",
+        )
+        self.update()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
@@ -203,6 +211,11 @@ class SettingsScreen(BaseScreen):
 
     def cache_key(self, **_context: object) -> tuple[object, ...]:
         return (is_compact_detail_layout(self.scroll.viewport_width()),)
+
+    def apply_theme(self, mode: str) -> None:
+        for key, panel in self.theme_cards.items():
+            panel.set_selected(key == mode)
+        super().apply_theme(mode)
 
     def on_show(self, **_context: object) -> None:
         self._compact = is_compact_detail_layout(self.scroll.viewport_width())

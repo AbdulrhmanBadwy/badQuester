@@ -6,10 +6,13 @@ from PySide6.QtGui import QFont, QFontDatabase
 
 from src.ui_shared.assets import resolve_font_paths
 from src.ui_shared.typography import (
+    BODY_FALLBACKS,
     DEFAULT_BODY_FAMILY,
     DEFAULT_HEADLINE_FAMILY,
     DEFAULT_MONO_FAMILY,
     FONT_ROLES,
+    HEADLINE_FALLBACKS,
+    MONO_FALLBACKS,
     resolve_families,
 )
 
@@ -42,13 +45,21 @@ class QtFonts:
         if cls._initialized:
             return
 
+        bundled_families: list[str] = []
         for font_path in resolve_font_paths():
             font_id = QFontDatabase.addApplicationFont(str(font_path))
             if font_id >= 0:
                 cls._loaded_font_ids.append(font_id)
+                bundled_families.extend(QFontDatabase.applicationFontFamilies(font_id))
 
-        available = QFontDatabase.families()
-        resolved = resolve_families(available)
+        resolved = resolve_families(bundled_families)
+        # Only enumerate all OS DirectWrite fonts (~350 ms cold cost) if a bundled face is missing
+        if (
+            resolved.headline.lower() != HEADLINE_FALLBACKS[0].lower()
+            or resolved.body.lower() != BODY_FALLBACKS[0].lower()
+            or resolved.mono.lower() != MONO_FALLBACKS[0].lower()
+        ):
+            resolved = resolve_families(QFontDatabase.families())
         cls.headline_family = resolved.headline
         cls.body_family = resolved.body
         cls.mono_family = resolved.mono
