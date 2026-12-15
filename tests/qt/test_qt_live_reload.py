@@ -56,7 +56,7 @@ class TestQtLiveReload(QtAppTestCase):
         self.assertTrue(updated, "Expected shell status to refresh even while on quest_form")
         # Adjustment 3a: quest_form.refresh() MUST NOT be called, and a non-destructive toast appears
         self.assertEqual(refresh_calls, [])
-        self.assertIn("unsaved form inputs were preserved", self.app.toast.text)
+        self.assertIn("unsaved edits are still here", self.app.toast.text)
 
 
 if __name__ == "__main__":

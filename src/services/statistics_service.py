@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from src.models.daily_quest import DailyQuest
 from src.models.quest import DIFFICULTY_XP, QUEST_CATEGORIES
 from src.services.achievement_service import AchievementService, AchievementSummary
+from src.services.progress_review import ProgressReview, build_review
 from src.services.quest_service import QuestServiceError
 from src.services.streak_service import StreakInfo, StreakService
 from src.services.xp_service import LevelProgress, XPService
@@ -67,6 +69,7 @@ class StatisticsSummary:
     completions_by_category: dict[str, int]
     completions_by_difficulty: dict[str, int]
     recent_activity: list[ActivityItem]
+    review: ProgressReview
     xp_last_7_days: int = 0
     completion_rate: float = 0.0
     completions_last_30_days: int = 0
@@ -363,6 +366,13 @@ class StatisticsService:
 
         xp_events = cls._collect_xp_events(data)
         task_dates = cls._collect_task_completion_dates(data)
+        counts = Counter(task_dates)
+        xp_by_date: Counter[date] = Counter()
+        for day, amount in xp_events:
+            xp_by_date[day] += amount
+        active_dates = set(StreakService.collect_unique_completion_dates(
+            data.quest_history, data.daily_completions, data.quests
+        ))
         cutoff_7d = ref_today - timedelta(days=6)
         cutoff_30d = ref_today - timedelta(days=29)
         xp_last_7_days = sum(
@@ -383,6 +393,7 @@ class StatisticsService:
         best_streak_label = cls.calculate_best_streak_label(data)
 
         return StatisticsSummary(
+            review=build_review(data, ref_today, counts, xp_by_date, active_dates),
             level_progress=level_progress,
             streak=streak_info,
             active_normal_quests_count=len(active_non_archived_quests),

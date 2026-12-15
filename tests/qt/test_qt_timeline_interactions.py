@@ -11,10 +11,12 @@ from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase
 
 if HAS_PYSIDE6:
     from PySide6.QtCore import QEvent, QPoint, Qt
+    from PySide6.QtGui import QColor
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QLabel
     from src.ui_qt.components import NeoBadge
     from src.ui_qt.components.calendar_grid import ScheduleCanvas
+    from src.ui_shared.tokens import INK, PRIMARY_YELLOW
 
     LEFT = Qt.MouseButton.LeftButton
 
@@ -68,11 +70,14 @@ class TestScheduleGestures(QtAppTestCase):
     def test_month_crosses_year_and_week_continuation_moves_whole_span(self) -> None:
         self.seed()
         grid = self.s.grid
-        self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 3 * DAY].center(),
+        start = QPoint(grid.cells[MON].center().x(), grid.bars[0][0].center().y())
+        self.drag(grid, start, grid.cells[MON + 3 * DAY].center(),
                   (MON + 3 * DAY, MON + 4 * DAY))
         grid = self.s.grid
-        self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 4 * DAY].center(),
+        start = QPoint(grid.cells[MON + 3 * DAY].center().x(), grid.bars[0][0].center().y())
+        self.drag(grid, start, grid.cells[MON + 4 * DAY].center(),
                   (MON + 4 * DAY, MON + 5 * DAY))
+        self.assertEqual(self.app.toast.text, "QUEST MOVED\nPublish\nJAN 01 – JAN 02, 2027 · 2 days")
         self.s.select("Week", MON)
         self.assertEqual(self.s.visible_range, (MON - 2 * DAY, MON + 4 * DAY))
         self.assertTrue(self.s.grid.lanes[0][1].continues_right)
@@ -81,8 +86,86 @@ class TestScheduleGestures(QtAppTestCase):
         self.qapp.processEvents()
         grid = self.s.grid
         self.assertTrue(grid.bars[0][1].continues_left)
+        # The visible continuation is the second day, so it lands on the drop date.
         self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 9 * DAY].center(),
-                  (MON + 9 * DAY, MON + 10 * DAY))
+                  (MON + 8 * DAY, MON + 9 * DAY))
+
+    def test_middle_day_stays_under_pointer_in_all_views(self) -> None:
+        self.seed(first=MON, last=MON + 2 * DAY)
+        for i, view in enumerate(("Month", "Week", "Gantt")):
+            self.s.select(view, MON)
+            self.qapp.processEvents()
+            canvas = self.s.chart if view == "Gantt" else self.s.grid
+            start = canvas.bars[0][0].center()
+            if view == "Gantt":
+                end = QPoint(canvas.x_for(4) + 1, start.y())
+            else:
+                end = canvas.cells[MON + (i + 2) * DAY].center()
+            self.drag(canvas, start, end, (MON + (i + 1) * DAY, MON + (i + 3) * DAY))
+
+    def test_calendar_resize_wraps_and_clamps_to_one_day(self) -> None:
+        self.seed(selected=MON + 4 * DAY)
+        grid = self.s.grid
+        bar = grid.bars[0][0]
+        self.drag(grid, QPoint(bar.right() - 2, bar.center().y()),
+                  grid.cells[MON + 6 * DAY].center(), (MON, MON + 6 * DAY))
+        self.assertEqual(self.app.toast.text,
+                         "DURATION UPDATED\nPublish\nDEC 28, 2026 – JAN 03, 2027 · 2 days → 7 days")
+        grid = self.s.grid
+        bar, span = grid.bars[0]
+        self.assertEqual(grid.operation(bar.topRight(), bar, span), "move")
+        self.drag(grid, QPoint(bar.left() + 2, bar.center().y()),
+                  grid.cells[MON + 7 * DAY].center(), (MON + 6 * DAY, MON + 6 * DAY))
+        self.s.select("Week", MON + 6 * DAY)
+        self.qapp.processEvents()
+        grid = self.s.grid
+        bar = grid.bars[0][0]
+        self.drag(grid, QPoint(bar.left() + 2, bar.center().y()),
+                  grid.cells[MON + 5 * DAY].center(), (MON + 5 * DAY, MON + 6 * DAY))
+
+    def test_drag_paints_square_preview_without_rebuilding(self) -> None:
+        self.seed(selected=MON + 4 * DAY)
+        for theme in ("paper", "cream"):
+            self.app.apply_theme_preference(theme)
+            self.qapp.processEvents()
+            grid = self.s.grid
+            bar = grid.bars[0][0]
+            start = QPoint(bar.right() - 2, bar.center().y())
+            target = grid.cells[MON + 6 * DAY].center()
+            QTest.mouseMove(grid, bar.center())
+            QTest.mouseMove(grid, start)
+            self.assertEqual(grid.cursor().shape(), Qt.CursorShape.SizeHorCursor, theme)
+            QTest.mousePress(grid, LEFT, pos=start)
+            with (patch.object(grid, "layout_bars") as layout,
+                  patch.object(self.s, "refresh") as refresh,
+                  patch.object(self.qapp, "setStyleSheet") as style,
+                  patch.object(self.storage, "save") as save):
+                QTest.mouseMove(grid, target)
+                self.assertEqual(len(grid._preview_bars), 2)
+                self.assertEqual(grid._label, "2026-12-28  –  2027-01-03    /    7 DAYS")
+                image = grid.grab().toImage()
+                scale = image.devicePixelRatio()
+
+                def pixel(point: QPoint) -> QColor:
+                    return image.pixelColor(int((point.x() + 0.5) * scale), int((point.y() + 0.5) * scale))
+
+                for rect in [*grid._preview_bars, grid._badge]:
+                    for corner in (rect.topLeft(), rect.topRight(), rect.bottomLeft(), rect.bottomRight()):
+                        self.assertEqual(pixel(corner), QColor(INK))
+                    self.assertEqual(pixel(rect.topLeft() + QPoint(1, 1)), QColor(INK))
+                    self.assertNotEqual(pixel(rect.topLeft() + QPoint(2, 2)), QColor(INK))
+                self.assertEqual(pixel(grid._badge.topLeft() + QPoint(3, 3)), QColor(PRIMARY_YELLOW))
+                self.assertLessEqual(grid.fontMetrics().horizontalAdvance(grid._label), grid._badge.width() - 4)
+                with patch.object(grid, "update") as update:
+                    QTest.mouseMove(grid, target + QPoint(1, 1))
+                    update.assert_not_called()
+                outside = QPoint(5, 5)
+                QTest.mouseMove(grid, outside)
+                self.assertEqual(grid.cursor().shape(), Qt.CursorShape.ForbiddenCursor)
+                self.assertFalse(grid._preview_bars)
+                QTest.mouseRelease(grid, LEFT, pos=outside)
+                for call in (layout, refresh, style, save):
+                    call.assert_not_called()
 
     def test_month_splits_on_friday_and_starts_on_saturday(self) -> None:
         friday = date(2026, 12, 4)
@@ -100,6 +183,7 @@ class TestScheduleGestures(QtAppTestCase):
         grid = self.s.grid
         self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 3 * DAY].center(),
                   (None, MON + 3 * DAY))
+        self.assertEqual(self.app.toast.text, "DEADLINE UPDATED\nPublish · Due DEC 31, 2026")
         self.s.select("Gantt")
         self.qapp.processEvents()
         self.gantt("left", -2, MON + DAY, MON + 3 * DAY)

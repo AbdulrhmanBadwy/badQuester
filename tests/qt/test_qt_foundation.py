@@ -98,14 +98,14 @@ class TestQtFoundation(QtAppTestCase):
     def test_toast_variants_and_error_sound(self) -> None:
         self.app.sound_manager.clear_history()
         self.app.show_toast("Quest done!", kind="success", duration_ms=0)
-        self.assertEqual(self.app.toast.text, "OK // Quest done!")
+        self.assertEqual(self.app.toast.text, "DONE\nQuest done!")
         self.assertTrue(self.app.toast.isVisibleTo(self.app))
 
         self.app.show_toast("Reached Level 2!", kind="level_up", duration_ms=0)
-        self.assertEqual(self.app.toast.text, "LEVEL UP // Reached Level 2!")
+        self.assertEqual(self.app.toast.text, "LEVEL UP\nReached Level 2!")
 
         self.app.show_toast("Disk fault", kind="error", duration_ms=0)
-        self.assertEqual(self.app.toast.text, "ERROR // Disk fault")
+        self.assertEqual(self.app.toast.text, "SOMETHING WENT WRONG\nDisk fault")
         self.assertIn("error", self.app.sound_manager.history)
 
         self.app.hide_toast()

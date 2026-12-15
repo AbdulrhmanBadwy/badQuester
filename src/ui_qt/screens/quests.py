@@ -727,7 +727,7 @@ class QuestsScreen(BaseScreen):
                     ),
                     True,
                 ),
-                ("ARCHIVE", "secondary", lambda q_id=qid: self._handle_archive(q_id), True),
+                ("ARCHIVE", "secondary", lambda q_id=qid: self._handle_archive(q_id), True, None),
                 (
                     "DEL",
                     "destructive",
@@ -901,12 +901,13 @@ class QuestsScreen(BaseScreen):
                     ),
                     True,
                 ),
-                ("ARCHIVE", "secondary", lambda r_id=rid: self._handle_archive(r_id), True),
+                ("ARCHIVE", "secondary", lambda r_id=rid: self._handle_archive(r_id), True, None),
                 (
                     "HIDE",
                     "secondary",
                     lambda r_id=rid, r_title=rec.title: self._handle_hide_history(r_id, r_title),
                     True,
+                    None,
                 ),
             ]
         return QuestCard(
@@ -1231,7 +1232,7 @@ class QuestsScreen(BaseScreen):
             self.app.quest_service.delete_quest(quest_id)
             play_ui_sound("delete")
             self.app.refresh_shell_status()
-            self.app.show_toast(f"Quest '{title}' deleted.", kind="success")
+            self.app.show_toast(title, title="Quest deleted")
             self.refresh()
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
@@ -1239,8 +1240,9 @@ class QuestsScreen(BaseScreen):
     def _handle_archive(self, quest_or_record_id: str) -> None:
         try:
             item = self.app.quest_service.archive_quest(quest_or_record_id)
+            play_ui_sound("delete")
             self.app.refresh_shell_status()
-            self.app.show_toast(f"'{item.title}' moved to Archived.", kind="success")
+            self.app.show_toast(item.title, title="Quest archived")
             self.refresh()
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
@@ -1249,7 +1251,7 @@ class QuestsScreen(BaseScreen):
         try:
             item = self.app.quest_service.unarchive_quest(quest_or_record_id)
             self.app.refresh_shell_status()
-            self.app.show_toast(f"'{item.title}' restored from Archived.", kind="success")
+            self.app.show_toast(item.title, title="Quest restored")
             self.refresh()
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
@@ -1273,7 +1275,7 @@ class QuestsScreen(BaseScreen):
             self.app.quest_service.deactivate_daily_quest(daily_quest_id)
             play_ui_sound("delete")
             self.app.refresh_shell_status()
-            self.app.show_toast(f"Daily quest '{title}' deactivated.", kind="success")
+            self.app.show_toast(title, title="Daily quest paused")
             self.refresh()
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
@@ -1282,7 +1284,7 @@ class QuestsScreen(BaseScreen):
         try:
             dq = self.app.quest_service.reactivate_daily_quest(daily_quest_id)
             self.app.refresh_shell_status()
-            self.app.show_toast(f"Daily quest '{dq.title}' reactivated.", kind="success")
+            self.app.show_toast(dq.title, title="Daily quest reactivated")
             self.refresh()
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
@@ -1300,8 +1302,9 @@ class QuestsScreen(BaseScreen):
             return
         try:
             self.app.quest_service.hide_history_record(record_id)
+            play_ui_sound("delete")
             self.app.show_toast(
-                f"'{title}' hidden from visible history (XP preserved).",
+                f"{title} · Your XP is unchanged.", title="Hidden from history",
                 kind="success",
             )
             self.refresh()

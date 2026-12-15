@@ -119,10 +119,11 @@ class TestQtSettingsScreen(QtAppTestCase):
         dispatched.clear()
         settings._handle_test_sound()
         self.assertEqual(dispatched, [])
-        self.assertIn("currently muted", self.app.toast.text)
+        self.assertIn("SOUND IS MUTED", self.app.toast.text)
 
         # Notification toggle persists
         settings._handle_notification_toggle("notify_daily_briefing", False)
+        self.assertIn("Daily briefing · Off", self.app.toast.text)
         self.assertFalse(self.quest_service.get_player().notify_daily_briefing)
 
         # Live Cream -> Paper -> Cream theme switch persists & updates pixels without restart

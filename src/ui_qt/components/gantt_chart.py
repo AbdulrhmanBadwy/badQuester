@@ -5,7 +5,7 @@ from PySide6.QtCore import QPoint, QRect
 from PySide6.QtGui import QColor, QPainter
 
 from src.services.timeline_service import DAY, Span, TimelineEntry, TimelineService
-from src.ui_qt.components.calendar_grid import COLORS, Dates, Gesture, ScheduleCanvas, caption, draw_check
+from src.ui_qt.components.calendar_grid import COLORS, ScheduleCanvas, caption, draw_check
 from src.ui_qt.painting import paint_neo_box
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.tokens import (
@@ -37,27 +37,13 @@ class GanttChart(ScheduleCanvas):
         self.bars = [(self.bar_rect(self.row_index[s.entry], s.first, s.last), s)
                      for s in self.spans]
 
-    def operation(self, point: QPoint, rect: QRect, span: Span) -> str:
-        if span.entry.completed:
-            return "preview"
-        handle = min(8, rect.width() // 3)
-        if not span.continues_left and point.x() - rect.left() < handle:
-            return "left"
-        if not span.continues_right and rect.right() - point.x() < handle:
-            return "right"
-        return "move"
-
-    def propose(self, state: Gesture, point: QPoint) -> Dates | None:
+    def day_at(self, point: QPoint) -> date | None:
         if not (self.x_for(0) <= point.x() < self.x_for(15) and
                 self.HEADER <= point.y() < self.height() - 6):
             return None
-        delta = round((point.x() - state.origin.x()) * 15 / (self.x_for(15) - self.x_for(0)))
-        e = state.span.entry
-        if not delta:
-            return e.start, e.deadline
-        if state.mode == "move":
-            return e.shifted(delta)
-        return e.resized(state.mode, delta)
+        # Use the actual painted boundaries, including partial-pixel rounding.
+        column = next(i for i in range(15) if point.x() < self.x_for(i + 1))
+        return self.first + column * DAY
 
     def feedback(self, first: date, last: date) -> list[QRect]:
         row = (self.gesture.rect.y() - self.HEADER) // self.ROW

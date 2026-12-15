@@ -109,6 +109,11 @@ class QtBadQuesterApp(QMainWindow):
 
         self.refresh_shell_status()
         self.navigate("dashboard")
+        self._interactive = False
+        self._archive_retry_pending = False
+        self._briefing_timer = QTimer(self)
+        self._briefing_timer.setSingleShot(True)
+        self._briefing_timer.timeout.connect(self.check_startup_notifications)
         self._local_day = date.today()
         self._midnight = QTimer(self)
         self._midnight.setSingleShot(True)
@@ -119,13 +124,41 @@ class QtBadQuesterApp(QMainWindow):
         now = datetime.now()
         tomorrow = datetime.combine(now.date() + timedelta(days=1), datetime.min.time())
         self._midnight.start(int((tomorrow - now).total_seconds() * 1000) + 50)
-        if now.date() != self._local_day:
+        rollover = now.date() != self._local_day
+        if rollover or self._archive_retry_pending:
             self._local_day = now.date()
-            self.router.invalidate_all()
-            if self.current_screen_name == "quest_form":
-                self.refresh_shell_status()
+            self._process_calendar_change(self._local_day, rollover=rollover)
+
+    def _process_calendar_change(self, today: date, *, rollover: bool = False) -> None:
+        """Refresh from the committed snapshot, leaving any open quest form intact."""
+        archive = None
+        if self._interactive:
+            try:
+                archive = self.quest_service.run_monthly_archive(today)
+            except QuestServiceError as exc:
+                self._archive_retry_pending = True
+                self.show_toast(str(exc), kind="error", title="Couldn’t update monthly quests")
             else:
-                self.refresh_current_screen()
+                self._archive_retry_pending = False
+
+        if rollover or archive is not None:
+            self.router.invalidate_all()
+            try:
+                if self.current_screen_name == "quest_form":
+                    self.refresh_shell_status()
+                else:
+                    self.refresh_current_screen()
+            except QuestServiceError as exc:
+                self.show_toast(str(exc), kind="error", title="Couldn’t refresh your data")
+                return
+        if archive and archive.count:
+            noun = "quest" if archive.count == 1 else "quests"
+            self.show_toast(
+                f"{archive.count} {noun} archived · {len(archive.completed_ids)} completed, "
+                f"{len(archive.unfinished_ids)} unfinished. Daily quests unchanged.",
+                title=f"Monthly cleanup · {today:%B %Y}",
+                duration_ms=5000,
+            )
 
     def event(self, event: QEvent) -> bool:
         if event.type() == QEvent.Type.WindowActivate and hasattr(self, "_midnight"):
@@ -308,13 +341,13 @@ class QtBadQuesterApp(QMainWindow):
         try:
             self.refresh_shell_status()
         except QuestServiceError as exc:
-            self.show_toast(f"External data reload error: {exc}", kind="error")
+            self.show_toast(str(exc), kind="error", title="Couldn’t reload your data")
             return
 
         if self.current_screen_name == "quest_form":
             self.show_toast(
-                "External data update detected — your unsaved form inputs were preserved.",
-                kind="level_up",
+                "The save file changed elsewhere. Your unsaved edits are still here.",
+                kind="info", title="Data updated",
                 duration_ms=5500,
             )
             return
@@ -348,13 +381,15 @@ class QtBadQuesterApp(QMainWindow):
             eyebrow=eyebrow,
         )
 
-    def _apply_action_outcome(self, outcome: ActionOutcome) -> None:
+    def _apply_action_outcome(self, outcome: ActionOutcome, *, kind: str | None = None) -> None:
         if outcome.sound is not None:
             self.sound_manager.play(outcome.sound)
         if outcome.toast is not None:
+            title, message = outcome.banner or (None, outcome.toast)
             self.show_toast(
-                outcome.toast,
-                kind=outcome.toast_kind,
+                message,
+                title=title,
+                kind=kind or outcome.toast_kind,
                 duration_ms=outcome.toast_duration_ms,
             )
 
@@ -382,17 +417,19 @@ class QtBadQuesterApp(QMainWindow):
     def check_startup_notifications(self) -> None:
         outcome = self._actions.startup_briefing()
         if outcome is not None:
-            self._apply_action_outcome(outcome)
+            self._apply_action_outcome(outcome, kind="info" if outcome.toast_kind == "level_up" else None)
 
     def show_toast(
         self,
         message: str,
         kind: str = "success",
         duration_ms: int = 4500,
+        *,
+        title: str | None = None,
     ) -> None:
         if kind == "error":
             self.sound_manager.play("error")
-        self.toast.show_toast(message, kind=kind, duration_ms=duration_ms)
+        self.toast.show_toast(message, kind=kind, duration_ms=duration_ms, title=title)
 
     def hide_toast(self) -> None:
         self.toast.hide_toast()
@@ -410,11 +447,14 @@ class QtBadQuesterApp(QMainWindow):
         self.activateWindow()
 
     def start_interactive_session(self) -> None:
-        """Enable audible WinMM warm-up and schedule startup daily mission briefing."""
+        """Run maintenance only on interactive launches, never during read-only smoke checks."""
+        self._interactive = True
         self.sound_manager.set_audible(True)
-        QTimer.singleShot(250, self.check_startup_notifications)
+        self._process_calendar_change(date.today())
+        self._briefing_timer.start(250 if self.toast.isHidden() else 5500)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        self._briefing_timer.stop()
         # Adjustment 3b: cancel any open NeoModal and exit its local QEventLoop cleanly first
         if self._modal is not None and self._modal.is_open:
             self.modal.cancel()

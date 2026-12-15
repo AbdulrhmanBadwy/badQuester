@@ -16,11 +16,38 @@ from src.ui_qt.components.gantt_chart import GanttChart
 from src.ui_qt.components.timeline_dialogs import QuestPreview, QuickSchedule, ScheduleDialog
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts
+from src.ui_shared.formatting import format_editorial_date, format_short_month_day
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import CARD_BG, GUTTER_MD, INK, PRIMARY_YELLOW
 
 if TYPE_CHECKING:
     from src.ui_qt.app import QtBadQuesterApp
+
+
+def _schedule_notice(quest: Quest, previous: TimelineEntry | None = None) -> tuple[str, str]:
+    start = date.fromisoformat(quest.start_date) if quest.start_date else None
+    due = date.fromisoformat(quest.deadline) if quest.deadline else None
+    heading = "Quest scheduled"
+    if start and due:
+        days = (due - start).days + 1
+        duration = f"{days} day{'s' if days != 1 else ''}"
+        if previous:
+            old_days = (previous.last - previous.first).days + 1
+            heading = "Quest moved"
+            if old_days != days:
+                heading = "Duration updated"
+                duration = f"{old_days} day{'s' if old_days != 1 else ''} → {duration}"
+        dates = format_editorial_date(due)
+        if start != due:
+            left = format_short_month_day(start) if start.year == due.year else format_editorial_date(start)
+            dates = f"{left} – {dates}"
+        return heading, f"{quest.title}\n{dates} · {duration}"
+    if start or due:
+        if previous:
+            heading = "Start date updated" if start else "Deadline updated"
+        label = "Starts" if start else "Due"
+        return heading, f"{quest.title} · {label} {format_editorial_date(start or due)}"
+    return "Quest created", quest.title
 
 
 class _CategoryButton(NeoButton):
@@ -137,19 +164,21 @@ class TimelineScreen(BaseScreen):
             if (current.is_archived or quests.get_state_token() != self.revision
                     or self.service.project(current, date.today()) != entry):
                 self.app.refresh_current_screen()
-                self.app.show_toast("Schedule changed. Please try again.", kind="error")
+                self.app.show_toast("Check the latest dates and drag again.", kind="error",
+                                    title="Schedule changed elsewhere")
                 return
-            quests.reschedule_quest(
+            saved = quests.reschedule_quest(
                 entry.source_id,
                 start_date=start.isoformat() if start else None,
                 deadline=due.isoformat() if due else None,
             )
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(str(exc), kind="error", title="Couldn’t update the schedule")
             return
         self.app.refresh_current_screen()
         play_ui_sound("click")
-        self.app.show_toast(f"Rescheduled '{entry.title}'.")
+        heading, detail = _schedule_notice(saved, entry)
+        self.app.show_toast(detail, title=heading)
 
     def _toolbar(self, label: str) -> None:
         layout = self.scroll.content_layout
@@ -268,7 +297,8 @@ class TimelineScreen(BaseScreen):
 
     def _created(self, quest: Quest) -> None:
         play_ui_sound("create_task")
-        self.app.show_toast(f"Scheduled '{quest.title}'.")
+        heading, detail = _schedule_notice(quest)
+        self.app.show_toast(detail, title=heading)
         if self.category and self.category != quest.category:
             self.category = None
         self._reveal = quest.id
@@ -302,6 +332,6 @@ class TimelineScreen(BaseScreen):
                 self.app.quest_service.delete_quest(entry.source_id)
                 play_ui_sound("delete")
                 self.app.refresh_current_screen()
-                self.app.show_toast(f"Deleted '{entry.title}'.")
+                self.app.show_toast(entry.title, title="Quest deleted")
             except QuestServiceError as exc:
                 self.app.show_toast(str(exc), kind="error")

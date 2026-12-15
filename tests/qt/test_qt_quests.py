@@ -137,7 +137,15 @@ class TestQtQuestsScreen(QtAppTestCase):
         self.assertEqual(len(qs.rendered_cards), 4)
 
         # Archive q2 -> moves to ARCHIVED tab
-        qs._handle_archive(q2.id)
+        sounds = self.app.sound_manager
+        sounds.clear_history()
+        qs._handle_archive("missing")
+        self.assertEqual(sounds.history, ["error"])
+        sounds.reset_priority_lock()
+        sounds.clear_history()
+        card = next(c for c in qs.rendered_cards if c.title_label.text() == q2.title)
+        next(b for b in card.action_buttons if b.text() == "ARCHIVE").invoke()
+        self.assertEqual(sounds.history, ["delete"])
         qs.tabs.select("archived")
         self.assertEqual(len(qs.rendered_cards), 1)
         self.assertEqual(qs.rendered_cards[0].title_label.text(), "Beta Study")
@@ -146,8 +154,15 @@ class TestQtQuestsScreen(QtAppTestCase):
         xp_before = self.xp_service.get_total_xp()
         qs.tabs.select("history")
         self.assertEqual(len(qs.rendered_cards), 1)
+        sounds.reset_priority_lock()
+        sounds.clear_history()
+        hide = next(b for b in qs.rendered_cards[0].action_buttons if b.text() == "HIDE")
+        self.app.confirm_handler = lambda _t, _m: False
+        hide.invoke()
+        self.assertEqual(sounds.history, [])
         self.app.confirm_handler = lambda _t, _m: True
-        qs._handle_hide_history(rec.id, rec.title)
+        hide.invoke()
+        self.assertEqual(sounds.history, ["delete"])
         self.assertEqual(len(qs.rendered_cards), 0)
         self.assertEqual(self.xp_service.get_total_xp(), xp_before)
 

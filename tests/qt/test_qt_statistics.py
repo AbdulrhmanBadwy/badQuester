@@ -2,19 +2,86 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import unittest
 
 from src.ui_shared.charts import build_weekly_activity_bars, build_xp_history_bars
-from src.ui_shared.tokens import INK
+from src.ui_shared.tokens import CREAM_BG, INK, PAPER_BG
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase, pump_until
 
 if HAS_PYSIDE6:
+    from PySide6.QtWidgets import QLabel, QPushButton
+    from src.ui_qt.components import NeoButton
     from src.ui_qt.screens import StatisticsScreen
 
 
 class TestQtStatisticsScreen(QtAppTestCase):
     """Verifies Statistics KPIs, bar chart specs & border pixels, and in-place timeline toggle."""
+
+    def test_calendar_selection_and_focus_navigation(self) -> None:
+        daily = self.quest_service.create_daily_quest("Read", "Reading", "Easy")
+        self.app.show()
+        self.app.navigate("statistics")
+        self.qapp.processEvents()
+        screen = self.app.screens["statistics"]
+        cells = screen.scroll.content.findChildren(QPushButton)
+        self.assertEqual(len(cells), 28)
+        self.assertTrue(cells[-1].isChecked())
+        cells[0].click()
+        self.assertFalse(cells[-1].isChecked())
+        self.assertEqual(screen.findChild(QLabel, "dayDetail").text(), cells[0].accessibleName())
+        screen.findChild(NeoButton, "focusAction").click()
+        self.assertEqual(self.app.current_screen_name, "quest_details")
+        self.assertEqual(self.app.screens["quest_details"].quest_id, daily.id)
+        details = self.app.screens["quest_details"]
+        next(b for b in details.findChildren(NeoButton) if b.text() == "<- BACK TO STATISTICS").click()
+        self.assertEqual(self.app.current_screen_name, "statistics")
+
+    def test_new_quest_returns_to_statistics_on_cancel_and_save(self) -> None:
+        self.app.show()
+        self.app.navigate("statistics")
+        screen = self.app.screens["statistics"]
+        screen.findChild(NeoButton, "focusAction").click()
+        self.assertEqual(self.app.current_screen_name, "quest_form")
+        form = self.app.screens["quest_form"]
+        next(b for b in form.findChildren(NeoButton) if b.text() == "<- BACK TO STATISTICS").click()
+        self.assertEqual(self.app.current_screen_name, "statistics")
+
+        screen.findChild(NeoButton, "focusAction").click()
+        form.title_edit.setText("Read chapter one")
+        form._handle_save()
+        self.assertEqual(self.app.current_screen_name, "statistics")
+        self.assertEqual(screen._last_summary.review.focus.title, "Read chapter one")
+
+    def test_dashboard_fits_both_themes_and_aligns_saturday_first(self) -> None:
+        then = datetime.now() - timedelta(days=12)
+        self.quest_service.create_daily_quest("A long daily habit " * 5, "Reading", "Easy", now=then)
+        self.quest_service.create_quest("An unfinished project " * 5, "Programming", "Hard", now=then)
+        self.app.show()
+        self.app.navigate("statistics")
+        screen = self.app.screens["statistics"]
+        for theme in ("paper", "cream"):
+            self.app.apply_theme_preference(theme)
+            for width in (820, 866, 1024, 1025, 1026, 1027, 1066, 1280, 1285, 1286, 1287, 1366, 1920):
+                self.app.resize(width, 600 if width < 1024 else 1080)
+                self.assertTrue(pump_until(lambda: not screen.scroll._resize_timer.isActive()))
+                self.qapp.processEvents()
+                content = screen.scroll.content
+                viewport = screen.scroll.viewport().width()
+                with self.subTest(theme=theme, width=width):
+                    if width == 820:
+                        bg = screen.scroll.viewport().grab().toImage().pixelColor(2, 2)
+                        self.assertEqual(bg.name().upper(), PAPER_BG if theme == "paper" else CREAM_BG)
+                    self.assertLessEqual(content.minimumSizeHint().width(), viewport)
+                    self.assertLessEqual(content.width(), viewport)
+                    self.assertEqual(screen.scroll.horizontalScrollBar().maximum(), 0)
+                    cells = content.findChildren(QPushButton)
+                    self.assertEqual(len(cells), 28)
+                    days = screen._last_summary.review.days
+                    for point, cell in zip(days, cells):
+                        grid = cell.parentWidget().layout().itemAt(2).layout()
+                        self.assertEqual(grid.getItemPosition(grid.indexOf(cell))[1],
+                                         (point.day.weekday() + 2) % 7)
 
     def test_shell_status_kpis_charts_and_timeline_toggle(self) -> None:
         q = self.quest_service.create_quest(

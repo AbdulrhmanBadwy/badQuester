@@ -24,6 +24,32 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 class TestQtLayoutGeometry(QtAppTestCase):
     """Prevents layout regressions across text clipping, grid stretching, and narrow viewports."""
 
+    def test_notification_wraps_and_replaces_in_both_themes(self) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        self.app.resize(820, 600)
+        self.app.show()
+        toast = self.app.toast
+        for theme in ("paper", "cream"):
+            self.app.apply_theme_preference(theme)
+            self.app.show_toast("Saved", duration_ms=50)
+            self.qapp.processEvents()
+            short = toast.height()
+            detail = "<b>Research</b> " + "long quest name " * 8 + "\nDEC 31, 2026 – JAN 02, 2027 · 3 days"
+            self.app.show_toast(detail, title="Quest moved", duration_ms=0)
+            self.qapp.processEvents()
+            self.assertFalse(toast._timer.isActive())
+            self.assertGreater(toast.height(), short)
+            self.assertTrue(self.app.centralWidget().rect().contains(toast.geometry()))
+            self.assertEqual(toast.message_label.textFormat(), Qt.TextFormat.PlainText)
+            self.assertEqual(toast.message_label.text(), detail)
+            for label in (toast.title_label, toast.message_label):
+                self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
+                self.assertFalse(label.geometry().intersects(toast.dismiss_label.geometry()))
+            QTest.keyClick(toast.dismiss_label, Qt.Key.Key_Space)
+            self.assertFalse(toast.isVisible())
+
     def test_toast_stays_bottom_right_without_shifting_router(self) -> None:
         self.app.resize(1280, 800)
         self.app.show()
@@ -35,7 +61,7 @@ class TestQtLayoutGeometry(QtAppTestCase):
         toast = self.app.toast
         central = self.app.centralWidget()
         self.assertIs(toast.parentWidget(), central)
-        self.assertEqual(toast.text, "OK // Quest done!")
+        self.assertEqual(toast.text, "DONE\nQuest done!")
         for width, height in ((1280, 800), (820, 600)):
             self.app.resize(width, height)
             self.qapp.processEvents()
