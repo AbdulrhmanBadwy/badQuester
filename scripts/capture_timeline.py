@@ -86,14 +86,20 @@ def run(path: Path) -> None:
             for view in screen.VIEWS:
                 screen.select(view, NOW.date() if view == "Day" else SELECTED)
                 capture(window, f"{mode}-{view.lower()}-{width}")
-    screen.schedule()
-    screen.dialog.title.setText("Review sprint notes")
-    screen.dialog.submit.setFocus()
-    capture(screen.dialog, "quick-schedule")
-    screen.dialog.reject()
-    screen.preview(screen.entries[0])
-    capture(screen.dialog, "quest-preview")
-    screen.dialog.reject()
+            screen.select("Month", SELECTED)
+            screen.schedule()
+            screen.dialog.title.setText("Review sprint notes")
+            screen.dialog.difficulty.setCurrentText("Medium")
+            screen.dialog.submit.setFocus()
+            capture(window, f"{mode}-quick-schedule-{width}")
+            if mode == "cream" and width == 1280:
+                capture(window, "quick-schedule")
+            screen.dialog.reject()
+            screen.preview(screen.entries[0])
+            capture(window, f"{mode}-quest-preview-{width}")
+            if mode == "cream" and width == 1280:
+                capture(window, "quest-preview")
+            screen.dialog.reject()
     for view in ("Month", "Gantt"):
         screen.select(view, SELECTED)
         QTest.qWait(120)

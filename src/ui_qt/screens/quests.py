@@ -67,8 +67,6 @@ class QuestsScreen(BaseScreen):
         "All Statuses",
         "Available Today",
         "Completed Today",
-        "Active Only",
-        "Inactive Only",
     )
 
     SORT_OPTIONS: tuple[str, ...] = (
@@ -485,9 +483,9 @@ class QuestsScreen(BaseScreen):
 
     def _update_tab_counts(self) -> None:
         normal_count = len(self.app.quest_service.get_active_quests(include_archived=False))
-        active_daily = len(self.app.quest_service.get_daily_quests(include_inactive=False))
         all_daily = self.app.quest_service.get_daily_quests(include_inactive=True)
-        inactive_daily_count = sum(1 for dq in all_daily if not dq.is_active)
+        active_daily = sum(dq.is_active for dq in all_daily)
+        inactive_daily_count = len(all_daily) - active_daily
         history_count = len(
             self.app.quest_service.get_quest_history(include_hidden=False, include_archived=False)
         )
@@ -500,10 +498,7 @@ class QuestsScreen(BaseScreen):
         all_count = normal_count + active_daily + history_count
         self.tabs.update_label("all", f"ALL ({all_count})")
         self.tabs.update_label("normal", f"ACTIVE ({normal_count})")
-        self.tabs.update_label(
-            "daily",
-            f"DAILY ({active_daily if active_daily else len(all_daily)})",
-        )
+        self.tabs.update_label("daily", f"DAILY ({active_daily})")
         self.tabs.update_label("history", f"COMPLETED ({history_count})")
         self.tabs.update_label("archived", f"ARCHIVED ({archived_count})")
 
@@ -551,7 +546,6 @@ class QuestsScreen(BaseScreen):
             return sorted(
                 daily_quests,
                 key=lambda d: (
-                    not d.is_active,
                     self.DIFFICULTY_RANK.get(d.difficulty, 9),
                     d.id in completed_today_ids,
                 ),
@@ -559,11 +553,11 @@ class QuestsScreen(BaseScreen):
         if mode == "XP Reward":
             return sorted(
                 daily_quests,
-                key=lambda d: (not d.is_active, -d.xp_reward, d.id in completed_today_ids),
+                key=lambda d: (-d.xp_reward, d.id in completed_today_ids),
             )
         return sorted(
             daily_quests,
-            key=lambda item: (not item.is_active, item.id in completed_today_ids),
+            key=lambda item: item.id in completed_today_ids,
         )
 
     # ------------------------------------------------------------------
@@ -1052,7 +1046,7 @@ class QuestsScreen(BaseScreen):
     def _render_daily_quests(self) -> None:
         status_mode = self.daily_status_combo.currentText()
         all_daily = self.app.quest_service.get_daily_quests(
-            include_inactive=True,
+            include_inactive=False,
             category=self._selected_category(),
             difficulty=self._selected_difficulty(),
         )
@@ -1063,13 +1057,9 @@ class QuestsScreen(BaseScreen):
             if not self._matches_search(dq.title, dq.description):
                 continue
             done_today = dq.id in completed_today_ids
-            if status_mode == "Available Today" and (not dq.is_active or done_today):
+            if status_mode == "Available Today" and done_today:
                 continue
-            if status_mode == "Completed Today" and (not dq.is_active or not done_today):
-                continue
-            if status_mode == "Active Only" and not dq.is_active:
-                continue
-            if status_mode == "Inactive Only" and dq.is_active:
+            if status_mode == "Completed Today" and not done_today:
                 continue
             filtered.append(dq)
 

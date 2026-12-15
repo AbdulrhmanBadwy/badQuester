@@ -18,6 +18,28 @@ if HAS_PYSIDE6:
 class TestQtQuestsScreen(QtAppTestCase):
     """Verifies progressive card streaming, cache reuse, filters/tabs, history hiding & 210-quest perf."""
 
+    def test_inactive_daily_only_counts_and_appears_in_archived(self) -> None:
+        habit = self.quest_service.create_daily_quest("Walk", "Health", "Easy")
+        self.quest_service.complete_daily_quest(habit.id)
+        self.quest_service.deactivate_daily_quest(habit.id)
+        self.app.navigate("quests")
+        screen = self.app.screens["quests"]
+        for tab, label in (("all", "ALL (0)"), ("daily", "DAILY (0)"),
+                           ("normal", "ACTIVE (0)"), ("history", "COMPLETED (0)"),
+                           ("archived", "ARCHIVED (1)")):
+            screen.tabs.select(tab)
+            self.assertEqual(screen.tabs._buttons[tab].text(), label)
+            self.assertEqual([c.title_label.text() for c in screen.rendered_cards],
+                             ["Walk"] if tab == "archived" else [])
+        self.quest_service.create_daily_quest("Read", "Reading", "Medium")
+        screen.refresh()
+        screen.tabs.select("daily")
+        self.assertEqual(screen.tabs._buttons["daily"].text(), "DAILY (1)")
+        self.assertEqual([c.title_label.text() for c in screen.rendered_cards], ["Read"])
+        self.assertEqual(screen.daily_status_combo.findText("Inactive Only"), -1)
+        screen.daily_status_combo.setCurrentText("Completed Today")
+        self.assertFalse(screen.rendered_cards)
+
     def test_overdue_card_surface_and_deferred_teardown(self) -> None:
         from src.ui_shared.tokens import ERROR_BG
 

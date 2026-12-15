@@ -37,6 +37,71 @@ class TestTimelineScreen(QtAppTestCase):
             self.qapp.processEvents()
             self.app.apply_theme_preference("cream")
 
+    def test_in_window_schedule_presets_and_reward(self) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from src.ui_qt.components import NeoButton
+
+        day = date(2028, 2, 26)
+        self.screen.select("Month", day)
+        self.screen.header.cta_button.click()
+        self.qapp.processEvents()
+        dialog = self.screen.dialog
+        self.assertFalse(dialog.isWindow())
+        self.assertEqual((dialog.start.text(), dialog.deadline.text()), (str(day), str(day)))
+        presets = {b.accessibleName(): b for b in dialog.findChildren(NeoButton)}
+        presets["Deadline * +3D"].click()
+        self.assertEqual(dialog.deadline.text(), "2028-02-29")
+        presets["Deadline * +7D"].click()
+        self.assertEqual(dialog.deadline.text(), "2028-03-04")
+        presets["Start Date CLEAR"].click()
+        self.assertFalse(dialog.start.text())
+        presets["Deadline * +7D"].click()
+        self.assertEqual(dialog.deadline.text(), str(self.day + timedelta(days=7)))
+        dialog.start.setText("invalid")
+        presets["Deadline * +3D"].click()
+        self.assertEqual(dialog.deadline.text(), str(self.day + timedelta(days=3)))
+        presets["Start Date TODAY"].click()
+        presets["Deadline * TODAY"].click()
+        self.assertEqual((dialog.start.text(), dialog.deadline.text()), (str(self.day), str(self.day)))
+        presets["Deadline * CLEAR"].click()
+        dialog.submit.click()
+        self.assertTrue(dialog.error.isVisible())
+        self.assertFalse(dialog.deadline.text())
+        for level, xp in (("Easy", 10), ("Medium", 25), ("Hard", 50)):
+            dialog.difficulty.setCurrentText(level)
+            self.assertEqual(dialog.reward.text, f"+{xp} XP")
+            self.assertEqual(dialog.reward.variant, "yellow")
+        QTest.keyClick(dialog.title, Qt.Key.Key_Escape)
+        self.assertIsNone(self.screen.dialog)
+
+    def test_overlays_center_resize_and_close_at_supported_sizes(self) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        self.quest_service.create_quest("Preview", "Programming", "Hard", deadline=str(self.day))
+        self.app.refresh_current_screen()
+        for preview in (False, True):
+            if preview:
+                self.screen.preview(self.screen.entries[0])
+            else:
+                self.screen.schedule()
+            dialog = self.screen.dialog
+            for width, height in ((820, 600), (1024, 720), (1280, 800), (1920, 1080)):
+                self.app.resize(width, height)
+                self.qapp.processEvents()
+                self.assertIs(dialog.window(), self.app)
+                self.assertEqual(dialog.geometry(), self.app.rect())
+                self.assertTrue(dialog.rect().contains(dialog.card.geometry()))
+                self.assertLess(dialog.card.height(), 560)
+                self.assertLessEqual((dialog.rect().center() - dialog.card.geometry().center()).manhattanLength(), 2)
+                self.assertEqual((dialog.card.border_width, dialog.card.shadow_offset), (2, 4))
+            for _ in range(16):
+                QTest.keyClick(self.qapp.focusWidget(), Qt.Key.Key_Tab)
+                self.assertTrue(dialog.isAncestorOf(self.qapp.focusWidget()))
+            dialog.close_button.click()
+            self.assertIsNone(self.screen.dialog)
+
     def test_quick_create_and_sync(self) -> None:
         s = self.screen
         s.schedule()

@@ -10,16 +10,29 @@ from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QLabel, QSizePolicy, QVBo
 from src.models import QUEST_CATEGORIES, Quest
 from src.services import QuestServiceError
 from src.services.timeline_service import DAY, TimelineEntry, TimelineService
-from src.ui_qt.components import NeoBadge, NeoButton, NeoCard, NeoEyebrow, NeoFlowLayout, NeoPageHeader
+from src.ui_qt.components import NeoBadge, NeoButton, NeoCard, NeoEyebrow, NeoFlowLayout, NeoPageHeader, NeoTabs
 from src.ui_qt.components.calendar_grid import CalendarGrid, Dates
 from src.ui_qt.components.gantt_chart import GanttChart
 from src.ui_qt.components.timeline_dialogs import QuestPreview, QuickSchedule, ScheduleDialog
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.sound import play_ui_sound
+from src.ui_shared.tokens import CARD_BG, GUTTER_MD, INK, PRIMARY_YELLOW
 
 if TYPE_CHECKING:
     from src.ui_qt.app import QtBadQuesterApp
+
+
+class _CategoryButton(NeoButton):
+    def set_compact(self, compact: bool) -> None:
+        self._padx = 2 if compact else 10
+        font = QtFonts.mono_sm()
+        if compact:
+            font.setPixelSize(11)
+        self.setFont(font)
+        self.updateGeometry()
+
+    VARIANTS = {**NeoButton.VARIANTS, "selected": (INK, PRIMARY_YELLOW, INK, PRIMARY_YELLOW)}
 
 
 class TimelineScreen(BaseScreen):
@@ -34,7 +47,7 @@ class TimelineScreen(BaseScreen):
         self.category = None
         self.dialog = None
         self.grid = self.chart = None
-        self.scroll.content_layout.setSpacing(12)
+        self.scroll.content_layout.setSpacing(GUTTER_MD)
 
     def cache_key(self, **context: object) -> tuple[object, ...]:
         return self.view, self.selected, self.category, date.today()
@@ -44,10 +57,11 @@ class TimelineScreen(BaseScreen):
 
     def select(self, view: str, day: date | None = None) -> None:
         target = day or self.selected
-        # Python dates cannot represent the trailing cells beyond December 9999.
-        if ((view == "Month" and target.year == 9999 and target.month == 12)
-                or (view == "Week" and target > date.max - 5 * DAY)
-                or (view == "Gantt" and target > date.max - 14 * DAY)):
+        if ((view == "Month" and target.year == 1 and target.month == 1)
+                or (view == "Week" and target < date.min + 5 * DAY)):
+            self.app.show_toast("This week starts before the first supported date.", kind="error")
+            return
+        if view in ("Month", "Gantt") and target > date.max - 14 * DAY:
             self.app.show_toast("This range extends beyond the last supported date.", kind="error")
             return
         self.view = view
@@ -102,7 +116,6 @@ class TimelineScreen(BaseScreen):
             self.grid.preview.connect(self.preview)
             layout.addWidget(self.grid)
         if self.view in ("Month", "Gantt"):
-            layout.addWidget(NeoEyebrow(f"UPCOMING TIMELINE    /    {day:%d %b} – {day + 14 * DAY:%d %b}    /    15 DAYS"))
             self.chart = GanttChart(self.entries, day, today)
             self.chart.reschedule.connect(self.reschedule)
             self.chart.preview.connect(self.preview)
@@ -140,46 +153,78 @@ class TimelineScreen(BaseScreen):
 
     def _toolbar(self, label: str) -> None:
         layout = self.scroll.content_layout
-        layout.addWidget(NeoPageHeader(
+        header = NeoPageHeader(
             "Mission Schedule", "Timeline &", "Calendar",
-            subtitle="Manage your quests, deadlines and upcoming schedule.",
+            subtitle="Track quest deadlines, active schedules and overdue alerts.",
             cta_text="+ Schedule Quest", cta_command=self.schedule,
-        ))
+        )
+        header.cta_button.setMinimumHeight(46)
+        self.header = header
+        layout.addWidget(header)
+        controls = NeoCard(padding=(14, 12))
+        panel = QVBoxLayout(controls)
+        panel.setContentsMargins(0, 0, 0, 0)
+        panel.setSpacing(12)
         self.toolbar = QHBoxLayout()
-        tabs = QHBoxLayout()
-        for name in self.VIEWS:
-            tabs.addWidget(NeoButton(name, command=lambda v=name: self.select(v),
-                                     variant="primary" if self.view == name else "secondary"))
-        tabs.addStretch()
-        self.toolbar.addLayout(tabs)
+        tabs = NeoTabs([(v, v.upper()) for v in self.VIEWS], self.select,
+                       initial_key=self.view, padx=15, pady=8)
+        self.toolbar.addWidget(tabs)
+        self.toolbar.addStretch()
         nav = QHBoxLayout()
-        nav.addWidget(NeoButton("<", command=lambda: self.step(-1), variant="secondary"))
+        nav.setSpacing(8)
+        pager = NeoCard(padding=0, border_width=0, shadow_offset=2, bg=INK)
+        pager_row = QHBoxLayout(pager)
+        pager_row.setContentsMargins(0, 0, 0, 0)
+        pager_row.setSpacing(0)
+        pager_row.addWidget(NeoButton("<", command=lambda: self.step(-1), variant="yellow_hover",
+                                      shadow_offset=0, pady=8))
         date_label = QLabel(label.upper())
-        date_label.setFont(QtFonts.label_md())
+        date_label.setFont(QtFonts.mono_md())
         date_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        nav.addWidget(date_label)
-        nav.addWidget(NeoButton(">", command=lambda: self.step(1), variant="secondary"))
-        nav.addWidget(NeoButton("Today", command=lambda: self.select(self.view, date.today())))
+        date_label.setStyleSheet(
+            f"background: {CARD_BG}; padding: 0 12px; "
+            f"border-top: 2px solid {INK}; border-bottom: 2px solid {INK}"
+        )
+        pager_row.addWidget(date_label)
+        pager_row.addWidget(NeoButton(">", command=lambda: self.step(1), variant="yellow_hover",
+                                      shadow_offset=0, pady=8))
+        nav.addWidget(pager)
+        nav.addWidget(NeoButton("Today", command=lambda: self.select(self.view, date.today()),
+                                variant="yellow_hover", pady=8))
         self.toolbar.addLayout(nav)
-        layout.addLayout(self.toolbar)
-        self._on_viewport_resize(self.scroll.viewport_width())
-        categories = NeoFlowLayout()
+        panel.addLayout(self.toolbar)
+        categories = NeoFlowLayout(h_spacing=4, v_spacing=6)
+        self.filters = []
         for category in (None, *QUEST_CATEGORIES):
-            categories.addWidget(NeoButton(
+            button = _CategoryButton(
                 category or "All", command=lambda c=category: self.filter_category(c),
-                variant="primary" if category == self.category else "secondary",
-                font=QtFonts.label_eyebrow(), padx=9, pady=5,
-            ))
-        layout.addLayout(categories)
+                variant="selected" if category == self.category else "yellow_hover",
+                font=QtFonts.mono_sm(), padx=10, pady=5,
+            )
+            self.filters.append(button)
+            categories.addWidget(button)
+        panel.addLayout(categories)
+        self._on_viewport_resize(self.scroll.viewport_width())
+        layout.addWidget(controls)
         legend = QHBoxLayout()
         for status, variant in (("Overdue", "error_solid"), ("Active", "blue"), ("Completed", "success")):
             legend.addWidget(NeoBadge(status, variant=variant))
         legend.addStretch()
-        legend.addWidget(NeoBadge(f"{self.count} QUEST{'S' if self.count != 1 else ''}", variant="ink_white"))
+        count = QLabel(f"{self.count} SCHEDULED QUEST{'S' if self.count != 1 else ''}")
+        count.setFont(QtFonts.mono_sm())
+        legend.addWidget(count)
         layout.addLayout(legend)
 
     def _on_viewport_resize(self, width: int) -> None:
         if hasattr(self, "toolbar"):
+            compact = width < 680
+            self.scroll.content_layout.setSpacing(10 if compact else GUTTER_MD)
+            subtitle = self.header.subtitle_label
+            subtitle.setText("Plan quests and track deadlines." if compact else
+                             "Track quest deadlines, active schedules and overdue alerts.")
+            subtitle.setFont(QtFonts.body_md() if compact else QtFonts.body_lg())
+            for button in self.filters:
+                button.set_compact(compact)
             self.toolbar.setDirection(QBoxLayout.Direction.TopToBottom if width < 850
                                       else QBoxLayout.Direction.LeftToRight)
 
@@ -211,7 +256,6 @@ class TimelineScreen(BaseScreen):
     def _open(self, dialog: ScheduleDialog) -> None:
         self.dialog = dialog
         dialog.finished.connect(self._closed)
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.open()
 
     def _closed(self) -> None:

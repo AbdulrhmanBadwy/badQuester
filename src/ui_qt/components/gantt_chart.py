@@ -7,14 +7,15 @@ from PySide6.QtGui import QColor, QPainter
 from src.services.timeline_service import DAY, Span, TimelineEntry, TimelineService
 from src.ui_qt.components.calendar_grid import COLORS, Dates, Gesture, ScheduleCanvas, caption, draw_check
 from src.ui_qt.painting import paint_neo_box
+from src.ui_qt.theme import QtFonts
 from src.ui_shared.tokens import (
     CARD_BG, GRAPH_GRID_COLOR, INK, MUTED_INK, PRIMARY_YELLOW, SECONDARY_BG, SUCCESS_GREEN,
 )
 
 
 class GanttChart(ScheduleCanvas):
-    HEADER = 38
-    ROW = 54
+    HEADER = ScheduleCanvas.SECTION + 38
+    ROW = 64
 
     def __init__(self, entries: list[TimelineEntry], first: date, today: date) -> None:
         super().__init__(first, today)
@@ -30,7 +31,7 @@ class GanttChart(ScheduleCanvas):
     def bar_rect(self, row: int, first: date, last: date) -> QRect:
         x = self.x_for((first - self.first).days)
         end = self.x_for((last - self.first).days + 1)
-        return QRect(x, self.HEADER + row * self.ROW + 12, end - x, 30)
+        return QRect(x, self.HEADER + row * self.ROW + 16, end - x, 32)
 
     def layout_bars(self) -> None:
         self.bars = [(self.bar_rect(self.row_index[s.entry], s.first, s.last), s)
@@ -62,35 +63,48 @@ class GanttChart(ScheduleCanvas):
         row = (self.gesture.rect.y() - self.HEADER) // self.ROW
         return [self.bar_rect(row, max(self.first, first), min(last, self.first + 14 * DAY))]
 
-    def paint_grid(self, p: QPainter) -> None:
-        p.fillRect(2, 2, self.width() - 8, self.HEADER - 2, QColor(INK))
-        caption(p, QRect(12, 0, self.x_for(0) - 16, self.HEADER), "QUEST / REWARD", CARD_BG, True)
+    def paint_grid(self, p: QPainter, dirty: QRect) -> None:
+        title = f"Upcoming timeline  ({self.first:%b %d} – {self.first + 14 * DAY:%b %d})"
+        self.section_header(p, title.upper(), "15-DAY SPRINT WINDOW")
+        top = self.SECTION + 2
+        height = self.HEADER - top
+        p.setFont(QtFonts.label_eyebrow())
+        caption(p, QRect(14, top, self.x_for(0) - 20, height), "QUEST / REWARD", left=True)
+        p.setFont(QtFonts.mono_sm())
         for i in range(15):
             day = self.first + i * DAY
             x = self.x_for(i)
             w = self.x_for(i + 1) - x
             if day == self.today:
-                p.fillRect(x, 2, w, self.height() - 8, QColor(PRIMARY_YELLOW))
+                p.fillRect(x, top, w, self.height() - top - 6, QColor(PRIMARY_YELLOW))
             p.fillRect(x, self.HEADER, 1, self.height() - self.HEADER - 6, QColor(GRAPH_GRID_COLOR))
             label = day.strftime("%a %d" if w >= 50 else "%d").upper()
-            caption(p, QRect(x, 0, w, self.HEADER), label, INK if day == self.today else CARD_BG)
-        visible = self.visibleRegion().boundingRect()
-        start = max(0, (visible.top() - self.HEADER) // self.ROW)
-        stop = min(len(self.rows), (visible.bottom() - self.HEADER) // self.ROW + 1)
+            caption(p, QRect(x, top, w, height), label)
+        p.fillRect(2, self.HEADER - 2, self.width() - 8, 2, QColor(INK))
+        start = max(0, (dirty.top() - self.HEADER) // self.ROW)
+        stop = min(len(self.rows), (dirty.bottom() - self.HEADER) // self.ROW + 1)
         for i in range(start, stop):
             e = self.rows[i]
             y = self.HEADER + i * self.ROW
             p.fillRect(2, y, self.x_for(0) - 2, self.ROW, QColor(SECONDARY_BG))
-            p.fillRect(2, y, self.width() - 8, 1, QColor(INK))
-            caption(p, QRect(11, y + 5, self.x_for(0) - 19, 21), e.title, left=True)
-            caption(p, QRect(11, y + 26, self.x_for(0) - 19, 21),
-                    f"{e.difficulty.upper()}  +{e.xp} XP  ·  {e.progress}%", MUTED_INK, True)
+            if i:
+                p.fillRect(2, y, self.width() - 8, 2, QColor(INK))
+            p.setFont(QtFonts.label_md())
+            caption(p, QRect(14, y + 9, self.x_for(0) - 23, 21), e.title, left=True)
+            p.setFont(QtFonts.mono_sm())
+            meta = f"{e.difficulty.upper()} +{e.xp} XP · {e.progress}%"
+            full = f"{e.category.upper()} · {meta}"
+            bounds = QRect(14, y + 32, self.x_for(0) - 23, 21)
+            if p.fontMetrics().horizontalAdvance(full) <= bounds.width():
+                meta = full
+            caption(p, bounds, meta, MUTED_INK, True)
+        p.setFont(self.font())
         if not self.spans:
             caption(p, QRect(2, self.HEADER, self.width() - 8, self.ROW), "NO QUESTS IN THIS WINDOW")
 
     def paint_bar(self, p: QPainter, rect: QRect, span: Span) -> None:
         e = span.entry
-        inside = paint_neo_box(p, rect, COLORS[e.status])
+        inside = paint_neo_box(p, rect, COLORS[e.status], shadow=2)
         if e.progress:
             p.fillRect(inside.x(), inside.y(), inside.width() * e.progress // 100,
                        inside.height() if e.completed else 5, QColor(SUCCESS_GREEN))

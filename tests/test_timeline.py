@@ -29,14 +29,25 @@ class TestTimeline(TestCase):
         entries = self.t.entries(TODAY)
         self.assertEqual(len(entries), 2)
         self.assertEqual(len(self.t.entries(TODAY, "Health")), 1)
-        self.assertEqual(self.t.month(TODAY), (date(2024, 1, 29), date(2024, 3, 3)))
-        self.assertEqual(self.t.week(date(2025, 1, 1))[0], date(2024, 12, 30))
+        self.assertEqual(self.t.month(TODAY), (date(2024, 1, 27), date(2024, 3, 1)))
+        self.assertEqual(self.t.week(date(2025, 1, 1))[0], date(2024, 12, 28))
         days = self.t.by_date(entries, TODAY - 20 * DAY, TODAY + DAY)
         self.assertEqual(len(days), 22)
         self.assertEqual(days[TODAY], days[TODAY + DAY])
         self.assertEqual(len(days[TODAY]), 2)
         span = self.t.spans(entries, TODAY, TODAY)[0]
         self.assertTrue(span.continues_left and span.continues_right)
+
+    def test_friday_saturday_split_across_year(self) -> None:
+        friday = date(2027, 1, 1)
+        saturday = friday + DAY
+        self.assertEqual(self.t.week(friday), (date(2026, 12, 26), friday))
+        self.assertEqual(self.t.week(saturday), (saturday, date(2027, 1, 8)))
+        self.assertEqual(self.t.month(date(2026, 12, 1)), (date(2026, 11, 28), friday))
+        self.q.create_quest("Split", "Health", "Easy", start_date=str(friday), deadline=str(saturday))
+        entries = self.t.entries(friday)
+        self.assertTrue(self.t.spans(entries, *self.t.week(friday))[0].continues_right)
+        self.assertTrue(self.t.spans(entries, *self.t.week(saturday))[0].continues_left)
 
     def test_history_markers_and_visibility(self) -> None:
         for delta in (0, 2, None):

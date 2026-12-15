@@ -1,7 +1,7 @@
 """Immutable projections of scheduled normal quests and visible history."""
 from __future__ import annotations
 
-from calendar import monthrange
+from calendar import SATURDAY, monthrange
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Iterable
@@ -93,8 +93,8 @@ class TimelineService:
 
     @staticmethod
     def week(day: date) -> tuple[date, date]:
-        monday = day - day.weekday() * DAY
-        return monday, monday + 6 * DAY
+        saturday = day - ((day.weekday() - SATURDAY) % 7) * DAY
+        return saturday, saturday + 6 * DAY
 
     @classmethod
     def month(cls, day: date) -> tuple[date, date]:

@@ -46,6 +46,7 @@ class Gesture:
 
 
 class ScheduleCanvas(QWidget):
+    SECTION = 46
     HEADER: int
     reschedule = Signal(object, object)
     gesture: Gesture | None = None
@@ -180,8 +181,8 @@ class ScheduleCanvas(QWidget):
         x = max(2, min(boxes[0].left(), self.width() - width - 6))
         y = boxes[0].top() - 28
         if y < self.HEADER:
-            y = (self.HEADER - 26) // 2
-            p.fillRect(2, 2, self.width() - 8, self.HEADER - 2, QColor(INK))
+            y = (self.SECTION - 26) // 2
+            p.fillRect(2, 2, self.width() - 8, self.SECTION - 2, QColor(INK))
         tip = QRect(x, y, width, 26)
         p.fillRect(tip, QColor(INK))
         caption(p, tip, label, PRIMARY_YELLOW)
@@ -189,19 +190,33 @@ class ScheduleCanvas(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:
         with QPainter(self) as p:
             paint_neo_box(p, self.rect(), CARD_BG, shadow=4)
-            self.paint_grid(p)
+            self.paint_grid(p, event.rect())
             for rect, span in self.bars:
                 if event.rect().intersects(rect):
                     self.paint_bar(p, rect, span)
             if self.proposal:
                 self._paint_feedback(p)
 
-    def paint_grid(self, p: QPainter) -> None:
+    def section_header(self, p: QPainter, title: str, note: str, *, badge: bool = False) -> None:
+        p.save()
+        paint_neo_box(p, QRect(16, 18, 12, 12), PRIMARY_YELLOW)
+        p.setFont(QtFonts.mono_sm())
+        width = p.fontMetrics().horizontalAdvance(note) + 20
+        box = QRect(self.width() - width - 20, 11, width, 26)
+        if badge:
+            paint_neo_box(p, box, PRIMARY_YELLOW)
+        caption(p, box, note)
+        p.setFont(QtFonts.label_eyebrow())
+        caption(p, QRect(36, 2, box.left() - 42, self.SECTION - 2), title, left=True)
+        p.fillRect(2, self.SECTION, self.width() - 8, 2, QColor(INK))
+        p.restore()
+
+    def paint_grid(self, p: QPainter, dirty: QRect) -> None:
         raise NotImplementedError
 
     def paint_bar(self, p: QPainter, rect: QRect, span: Span) -> None:
         e = span.entry
-        inner = paint_neo_box(p, rect, COLORS[e.status], border_width=1)
+        inner = paint_neo_box(p, rect, COLORS[e.status], shadow=2)
         if e.completed and span.first <= e.completed <= span.last:
             days = (span.last - span.first).days + 1
             column = (e.completed - span.first).days
@@ -227,7 +242,7 @@ class ScheduleCanvas(QWidget):
 class CalendarGrid(ScheduleCanvas):
     day_opened = Signal(object)
     schedule = Signal(object)
-    HEADER = 32
+    HEADER = ScheduleCanvas.SECTION + 36
     _pressed_day: date | None = None
 
     def __init__(self, entries: list[TimelineEntry], first: date, last: date,
@@ -240,9 +255,9 @@ class CalendarGrid(ScheduleCanvas):
         self.cells = {}
         # Keep each strip in one lane until the end of its week.
         for row in range(self.rows):
-            monday = first + row * 7 * DAY
+            week_start = first + row * 7 * DAY
             ends = []
-            for span in TimelineService.spans(entries, monday, monday + 6 * DAY):
+            for span in TimelineService.spans(entries, week_start, week_start + 6 * DAY):
                 lane = next((i for i, end in enumerate(ends) if end < span.first), len(ends))
                 if lane == len(ends):
                     ends.append(span.last)
@@ -254,7 +269,7 @@ class CalendarGrid(ScheduleCanvas):
                     for i in range((span.last - span.first).days + 1):
                         day = span.first + i * DAY
                         self.overflow[day] = self.overflow.get(day, 0) + 1
-        self.row_height = 124 if self.rows > 1 else max(254, 54 + len(ends) * 25)
+        self.row_height = 140 if self.rows > 1 else max(254, 54 + len(ends) * 29)
         self.setFixedHeight(self.HEADER + self.rows * self.row_height + 6)
 
     def layout_bars(self) -> None:
@@ -268,8 +283,8 @@ class CalendarGrid(ScheduleCanvas):
             )
         for lane, span in self.lanes:
             box = self.cells[span.first].united(self.cells[span.last])
-            self.bars.append((QRect(box.x() + 3, box.y() + 27 + lane * 25,
-                                    box.width() - 6, 22), span))
+            self.bars.append((QRect(box.x() + 5, box.y() + 30 + lane * 29,
+                                    box.width() - 12, 26), span))
 
     def propose(self, state: Gesture, point: QPoint) -> Dates | None:
         day = self.day_at(point)
@@ -305,26 +320,39 @@ class CalendarGrid(ScheduleCanvas):
         if day and not self.hit(point) and event.button() == Qt.MouseButton.LeftButton:
             self.schedule.emit(day)
 
-    def paint_grid(self, p: QPainter) -> None:
-        p.fillRect(2, 2, self.width() - 8, self.HEADER - 2, QColor(INK))
+    def paint_grid(self, p: QPainter, dirty: QRect) -> None:
+        if self.rows == 1:
+            title = f"WEEK OF {self.first:%d %b %Y}"
+        else:
+            title = f"{self.selected:%B %Y} OPERATIONS GRID"
+        self.section_header(p, title.upper(), f"TODAY  {self.today:%a %b %d}".upper(), badge=True)
+        p.setFont(QtFonts.label_eyebrow())
         for i, (day, box) in enumerate(self.cells.items()):
-            if i < 7:
-                caption(p, QRect(box.x(), 1, box.width(), self.HEADER), day.strftime("%a").upper(), CARD_BG)
+            if i == 7:
+                break
+            header = QRect(box.x(), self.SECTION + 2, box.width(), self.HEADER - self.SECTION - 2)
+            p.fillRect(header, QColor(INK))
+            p.fillRect(header.adjusted(0, 0, -2 if i < 6 else 0, -2), QColor(SECONDARY_BG))
+            caption(p, header, day.strftime("%a").upper())
+        p.setFont(QtFonts.mono_sm())
+        for i, (day, box) in enumerate(self.cells.items()):
+            if not box.intersects(dirty):
+                continue
             muted = self.rows > 1 and day.month != self.selected.month
             p.fillRect(box, QColor(INK))
-            inner = box.adjusted(0, 0, -1, -1)
+            inner = box.adjusted(0, 0, -2 if i % 7 < 6 else 0,
+                                 -2 if box.bottom() < self.height() - 7 else 0)
             p.fillRect(inner, QColor(SECONDARY_BG if muted else CARD_BG))
-            head = QRect(box.x(), box.y(), box.width() - 1, 24)
-            if day == self.selected:
-                p.fillRect(head, QColor(PRIMARY_YELLOW))
-            if day == self.today:
-                p.fillRect(head, QColor(INK))
-            label = day.strftime("%d %b" if muted or self.rows == 1 else "%d").upper()
+            head = QRect(box.x() + 6, box.y() + 4, inner.width() - 12, 22)
+            label = day.strftime("%b %d" if muted or self.rows == 1 else "%d").upper()
             if day == self.today:
                 label = f"{day.day:02} TODAY"
-                if day == self.selected:
-                    p.fillRect(head.left(), head.bottom() - 2, head.width(), 3, QColor(PRIMARY_YELLOW))
-            caption(p, head, label, PRIMARY_YELLOW if day == self.today else MUTED_INK if muted else INK)
+                paint_neo_box(p, head, PRIMARY_YELLOW)
+            elif day == self.selected:
+                paint_neo_box(p, head, INK)
+            fg = CARD_BG if day == self.selected and day != self.today else MUTED_INK if muted else INK
+            caption(p, head, label, fg, day not in (self.selected, self.today))
             if day in self.overflow:
-                caption(p, QRect(box.x(), box.bottom() - 21, box.width(), 20),
+                caption(p, QRect(box.x(), box.bottom() - 23, box.width(), 20),
                         f"+{self.overflow[day]} MORE", SECONDARY_BLUE)
+        p.setFont(self.font())

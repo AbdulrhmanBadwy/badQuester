@@ -278,6 +278,10 @@ class TestQtWidgetInteractions(QtAppTestCase):
         _find_buttons(dq_card, "OFF")[0].click()
         self.qapp.processEvents()
         self.assertFalse(self.quest_service.get_daily_quest(dq.id).is_active)
+        self.assertEqual(qs.tabs._buttons["daily"].text(), "DAILY (0)")
+        for tab in ("daily", "all", "normal", "history"):
+            qs.tabs.select(tab)
+            self.assertNotIn(dq.title, [card.title_label.text() for card in qs.rendered_cards])
 
         qs.tabs.select("archived")
         self.qapp.processEvents()
@@ -285,6 +289,12 @@ class TestQtWidgetInteractions(QtAppTestCase):
         _find_buttons(dq_arch, "REACTIVATE")[0].click()
         self.qapp.processEvents()
         self.assertTrue(self.quest_service.get_daily_quest(dq.id).is_active)
+        self.assertNotIn(dq.title, [card.title_label.text() for card in qs.rendered_cards])
+        self.assertEqual(qs.tabs._buttons["archived"].text(), "ARCHIVED (0)")
+        self.assertEqual(qs.tabs._buttons["daily"].text(), "DAILY (1)")
+        for tab in ("all", "daily"):
+            qs.tabs.select(tab)
+            self.assertIn(dq.title, [card.title_label.text() for card in qs.rendered_cards])
 
         # 5. History REVIEW -> & HIDE via button clicks
         qs.tabs.select("history")

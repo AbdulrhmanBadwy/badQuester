@@ -71,14 +71,29 @@ class TestScheduleGestures(QtAppTestCase):
         self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 3 * DAY].center(),
                   (MON + 3 * DAY, MON + 4 * DAY))
         grid = self.s.grid
-        self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 6 * DAY].center(),
-                  (MON + 6 * DAY, MON + 7 * DAY))
-        self.s.select("Week", MON + 7 * DAY)
+        self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 4 * DAY].center(),
+                  (MON + 4 * DAY, MON + 5 * DAY))
+        self.s.select("Week", MON)
+        self.assertEqual(self.s.visible_range, (MON - 2 * DAY, MON + 4 * DAY))
+        self.assertTrue(self.s.grid.lanes[0][1].continues_right)
+        self.s.step(1)
+        self.assertEqual(self.s.visible_range, (MON + 5 * DAY, MON + 11 * DAY))
         self.qapp.processEvents()
         grid = self.s.grid
         self.assertTrue(grid.bars[0][1].continues_left)
         self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 9 * DAY].center(),
                   (MON + 9 * DAY, MON + 10 * DAY))
+
+    def test_month_splits_on_friday_and_starts_on_saturday(self) -> None:
+        friday = date(2026, 12, 4)
+        self.seed("Month", friday, friday + DAY, friday)
+        grid = self.s.grid
+        self.assertEqual([d.weekday() for d in list(grid.cells)[:7]], [5, 6, 0, 1, 2, 3, 4])
+        (box1, left), (box2, right) = grid.bars
+        self.assertTrue(left.continues_right and right.continues_left)
+        self.assertEqual((left.last, right.first), (friday, friday + DAY))
+        self.assertGreater(box2.top(), box1.top())
+        self.assertLess(box2.left(), box1.left())
 
     def test_single_endpoint_moves_and_resize_introduces_start(self) -> None:
         self.seed("Week", None, MON)
@@ -112,7 +127,8 @@ class TestScheduleGestures(QtAppTestCase):
             self.s.select(view)
             self.qapp.processEvents()
             span = self.s.grid.bars[0][1]
-            self.assertEqual((span.first, span.last), (MON + 3 * DAY, MON + 5 * DAY))
+            self.assertEqual((span.first, span.last), (MON + 3 * DAY, MON + 4 * DAY))
+            self.assertTrue(span.continues_right)
 
     def test_clipped_edges_and_cancellation(self) -> None:
         self.seed("Gantt", MON - DAY, MON + 16 * DAY)
@@ -189,6 +205,7 @@ class TestScheduleGestures(QtAppTestCase):
         grid = self.s.grid
         empty_day = MON + 2 * DAY
         QTest.mouseDClick(grid, LEFT, pos=grid.cells[empty_day].center())
+        self.assertEqual(self.s.dialog.start.text(), str(empty_day))
         self.assertEqual(self.s.dialog.deadline.text(), str(empty_day))
         self.s.dialog.reject()
         box = grid.cells[MON]
@@ -210,7 +227,7 @@ class TestScheduleGestures(QtAppTestCase):
 
     def test_dashboard_urgency_details_and_external_delete(self) -> None:
         today = date.today()
-        day = today - (today.weekday() + 7) * DAY
+        day = today - ((today.weekday() - 5) % 7 + 7) * DAY
         self.seed("Month", day + 2 * DAY, day + 3 * DAY, day)
         grid = self.s.grid
         self.drag(grid, grid.bars[0][0].center(), grid.cells[day].center(), (day, day + DAY))
