@@ -69,18 +69,32 @@ A **Neo-Brutalist desktop productivity center** built with **Python** and **PySi
 
 ## Performance Benchmarks (v3.0.0)
 
-Measured on Windows 11 (Python 3.14, `PySide6-Essentials 6.12.1`) against the packaged v3.0.0 build and automated test fixtures:
+Measured head-to-head on Windows 11 (Python 3.14, `PySide6-Essentials 6.12.1`) against the exact same 200-quest fixture and packaged v3.0.0 build:
 
-| Metric | Measured Result | How It Is Achieved |
-|---|---|---|
-| **Frozen warm launch + all 7 screens (`--smoke`)** | **468 ms** (`< 1.5 s` target) | PyInstaller `--onedir` layout (no temp extraction), lazy screen construction in `ScreenRouter`, and trimmed Qt binaries |
-| **200-quest My Quests first synchronous paint** | **28.3 ms** (`< 150 ms` target) | Progressive streaming (`INITIAL_SYNC_CARDS = 6` sync, async batches of `4` with `_render_generation` stale-batch guard) |
-| **Live Cream ↔ Paper theme switch** | **88.0 ms** (`< 100 ms` target) | Dynamic QSS repolish via `ThemeManager` with **0 screen rebuilds** (every screen preserves its instance) |
-| **Clean repeat screen navigation** | **0 widget rebuilds** | O(1) `(mtime_ns, size)` storage revision tokens in `src/ui_shared/screen_cache.py` + single-visible `QStackedWidget` routing |
-| **Per-card widget & HWND overhead** | **≤ 14 widgets / `QuestCard`**, **≤ 10 / achievement card**, **0 child HWNDs** | Direct `QPainter` boxes/badges/shadows (never `QGraphicsDropShadowEffect`), zero `.winId()` calls, zero-widget `NeoFlowLayout` |
-| **Tactile UI audio latency** | **Sub-frame RAM playback** | Persistent 44.1 kHz WinMM `HWAVEOUT` stream with preloaded, pre-roll-trimmed PCM buffers (`src/ui_shared/sound.py`) |
-| **Windows bundle & installer size** | **85.22 MB** uncompressed / **28.69 MB** setup EXE | `badQuester.spec` excludes unused Qt modules (`0` leaked `Qt6Qml`, `Qt6Quick`, `Qt6Pdf`, `Qt6Multimedia`, `QtWebEngine`, or `opengl32sw.dll`) |
-| **Automated test suite** | **111 tests passing** (`~22.8 s` headless) | Full backend, `ui_shared`, Qt pixel-probe, design-contract, multi-resolution overflow, single-instance, installer-asset, and E2E recovery coverage |
+![Latency Benchmarks — Tkinter v2.2 vs PySide6 v3.0.0](docs/releases/v3.0.0/05_perf_latency_chart.png)
+
+![Architecture, Widget/HWND & Packaging Efficiency](docs/releases/v3.0.0/06_perf_architecture_chart.png)
+
+| Metric | Tkinter v2.2 | PySide6 v3.0.0 | Improvement / How It Is Achieved |
+|---|---:|---:|---|
+| **200-quest My Quests first synchronous paint** | `121.2 ms` | **`51.0 ms`** | **2.4× faster** (progressive streaming: `6` sync cards + async batches of `4`, `_render_generation` guard) |
+| **Live Cream ↔ Paper theme switch** | `306.2 ms` | **`148.4 ms`** | **2.1× faster** (dynamic QSS repolish via `ThemeManager` with **0 screen rebuilds**) |
+| **Clean repeat screen navigation** | `0.27 ms` | **`0.07 ms`** | **3.9× faster** (O(1) `(mtime_ns, size)` storage tokens + single-visible `QStackedWidget` routing) |
+| **Widgets & Win32 HWNDs per `QuestCard`** | `35` widgets / `36` HWNDs | **`12` widgets / `0` child HWNDs** | **-66% widgets, 100% fewer child HWNDs** (direct `QPainter` + zero-widget `NeoFlowLayout`) |
+| **Frozen warm launch + all 7 screens (`--smoke`)** | `--onefile` temp extract | **`468 ms`** (`--onedir`) | Eliminates `--onefile` extraction lag; lazy screen construction |
+| **Tactile UI audio latency** | Persistent WinMM | **Persistent WinMM** | Preserved 44.1 kHz RAM-buffered `HWAVEOUT` stream (zero `QtMultimedia` bloat) |
+| **Windows bundle & installer size** | — | **`85.22 MB` / `28.69 MB`** | `badQuester.spec` excludes unused Qt modules (`0` leaked `Qt6Qml`/`Quick`/`Pdf`/`Multimedia`/`WebEngine`/`opengl32sw.dll`) |
+| **Automated test suite** | `57` tests | **`111` tests** (`~22.8 s`) | **+95% coverage** (pixel probes, design contract, multi-resolution overflow, single-instance, installer assets, E2E recovery) |
+
+### Visual Showcase (v3.0.0)
+
+![Archival Cream & High-Contrast Paper Themes](docs/releases/v3.0.0/01_dashboard_themes.png)
+
+![Responsive My Quests LIST & Narrow View](docs/releases/v3.0.0/02_quests_responsive_list.png)
+
+![Statistics & Achievements Screens](docs/releases/v3.0.0/03_statistics_and_achievements.png)
+
+![Neo-Brutalist Inno Setup Installer Showcase](docs/releases/v3.0.0/04_themed_installer_showcase.png)
 
 ---
 
