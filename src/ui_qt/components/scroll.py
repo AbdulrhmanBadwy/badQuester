@@ -60,11 +60,17 @@ class NeoScrollArea(QScrollArea):
 
     def viewport_width(self, default: int = 980) -> int:
         vp_w = self.viewport().width()
+        own_w = self.width()
+        # Hidden pages receive their viewport resize only when Qt maps them.
+        # Use the router's new width for the first layout and cache lookup.
+        if own_w > 120 and not self.isVisible():
+            bar_width = self.verticalScrollBar().sizeHint().width()
+            if not own_w - bar_width <= vp_w <= own_w:
+                return max(120, own_w - bar_width)
         if vp_w > 120:
             return vp_w
-        own_w = self.width()
         if own_w > 120:
-            return max(120, own_w - 16)
+            return max(120, own_w - self.verticalScrollBar().sizeHint().width())
         return default
 
     def scroll_to_top(self) -> None:

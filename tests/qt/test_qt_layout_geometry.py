@@ -482,6 +482,23 @@ class TestQtLayoutGeometry(QtAppTestCase):
             self.assertTrue(pump_until(lambda: not screen.scroll._resize_timer.isActive()))
             self.assertEqual([card.size() for card in cards], before, name)
 
+    def test_hidden_details_uses_new_width_before_debounced_resize(self) -> None:
+        quest = self.quest_service.create_quest(
+            "Refactor Core Pipeline Module", "Programming", "Medium",
+            subtask_titles=["Verify metrics"],
+        )
+        self.app.show()
+        for width, compact in ((1280, False), (820, True), (1280, False)):
+            self.app.navigate("dashboard")
+            self.app.resize(width, 800)
+            self.qapp.processEvents()
+            self.app.navigate("quest_details", quest_type="Normal", quest_id=quest.id)
+            details = self.app.screens["quest_details"]
+            self.assertEqual(details._compact_meta, compact)
+            self.assertLessEqual(
+                details.scroll.content.minimumSizeHint().width(), details.scroll.viewport().width()
+            )
+
     def test_zero_horizontal_overflow_across_all_7_screens_at_4_resolutions(self) -> None:
         # Seed >100 items so status tabs render 3-digit counts: ALL (120), ACTIVE (107), etc.
         cats = list(QUEST_CATEGORIES)
