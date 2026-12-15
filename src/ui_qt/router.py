@@ -78,6 +78,14 @@ class ScreenRouter(QStackedWidget):
             raise ValueError(f"Unknown screen {screen_name!r}.")
 
         already_built = screen_name in self.screens
+        target_screen = self.get_or_create(screen_name)
+
+        # Ensure off-screen target matches the router's actual size before cache/render
+        if self.width() > 120 and self.height() > 120:
+            if target_screen.size() != self.size():
+                target_screen.resize(self.size())
+                target_screen.scroll.resize(self.size())
+
         target_token = (
             self.compute_cache_token(screen_name, context) if already_built else None
         )
@@ -87,7 +95,6 @@ class ScreenRouter(QStackedWidget):
             and self._cache_tokens.get(screen_name) == target_token
         )
 
-        target_screen = self.get_or_create(screen_name)
         self._current_name = screen_name
 
         if is_cache_hit:

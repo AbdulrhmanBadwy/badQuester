@@ -43,8 +43,13 @@ class NeoScrollArea(QScrollArea):
         self._resize_timer.timeout.connect(self._emit_viewport_width)
 
     def viewport_width(self, default: int = 980) -> int:
-        width = self.viewport().width()
-        return width if width > 40 else default
+        vp_w = self.viewport().width()
+        if vp_w > 120:
+            return vp_w
+        own_w = self.width()
+        if own_w > 120:
+            return max(120, own_w - 16)
+        return default
 
     def scroll_to_top(self) -> None:
         self.verticalScrollBar().setValue(0)

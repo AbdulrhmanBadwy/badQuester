@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from src.ui_qt.components.badge import NeoBadge
+from src.ui_qt.components.bar_chart import NeoBarChart
 from src.ui_qt.components.button import NeoButton
 from src.ui_qt.components.checkbox import NeoCheckBox
 from src.ui_qt.components.eyebrow import NeoEyebrow
@@ -27,6 +28,7 @@ __all__ = [
     "AutoGrowPlainTextEdit",
     "NavButton",
     "NeoBadge",
+    "NeoBarChart",
     "NeoButton",
     "NeoCard",
     "NeoCheckBox",

@@ -23,7 +23,13 @@ from src.ui_qt.components import NeoModal, NeoToast, Sidebar, TopHeader
 from src.ui_qt.live_reload import DataFileWatcher
 from src.ui_qt.platform.windows import release_app_mutex
 from src.ui_qt.router import ScreenRouter
-from src.ui_qt.screens import BaseScreen, PlaceholderScreen
+from src.ui_qt.screens import (
+    AchievementsScreen,
+    BaseScreen,
+    PlaceholderScreen,
+    SettingsScreen,
+    StatisticsScreen,
+)
 from src.ui_qt.theme import QtFonts, ThemeManager
 from src.ui_shared.actions import ActionOutcome, QuestActions
 from src.ui_shared.app_identity import APP_NAME
@@ -158,11 +164,23 @@ class QtBadQuesterApp(QMainWindow):
         root_h.addWidget(right_shell, 1)
 
     def _register_screens(self) -> None:
+        ported: dict[str, type[BaseScreen]] = {
+            "achievements": AchievementsScreen,
+            "settings": SettingsScreen,
+            "statistics": StatisticsScreen,
+        }
         for spec in SCREEN_REGISTRY:
-            self.router.register(
-                spec.key,
-                lambda k=spec.key, lbl=spec.label: PlaceholderScreen(k, lbl, self, self.router),
-            )
+            screen_cls = ported.get(spec.key)
+            if screen_cls is not None:
+                self.router.register(
+                    spec.key,
+                    lambda cls=screen_cls: cls(self, self.router),
+                )
+            else:
+                self.router.register(
+                    spec.key,
+                    lambda k=spec.key, lbl=spec.label: PlaceholderScreen(k, lbl, self, self.router),
+                )
 
     @property
     def current_screen_name(self) -> str:

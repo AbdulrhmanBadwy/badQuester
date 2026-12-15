@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import QEvent
 from PySide6.QtGui import QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import QFrame, QWidget
 
@@ -71,6 +72,12 @@ class NeoCard(QFrame):
         self._shadow_offset = max(0, int(offset))
         self._sync_margins()
         self.update()
+
+    def event(self, ev: QEvent) -> bool:
+        handled = super().event(ev)
+        if ev.type() in (QEvent.Type.Polish, QEvent.Type.StyleChange):
+            self._sync_margins()
+        return handled
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
