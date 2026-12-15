@@ -4,13 +4,9 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QPlainTextEdit
+from PySide6.QtWidgets import QApplication
 
-from src.ui_qt.theme.qss import (
-    build_combo_input_qss,
-    build_line_input_qss,
-    build_static_shell_qss,
-)
+from src.ui_qt.theme.qss import build_static_shell_qss
 from src.ui_shared.palette import ThemePalette
 
 
@@ -64,17 +60,6 @@ class ThemeManager(QObject):
             for grp in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
                 pal.setColor(grp, QPalette.ColorRole.Base, input_color)
             app.setPalette(pal)
-
-            line_qss = build_line_input_qss(normalized)
-            combo_qss = build_combo_input_qss(normalized)
-            for top in app.topLevelWidgets():
-                for le in top.findChildren(QLineEdit):
-                    le.setStyleSheet(line_qss)
-                for pte in top.findChildren(QPlainTextEdit):
-                    pte.setStyleSheet(line_qss)
-                for cb in top.findChildren(QComboBox):
-                    cb.setStyleSheet(combo_qss)
-                top.update()
 
         self._applied_mode = normalized
         self.changed.emit(normalized)

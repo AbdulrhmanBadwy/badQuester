@@ -40,6 +40,8 @@ class NeoScrollArea(QScrollArea):
         self.viewport().setProperty("role", "scroll-viewport")
 
         self.content = _ScrollContentWidget(self)
+        # The canvas fills every exposed pixel. Skip repainting the shell underneath it.
+        self.content.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.content.setProperty("role", "scroll-content")
         self.content_layout = QVBoxLayout(self.content)
         self.content_layout.setContentsMargins(padding, padding, padding, padding)

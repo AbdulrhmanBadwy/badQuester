@@ -11,6 +11,7 @@ from PySide6.QtGui import (
     QPaintEvent,
     QPolygonF,
     QResizeEvent,
+    QShowEvent,
 )
 from PySide6.QtWidgets import (
     QComboBox,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.ui_qt.theme.fonts import QtFonts
+from src.ui_qt.theme.manager import ThemeManager
 from src.ui_qt.theme.qss import build_combo_input_qss, build_line_input_qss
 from src.ui_shared.tokens import INK
 
@@ -62,7 +64,30 @@ def _neo_standard_menu(widget: QLineEdit | QPlainTextEdit) -> QMenu:
     return menu
 
 
-class NeoLineEdit(QLineEdit):
+class _ThemedInput:
+    """Style visible controls immediately and hidden controls when next shown."""
+
+    def _init_theme(self) -> None:
+        manager = ThemeManager.instance()
+        self._apply_input_style()
+        manager.changed.connect(self._theme_changed)
+
+    def _apply_input_style(self) -> None:
+        self._input_mode = ThemeManager.instance().mode
+        build_style = build_combo_input_qss if isinstance(self, QComboBox) else build_line_input_qss
+        self.setStyleSheet(build_style())
+
+    def _theme_changed(self, mode: str) -> None:
+        if self.isVisible() and mode != self._input_mode:
+            self._apply_input_style()
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
+        if self._input_mode != ThemeManager.instance().mode:
+            self._apply_input_style()
+        super().showEvent(event)
+
+
+class NeoLineEdit(_ThemedInput, QLineEdit):
     """Single-line input with Neo-Brutalist styling and branded clipboard menu."""
 
     def __init__(
@@ -74,7 +99,7 @@ class NeoLineEdit(QLineEdit):
     ) -> None:
         super().__init__(text, parent)
         self.setFont(QtFonts.body_md())
-        self.setStyleSheet(build_line_input_qss())
+        self._init_theme()
         if placeholder:
             self.setPlaceholderText(placeholder)
 
@@ -83,7 +108,7 @@ class NeoLineEdit(QLineEdit):
         menu.exec(event.globalPos())
 
 
-class NeoPlainTextEdit(QPlainTextEdit):
+class NeoPlainTextEdit(_ThemedInput, QPlainTextEdit):
     """Multi-line text area with Neo-Brutalist styling and branded clipboard menu."""
 
     def __init__(
@@ -95,7 +120,7 @@ class NeoPlainTextEdit(QPlainTextEdit):
     ) -> None:
         super().__init__(text, parent)
         self.setFont(QtFonts.body_md())
-        self.setStyleSheet(build_line_input_qss())
+        self._init_theme()
         if placeholder:
             self.setPlaceholderText(placeholder)
 
@@ -182,7 +207,7 @@ class AutoGrowPlainTextEdit(NeoPlainTextEdit):
         super().keyPressEvent(event)
 
 
-class NeoComboBox(QComboBox):
+class NeoComboBox(_ThemedInput, QComboBox):
     """Neo-Brutalist dropdown with crisp painted chevron arrow and QSS-styled popup list."""
 
     def __init__(
@@ -192,7 +217,7 @@ class NeoComboBox(QComboBox):
     ) -> None:
         super().__init__(parent)
         self.setFont(QtFonts.label_md())
-        self.setStyleSheet(build_combo_input_qss())
+        self._init_theme()
         self.setView(QListView(self))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)

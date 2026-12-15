@@ -7,7 +7,7 @@ import unittest
 
 from src.ui_shared.charts import build_weekly_activity_bars, build_xp_history_bars
 from src.ui_shared.tokens import INK
-from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase
+from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase, pump_until
 
 if HAS_PYSIDE6:
     from src.ui_qt.screens import StatisticsScreen
@@ -70,10 +70,10 @@ class TestQtStatisticsScreen(QtAppTestCase):
         self.assertIs(stats_screen.weekly_chart, weekly_ref)
         self.assertIs(stats_screen.xp_chart, xp_ref)
 
-        # Responsive layout modes
-        for width, expected_mode in ((1100, (6, 2)), (800, (3, 2)), (600, (2, 1))):
-            stats_screen._on_viewport_resize(width)
-            self.qapp.processEvents()
+        # Exercise the actual debounced viewport signal at each breakpoint.
+        for width, expected_mode in ((1366, (6, 2)), (1066, (3, 2)), (866, (2, 1))):
+            self.app.resize(width, 800)
+            self.assertTrue(pump_until(lambda: not stats_screen.scroll._resize_timer.isActive()))
             self.assertEqual(stats_screen._layout_mode, expected_mode)
 
 

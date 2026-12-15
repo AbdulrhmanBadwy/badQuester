@@ -205,17 +205,13 @@ class QtBadQuesterApp(QMainWindow):
 
     def apply_theme_preference(self, mode: str) -> None:
         """Apply 'cream' (#FAF7F0) or 'paper' (#FFFFFF) live without rebuilding screens."""
-        previously_clean = list(self.router._cache_tokens.keys())
         normalized = self.theme_manager.apply(mode)
         for screen in self.router.screens.values():
             screen.apply_theme(normalized)
         state_tok = self.quest_service.get_state_token()
+        self.router.retheme_cached_screens(self._last_state_token, state_tok)
         self._last_state_token = state_tok
         self._last_shell_token = build_shell_cache_token(state_tok)
-        for name in previously_clean:
-            self.router.mark_clean(name)
-        if self.current_screen_name:
-            self.router.mark_clean(self.current_screen_name)
         self.update()
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802

@@ -109,6 +109,37 @@ class TestQtLayoutGeometry(QtAppTestCase):
                 self.assertIs(self.app.screens[name], screens[name])
                 self.assertEqual(refresh_calls[name], 0, f"{name} cache invalidated after {mode}")
 
+    def test_theme_updates_visible_inputs_and_defers_hidden_controls(self) -> None:
+        from src.ui_shared.tokens import CREAM_BG, SECONDARY_BG
+
+        self.app.show()
+        self.app.navigate("quests")
+        self.qapp.processEvents()
+        search = self.app.screens["quests"].search_edit
+        self.app.navigate("settings")
+        self.qapp.processEvents()
+        settings = self.app.screens["settings"]
+        settings.name_edit.setText("Unsaved")
+        with patch.object(
+            self.quest_service, "get_state_token", wraps=self.quest_service.get_state_token
+        ) as state:
+            self.app.apply_theme_preference("paper")
+            state.assert_called_once()
+        self.qapp.processEvents()
+        self.assertIn(CREAM_BG, search.styleSheet())
+        self.assertEqual(settings.name_edit.text(), "Unsaved")
+        for control in (settings.name_edit, settings.test_sound_combo):
+            self.assertIn(SECONDARY_BG, control.styleSheet())
+        self.app.navigate("quests")
+        self.qapp.processEvents()
+        self.assertIs(search, self.app.screens["quests"].search_edit)
+        self.assertIn(SECONDARY_BG, search.styleSheet())
+        self.app.navigate("quest_form")
+        form = self.app.screens["quest_form"]
+        self.app.apply_theme_preference("cream")
+        self.qapp.processEvents()
+        self.assertIn(CREAM_BG, form.description_edit.styleSheet())
+
     def test_bundled_font_fast_path_does_not_enumerate_system_families(self) -> None:
         from src.ui_qt.theme.fonts import QtFonts
 
