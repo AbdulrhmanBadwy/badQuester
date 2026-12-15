@@ -27,7 +27,6 @@ from src.ui_qt.screens import (
     AchievementsScreen,
     BaseScreen,
     DashboardScreen,
-    PlaceholderScreen,
     QuestDetailsScreen,
     QuestFormScreen,
     QuestsScreen,
@@ -179,17 +178,11 @@ class QtBadQuesterApp(QMainWindow):
             "settings": SettingsScreen,
         }
         for spec in SCREEN_REGISTRY:
-            screen_cls = ported.get(spec.key)
-            if screen_cls is not None:
-                self.router.register(
-                    spec.key,
-                    lambda cls=screen_cls: cls(self, self.router),
-                )
-            else:
-                self.router.register(
-                    spec.key,
-                    lambda k=spec.key, lbl=spec.label: PlaceholderScreen(k, lbl, self, self.router),
-                )
+            screen_cls = ported[spec.key]
+            self.router.register(
+                spec.key,
+                lambda cls=screen_cls: cls(self, self.router),
+            )
 
     @property
     def current_screen_name(self) -> str:

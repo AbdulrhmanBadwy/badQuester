@@ -50,14 +50,15 @@ jobs:
           $notes = @"
           ## What's New in $tag
 
-          - **Instant Screen Transitions & Progressive Card Streaming**: Single-mapped-screen routing with O(1) storage revision caching, off-screen layout construction, flattened Win32 widget hierarchy, upfront card sizing, and progressive above-the-fold card streaming (~3–4 ms repeat screen switches; 5x faster cold large-roster renders).
-          - **Zero-Lag Persistent WinMM In-Memory Audio Engine**: Warm persistent 44.1 kHz 16-bit stereo WinMM `HWAVEOUT` stream with preloaded, pre-roll-trimmed RAM buffers and instant `<ButtonPress-1>` tactile click triggers—eliminating ~500 ms WASAPI cold-start latency with zero third-party dependencies.
-          - **Multi-Line Subtasks (`Enter` & `Shift+Enter`)**: Subtask rows in **Create / Edit Quest** automatically expand across lines—press `Enter` to insert and focus a new subtask directly below, or `Shift+Enter` to add a new line inside the same subtask.
-          - **Universal Input Clipboard & Right-Click Menu**: Neo-Brutalist right-click `CUT / COPY / PASTE / SELECT ALL` menu and keyboard-layout-independent `Ctrl+C / Ctrl+V / Ctrl+X / Ctrl+A` (+ `Ctrl+Z / Ctrl+Y` undo/redo) shortcuts across every input field in the app (working seamlessly across Arabic/non-Latin keyboard layouts and Caps Lock).
-          - **Seamless In-Place Upgrades (`v1.x / v2.0.0 / v2.1.0 -> v2.2.0`)**: Installing $tag over an earlier release automatically closes any running instance, updates in place, and preserves `%APPDATA%\badQuester\data.json` with zero data loss.
+          - **Native PySide6 (Qt 6) Neo-Brutalist Desktop UI**: All 7 Google Stitch screens migrated to PySide6 with bundled OFL Stitch typography (`Space Grotesk`, `Plus Jakarta Sans`, `JetBrains Mono`), direct `QPainter` 2px `#0A0A0A` borders and crisp 4px/2px hard offset shadows, responsive zero-overflow Grid & List layouts down to `820×600`, instant live Archival Cream / High-Contrast Paper theme switching via dynamic QSS, and progressive card streaming.
+          - **Preserved Zero-Lag WinMM Audio & Zero Schema Changes**: The persistent 44.1 kHz WinMM `HWAVEOUT` audio engine and `data.json` schema v2 remain untouched — 100% backward compatible with all `v1.x` and `v2.x` saves.
+          - **Windows Taskbar Polish, Single-Instance Focus & Live Reload**: Registers explicit Windows `AppUserModelID` (`AbdulrhmanBadwy.badQuester`) before `QApplication()` and on Start Menu/Desktop shortcuts, restores the existing window via `QLocalServer` when launched twice, and watches `data.json` via `QFileSystemWatcher` for seamless external updates (without wiping unsaved Quest Form edits).
+          - **Fast `--onedir` Packaging & Neo-Brutalist Windows Installer**: Trimmed PyInstaller `--onedir` bundle (zero unused Qt modules) with an Archival Cream Inno Setup wizard and crisp high-DPI 24-bpp Neo-Brutalist banners across 100%–250% scaling.
+          - **Seamless In-Place Upgrades (`v1.x / v2.x -> $tag`)**: Installing $tag over an earlier release automatically closes any running instance, migrates cleanly to the `--onedir` layout, and preserves `%APPDATA%\badQuester\data.json` with zero data loss.
 
           ## Next on the Roadmap
           - **Timeline & Calendar View**: Interactive calendar and visual timeline schedule for planning and tracking multi-day quests, deadlines, and daily check-in history.
+          - **Local MCP Server**: File-locked local MCP server for reading and managing quests from AI assistants with live desktop reload.
 
           ## Upgrade Instructions
           Simply download and run ``$($installer.Name)``. Your existing quests, XP, achievements, history, and streaks are preserved automatically.

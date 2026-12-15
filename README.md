@@ -1,8 +1,8 @@
-# badQuester v2.2
+# badQuester v3.0
 
-A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkinter** that turns everyday tasks and recurring habits into structured quests with split-XP subtasks, deadlines, milestone achievements, tactile sound effects, linear leveling, and calendar-based streaks.
+A **Neo-Brutalist desktop productivity center** built with **Python** and **PySide6 (Qt 6)** that turns everyday tasks and recurring habits into structured quests with split-XP subtasks, deadlines, milestone achievements, tactile sound effects, linear leveling, and calendar-based streaks.
 
-**Version:** 2.2.0 · **Data schema:** 2 (auto-upgrades v1 saves) · **Status:** Full Google Stitch 7-Screen & Tactical Audio Parity
+**Version:** 3.0.0 · **Data schema:** 2 (auto-upgrades v1 saves, zero data loss) · **Status:** PySide6 7-Screen Google Stitch Parity & Branded Windows Installer
 
 ---
 
@@ -48,11 +48,18 @@ A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkin
 - **Multi-Line Subtasks (`Enter` & `Shift+Enter`):** Subtask inputs in **Create / Edit Quest** now expand automatically across lines—press **`Enter`** to insert and focus a new subtask directly below, or **`Shift+Enter`** to add a new line inside the same subtask.
 - **Universal Input Clipboard & Right-Click Context Menu:** Every input across the application (`Entry`, `Text`, `Combobox`) supports a Neo-Brutalist right-click **`CUT / COPY / PASTE / SELECT ALL`** menu plus keyboard-layout-independent `Ctrl+C / Ctrl+V / Ctrl+X / Ctrl+A` (and `Ctrl+Z / Ctrl+Y` undo/redo) shortcuts that work reliably across non-Latin keyboard layouts (e.g., Arabic) and Caps Lock.
 
+### New in v3.0.0 (PySide6 Desktop UI, Single-Instance & Neo-Brutalist Installer)
+- **Native PySide6 (Qt 6) Neo-Brutalist Interface:** All 7 Google Stitch screens migrated to `src/ui_qt/` with bundled OFL Stitch typography (`Space Grotesk`, `Plus Jakarta Sans`, `JetBrains Mono`), direct `QPainter` 2px `#0A0A0A` borders and 4px/2px hard offset shadows, responsive zero-overflow `NeoFlowLayout` cards down to `820×600`, instant live **Archival Cream (`#FAF7F0`) / High-Contrast Paper (`#FFFFFF`)** switching via dynamic QSS, and progressive card streaming.
+- **Preserved Zero-Lag WinMM Audio & Zero Schema Changes:** UI-agnostic design tokens, formatters, layout breakpoints, action orchestration, and the persistent WinMM `HWAVEOUT` audio engine live in `src/ui_shared/`, while `src/models/`, `src/services/`, `src/storage/`, and `data.json` schema v2 remain 100% unchanged and backward compatible.
+- **Windows Desktop Polish & Single-Instance Handoff:** Explicit Windows `AppUserModelID` (`AbdulrhmanBadwy.badQuester`) set before `QApplication()` and stamped on Start Menu + Desktop shortcuts for native taskbar icon grouping, `QLocalServer` single-instance focus restoration, and live `QFileSystemWatcher` reload ready for external/MCP updates (never wiping unsaved Quest Form edits).
+- **Fast `--onedir` Packaging & Neo-Brutalist Setup Wizard:** Trimmed PyInstaller `--onedir` bundle (zero unused Qt modules) packaged with a themed Archival Cream Inno Setup installer featuring crisp 24-bpp Neo-Brutalist BMP banners across 100%–250% DPI and branded Install/Update flows. Legacy Tkinter remains temporarily accessible via `--ui tk` during the v3.0.0 transition.
+
 ---
 
 ## Roadmap (Upcoming Releases)
 
 - [ ] **Timeline & Calendar:** Interactive calendar and visual timeline view for scheduling, tracking, and inspecting multi-day quests, upcoming deadlines, and daily check-in history.
+- [ ] **Local MCP Server Integration:** File-locked local MCP server for reading and managing quests from AI assistants with instant `QFileSystemWatcher` live reload in the desktop app.
 
 ---
 
@@ -75,71 +82,75 @@ A **Neo-Brutalist desktop productivity center** built with **Python** and **Tkin
 
 ## Prerequisites
 
-- **Python 3.10+** with **Tkinter** (included with standard Windows and macOS Python installers).
-- **Zero third-party dependencies** — uses Python's standard library only (`tkinter`, `json`, `datetime`, `uuid`, `pathlib`, `unittest`).
+- **Python 3.10+** (tested on Python 3.12 and Python 3.14 on Windows).
+- **Runtime dependency:** `PySide6-Essentials>=6.8,<7` (installed via `requirements.txt`).
 
 ## Technology
 
 | Area | Technology |
 |---|---|
 | Language | Python 3.10+ |
-| Desktop UI | Tkinter |
+| Desktop UI | PySide6 (`PySide6-Essentials`, Qt 6) with bundled OFL Stitch fonts |
+| Audio Engine | Persistent WinMM `HWAVEOUT` in-memory `.wav` player (`src/ui_shared/sound.py`) |
 | Persistence | UTF-8 JSON (`data.json`, schema version 2, auto-upgrades v1) |
 | Data models | Python dataclasses and type hints |
-| Tests | `unittest` |
-| Runtime dependencies | Python standard library only |
+| Tests | `unittest` (headless Qt via `QT_QPA_PLATFORM=offscreen`) |
+| Packaging | PyInstaller `--onedir` (`badQuester.spec`) + themed Inno Setup 6/7 wizard |
 
 ---
 
 ## Quick Start
 
-### 1. Run the Application
+### 1. Install Dependencies & Run the Application
 
 ```bash
+python -m pip install -r requirements.txt
 python main.py
 ```
 
-On first launch, `badQuester` automatically creates `data.json` in the project root with a default player profile (`Player`) and opens the **Dashboard**.
+On first launch, `badQuester` automatically creates `data.json` in the project root with a default player profile (`Player`) and opens the **Dashboard**. You can pass `--data-file <path>` to target a specific JSON file (or `--ui tk` as a temporary legacy fallback in v3.0.0).
 
 ### 2. Run the Automated Test Suite
 
-```bash
-python -m unittest discover -s tests -v
+```powershell
+$env:QT_QPA_PLATFORM = "offscreen"
+python -m unittest discover -s tests -t . -v
 ```
 
 ## Install on Windows
 
-Download the latest Windows setup installer (`badQuester-setup-2.2.0.exe`) directly from the [GitHub Releases](https://github.com/AbdulrhmanBadwy/badQuester/releases/latest) page.
+Download the latest Windows setup installer (`badQuester-setup-3.0.0.exe`) directly from the [GitHub Releases](https://github.com/AbdulrhmanBadwy/badQuester/releases/latest) page.
 
-The Windows installer creates a Start Menu shortcut and can optionally create a desktop shortcut. It installs per-user and does not require administrator access. The app stores your save data at `%APPDATA%\badQuester\data.json`; upgrading over an older version (e.g., `v1.0.0` / `v1.1.0` / `v2.0.0` / `v2.1.0` → `v2.2.0`) or uninstalling the app preserves and upgrades your saved data automatically.
+The Neo-Brutalist Windows installer creates a Start Menu shortcut (and optional desktop shortcut) with the `AbdulrhmanBadwy.badQuester` AppUserModelID for native Windows taskbar grouping. It installs per-user without requiring administrator privileges. Your save data lives at `%APPDATA%\badQuester\data.json`; upgrading in place over `v1.x` or `v2.x` automatically closes any running instance, migrates cleanly from `--onefile` to `--onedir`, and preserves all quests, XP, streaks, and achievements.
 
 To build the installer from the repository:
 
-1. Install [Inno Setup](https://jrsoftware.org/isinfo.php).
-2. Install the build dependency: `python -m pip install -r requirements-build.txt`.
+1. Install [Inno Setup 6 or 7](https://jrsoftware.org/isinfo.php).
+2. Install runtime and build dependencies: `python -m pip install -r requirements.txt -r requirements-build.txt`.
 3. Run `.\build_windows.ps1` from PowerShell in the repository directory.
-4. Run `dist\installer\badQuester-setup-2.2.0.exe` and follow the setup prompts.
+4. Run `dist\installer\badQuester-setup-3.0.0.exe` and follow the setup prompts.
 
-The script also creates `dist\badQuester.exe`. The installer and executable are local build outputs and are not checked into the repository.
+The script generates the 14 high-DPI BMP banners, builds `dist\badQuester\badQuester.exe`, runs an automated frozen `--ui qt --smoke` check, verifies zero unused Qt DLLs leaked into the bundle, and compiles the setup installer. Local build outputs are git-ignored.
 
 ## Contributing
 
 Contributions to bug fixes, usability, documentation, and future features are welcome. Before opening a pull request:
 
 1. Fork the repository and create a focused branch for your change.
-2. Keep business rules in `src/services/`, JSON access in `src/storage/`, and Tkinter presentation in `src/ui/`. UI code should call services rather than access `data.json` directly.
+2. Keep business rules in `src/services/`, JSON access in `src/storage/`, UI-agnostic tokens/helpers in `src/ui_shared/`, and PySide6 presentation in `src/ui_qt/`. UI code must call services rather than access `data.json` directly.
 3. Add or update focused `unittest` coverage for behavior changes.
-4. Run the full test suite with `python -m unittest discover -s tests -v`.
+4. Run the full test suite with `QT_QPA_PLATFORM=offscreen` and `python -m unittest discover -s tests -t . -v`.
 5. Open a pull request describing the change and its test results. Do not include personal save data or unrelated generated files.
 
 ---
 
 ## Project Architecture & Structure
 
-`badQuester` uses a strict 3-layer architecture:
-- **UI Layer (`src/ui/`)** — Tkinter screens and Neo-Brutalist components; communicates only with Services (never accesses `data.json` directly).
-- **Business Logic Layer (`src/services/`)** — Pure Python services with zero Tkinter dependency.
-- **Storage Layer (`src/storage/`)** — Sole owner of `data.json` reading, validation, and atomic writing.
+`badQuester` enforces strict layered isolation (verified automatically by `test_strict_architecture_layer_isolation`):
+- **PySide6 UI Layer (`src/ui_qt/`)** — Qt 6 screens, `QPainter` Neo-Brutalist components, dynamic QSS theming, single-instance guard, and `QFileSystemWatcher` live reload; communicates only with Services and `ui_shared` (never imports `src.storage`, `json`, `tkinter`, or `QtMultimedia`).
+- **UI-Shared Core (`src/ui_shared/`)** — Framework-agnostic Stitch tokens, palette, typography, formatting, layout breakpoints, screen cache tokens, action orchestration, chart specs, and WinMM audio player (zero `PySide6` or `tkinter` imports).
+- **Business Logic Layer (`src/services/` & `src/models/`)** — Pure Python domain models and services with zero UI framework dependencies.
+- **Storage Layer (`src/storage/`)** — Sole owner of `data.json` reading, v1->v2 migration, validation, and atomic writing.
 
 ### Entity Relationships
 
@@ -204,61 +215,35 @@ XP, level, and streak values are derived rather than stored on `PLAYER`: XP is s
 
 ```text
 badQuester/
-├── main.py                              # Application entry point & startup error guard
-├── data.json                            # Local JSON persistence (auto-created on first run)
-├── requirements.txt                     # Standard-library-only dependency note
-├── requirements-build.txt               # PyInstaller build dependency
-├── build_windows.ps1                    # Build the Windows executable and installer
+├── main.py                              # Entry point (default Qt, --ui tk fallback, --data-file, --smoke)
+├── badQuester.spec                      # PyInstaller --onedir build spec (trimmed PySide6-Essentials)
+├── data.json                            # Local JSON persistence (schema v2, auto-created on first run)
+├── requirements.txt                     # PySide6-Essentials>=6.8,<7
+├── requirements-build.txt               # PyInstaller>=6.0,<7
+├── build_windows.ps1                    # Assets -> PyInstaller -> frozen smoke -> Inno Setup build
+├── scripts/
+│   ├── generate_installer_assets.py     # Renders 14 high-DPI 24-bpp Neo-Brutalist BMP banners
+│   └── capture_qt_screens.py            # Headless screenshot capture utility
 ├── installer/
-│   └── badQuester.iss                   # Inno Setup installer definition
+│   ├── badQuester.iss                   # Inno Setup manifest (AppMutex, AUMID icons, onedir upgrade)
+│   └── neo_theme.iss                    # Archival Cream [Code] theme & branded Update copy
 ├── .github/
 │   └── workflows/
-│       └── release.yml                  # Automated Windows build & GitHub Release workflow
-├── README.md                            # Project documentation & usage guide
+│       └── release.yml                  # Automated headless tests, Windows build & GitHub Release
 ├── assets/
-│   ├── icons/
+│   ├── fonts/                           # Bundled OFL Stitch fonts (Space Grotesk, Plus Jakarta Sans, JetBrains Mono)
+│   ├── icons/                           # App icon PNG & ICO
 │   └── sounds/                          # 8 drop-in customizable .wav sound effects
 ├── src/
-│   ├── models/
-│   │   ├── player.py                    # Player profile & preferences model
-│   │   ├── quest.py                     # Normal Quest, Subtask & QuestHistoryRecord models
-│   │   ├── daily_quest.py               # DailyQuest & DailyCompletionRecord models
-│   │   └── achievement.py               # 12-badge Achievement catalog & unlock records
-│   ├── services/
-│   │   ├── quest_service.py             # Quest, subtask, timeline, archive & profile rules
-│   │   ├── achievement_service.py       # Milestone evaluation, auto-unlocking & bonus XP
-│   │   ├── xp_service.py                # Centralized XP & level calculation service
-│   │   ├── streak_service.py            # Centralized current & longest streak service
-│   │   └── statistics_service.py        # Aggregated telemetry, breakdowns & timelines
-│   ├── storage/
-│   │   └── json_manager.py              # Schema v1->v2 migration, validation & atomic save
-│   └── ui/
-│       ├── app.py                       # Single-window Tkinter shell & 7-screen router
-│       ├── sound.py                     # Asynchronous .wav SoundManager & priority guard
-│       ├── theme.py                     # Google Stitch Neo-Brutalist tokens & live theme switch
-│       ├── components/
-│       │   ├── sidebar.py               # Persistent 5-link sidebar & live Operator Status card
-│       │   ├── quest_card.py            # Reusable Grid & List tactical quest card
-│       │   └── widgets.py               # Card, Button, Badge, Tabs, Modal, Checkbox, Toggle
-│       └── screens/
-│           ├── dashboard.py             # Screen 01 — Dashboard
-│           ├── quests.py                # Screen 02 — Quest Management (Active/Daily/Completed/Archived)
-│           ├── quest_form.py            # Screen 03 — Create / Edit Quest (4-section form)
-│           ├── quest_details.py         # Screen 04 — Quest Details & Subtasks Checklist
-│           ├── statistics.py            # Screen 05 — Statistics & Progress
-│           ├── achievements.py          # Screen 06 — Achievements Archive
-│           └── settings.py              # Screen 07 — Settings, Themes, Alerts & Data
+│   ├── models/                          # Pure Python domain dataclasses (Player, Quest, DailyQuest, Achievement)
+│   ├── services/                        # Pure Python business logic (Quest, Achievement, XP, Streak, Statistics)
+│   ├── storage/                         # JsonManager (v1->v2 migration, validation & atomic save)
+│   ├── ui_shared/                       # Framework-agnostic tokens, palette, formatting, layout, actions & WinMM audio
+│   ├── ui_qt/                           # Default PySide6 (Qt 6) UI: bootstrap, single_instance, live_reload, theme, painting, components, 7 screens
+│   └── ui/                              # Legacy Tkinter fallback (--ui tk, scheduled for removal in v3.1.0)
 ├── tests/
-│   ├── test_models_and_storage.py       # Models, v1->v2 migration, atomic save & corruption safety
-│   ├── test_quest_service.py            # Normal & daily quest business rules
-│   ├── test_xp_service.py               # XP rewards, level boundaries & multi-level jumps
-│   ├── test_sound_system.py             # 8-slot .wav validation, priority lock & UI audio triggers
-│   ├── test_streak_and_statistics.py    # Streak rules, missed-day reset & statistics
-│   ├── test_subtasks_deadlines_achievements.py # Subtasks, deadlines, archive, achievements & modals
-│   ├── test_ui_navigation.py            # Single-window shell & 7-screen navigation
-│   ├── test_ui_phase7_screens.py        # Dashboard, Quests, Form, Details & History UI
-│   ├── test_ui_phase8_settings.py       # Settings profile, export & reset confirmation
-│   └── test_phase9_e2e_and_recovery.py  # Architecture isolation, restart & backup recovery
+│   ├── test_*.py                        # Backend, storage, ui_shared, switch & legacy Tk test suites
+│   └── qt/                              # Headless PySide6 test suite (foundation, primitives, design contract, 7 screens, interactions, single-instance, installer assets, E2E recovery)
 └── docs/
     ├── 01_data_model.md
     ├── 02_business_rules.md

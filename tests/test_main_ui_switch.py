@@ -18,7 +18,8 @@ class TestMainUISwitch(unittest.TestCase):
     """Verify UI backend resolution precedence, lazy import isolation, and Qt smoke mode."""
 
     def test_resolve_ui_precedence_and_validation(self) -> None:
-        self.assertEqual(app_entry.resolve_ui(env={}), app_entry.DEFAULT_UI)
+        self.assertEqual(app_entry.DEFAULT_UI, "qt")
+        self.assertEqual(app_entry.resolve_ui(env={}), "qt")
         self.assertEqual(app_entry.resolve_ui(env={"BADQUESTER_UI": "qt"}), "qt")
         self.assertEqual(
             app_entry.resolve_ui(cli_ui="tk", env={"BADQUESTER_UI": "qt"}),

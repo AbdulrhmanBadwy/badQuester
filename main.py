@@ -18,7 +18,7 @@ from src.services import (
 )
 from src.storage.json_manager import JsonManager, StorageError
 
-DEFAULT_UI: str = "tk"  # Flipped to "qt" in Phase 9 (Cutover)
+DEFAULT_UI: str = "qt"  # v3.0.0 cutover; `--ui tk` stays available as fallback until v3.1.0
 VALID_UIS: tuple[str, ...] = ("tk", "qt")
 
 
