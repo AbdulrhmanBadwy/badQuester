@@ -19,7 +19,8 @@ from src.services import (
 )
 from src.ui_qt.app import QtBadQuesterApp
 from src.ui_qt.assets import load_icon
-from src.ui_qt.platform.windows import create_app_mutex, release_app_mutex, set_app_user_model_id
+from src.ui_qt.platform.windows import release_app_mutex, set_app_user_model_id
+from src.ui_qt.single_instance import SingleInstanceGuard
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.app_identity import APP_NAME, APP_USER_MODEL_ID
 
@@ -59,9 +60,13 @@ def run_qt(
     if not app_icon.isNull():
         qt_app.setWindowIcon(app_icon)
 
-    # 3. Single-instance Win32 mutex (QLocalServer focus handoff wired in Phase 8)
-    if single_instance:
-        create_app_mutex()
+    # 3. Single-instance QLocalServer focus handoff + Win32 AppMutex
+    guard: SingleInstanceGuard | None = None
+    if single_instance and not smoke:
+        guard = SingleInstanceGuard()
+        if guard.forward_to_primary():
+            return 0
+        guard.listen()
 
     # 4. Validate and load data.json safely (never overwrites corrupted data)
     error_body = load_storage_error()
@@ -70,6 +75,8 @@ def run_qt(
             error_callback(error_title, error_body)
         else:
             QMessageBox.critical(None, error_title, error_body)
+        if guard is not None:
+            guard.close()
         release_app_mutex()
         return 1
 
@@ -83,21 +90,27 @@ def run_qt(
         data_file_path=data_file_path,
         enable_file_watcher=run_loop,
     )
+    if guard is not None:
+        guard.activated.connect(window.bring_to_front)
 
-    if smoke:
-        for screen_name in QtBadQuesterApp.SCREEN_NAMES:
-            window.navigate(screen_name)
+    try:
+        if smoke:
+            for screen_name in QtBadQuesterApp.SCREEN_NAMES:
+                window.navigate(screen_name)
+                qt_app.processEvents()
+            window.close()
             qt_app.processEvents()
+            return 0
+
+        if run_loop:
+            window.show()
+            window.start_interactive_session()
+            return int(qt_app.exec())
+
+        qt_app.processEvents()
         window.close()
         qt_app.processEvents()
         return 0
-
-    if run_loop:
-        window.show()
-        window.start_interactive_session()
-        return int(qt_app.exec())
-
-    qt_app.processEvents()
-    window.close()
-    qt_app.processEvents()
-    return 0
+    finally:
+        if guard is not None:
+            guard.close()

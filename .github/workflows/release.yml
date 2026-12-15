@@ -28,7 +28,9 @@ jobs:
 
       - name: Run unit tests
         shell: pwsh
-        run: python -m unittest discover -s tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -t . -v
 
       - name: Build executable and Inno Setup installer
         shell: pwsh

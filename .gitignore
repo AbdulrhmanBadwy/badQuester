@@ -32,6 +32,10 @@ MANIFEST
 #  before PyInstaller builds the exe, so as to inject date/other infos into it.
 *.manifest
 *.spec
+!badQuester.spec
+
+# Generated installer BMP banners (created at build time by scripts/generate_installer_assets.py)
+installer/generated/
 
 # Installer logs
 pip-log.txt
