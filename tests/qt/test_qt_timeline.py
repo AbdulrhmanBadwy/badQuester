@@ -37,6 +37,35 @@ class TestTimelineScreen(QtAppTestCase):
             self.qapp.processEvents()
             self.app.apply_theme_preference("cream")
 
+    def test_schedule_plays_only_the_result_sound(self) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        self.screen.schedule(self.day)
+        self.qapp.processEvents()
+        dialog = self.screen.dialog
+        sounds = self.app.sound_manager
+        for title, deadline in (("", str(self.day)), ("   ", str(self.day)), ("Read", ""),
+                                ("Read", "invalid"), ("Read", str(self.day - timedelta(days=1)))):
+            dialog.title.setText(title)
+            dialog.deadline.setText(deadline)
+            sounds.reset_priority_lock()
+            sounds.clear_history()
+            QTest.mouseClick(dialog.submit, Qt.MouseButton.LeftButton)
+            self.assertEqual(sounds.history, ["error"])
+            self.assertTrue(dialog.error.isVisible())
+            self.assertTrue(dialog.submit.isEnabled())
+            if not title.strip():
+                self.assertTrue(dialog.title.hasFocus())
+                self.assertIn("quest title", dialog.error.text())
+        self.assertFalse(self.quest_service.get_active_quests())
+        dialog.deadline.setText(str(self.day))
+        sounds.reset_priority_lock()
+        sounds.clear_history()
+        QTest.mouseClick(dialog.submit, Qt.MouseButton.LeftButton)
+        self.assertEqual(sounds.history, ["create_task"])
+        self.assertEqual(len(self.quest_service.get_active_quests()), 1)
+
     def test_in_window_schedule_presets_and_reward(self) -> None:
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
@@ -65,8 +94,10 @@ class TestTimelineScreen(QtAppTestCase):
         presets["Deadline * TODAY"].click()
         self.assertEqual((dialog.start.text(), dialog.deadline.text()), (str(self.day), str(self.day)))
         presets["Deadline * CLEAR"].click()
+        dialog.title.setText("Read")
         dialog.submit.click()
         self.assertTrue(dialog.error.isVisible())
+        self.assertIn("deadline", dialog.error.text())
         self.assertFalse(dialog.deadline.text())
         for level, xp in (("Easy", 10), ("Medium", 25), ("Hard", 50)):
             dialog.difficulty.setCurrentText(level)

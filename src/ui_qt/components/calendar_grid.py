@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, Signal
-from PySide6.QtGui import QColor, QKeyEvent, QPen, QMouseEvent, QPainter, QPaintEvent, QResizeEvent
+from PySide6.QtGui import QColor, QKeyEvent, QPen, QMouseEvent, QPainter, QPaintEvent, QResizeEvent, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
 from src.services.timeline_service import DAY, Span, TimelineEntry, TimelineService
@@ -42,6 +42,7 @@ class Gesture:
     rect: QRect
     span: Span
     mode: str
+    grabbed: date
     dragging: bool = False
 
 
@@ -58,6 +59,10 @@ class ScheduleCanvas(QWidget):
         self.first = first
         self.today = today
         self.bars: list[tuple[QRect, Span]] = []
+        self._hover: QRect | None = None
+        self._preview_bars: list[QRect] = []
+        self._badge = QRect()
+        self._label = ""
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
         font = QtFonts.label_md()
@@ -68,6 +73,7 @@ class ScheduleCanvas(QWidget):
         raise NotImplementedError
 
     def resizeEvent(self, event: QResizeEvent) -> None:
+        self._set_hover(None)
         self.cancel_drag()
         self.layout_bars()
 
@@ -75,21 +81,62 @@ class ScheduleCanvas(QWidget):
         return next((item for item in self.bars if item[0].contains(point)), None)
 
     def operation(self, point: QPoint, rect: QRect, span: Span) -> str:
-        return "preview" if span.entry.completed else "move"
+        if span.entry.completed:
+            return "preview"
+        handle = min(8, rect.width() // 3)
+        if not span.continues_left and point.x() - rect.left() < handle:
+            return "left"
+        if not span.continues_right and rect.right() - point.x() < handle:
+            return "right"
+        return "move"
+
+    def day_at(self, point: QPoint) -> date | None:
+        raise NotImplementedError
 
     def propose(self, state: Gesture, point: QPoint) -> Dates | None:
-        raise NotImplementedError
+        day = self.day_at(point)
+        if day is None:
+            return None
+        delta = (day - state.grabbed).days
+        entry = state.span.entry
+        if not delta:
+            return entry.start, entry.deadline
+        if state.mode == "move":
+            return entry.shifted(delta)
+        return entry.resized(state.mode, delta)
 
     def feedback(self, first: date, last: date) -> list[QRect]:
         raise NotImplementedError
 
+    def date_strip(self, bar: QRect) -> QRect:
+        return QRect(bar.x(), self.HEADER - 6, bar.width(), 4)
+
     def cancel_drag(self) -> None:
         if self.gesture:
-            self.gesture = self.proposal = None
+            if self.gesture.dragging:
+                self._update_source()
+                self._set_proposal(None, self.gesture.origin)
+            self.gesture = None
             self.unsetCursor()
-            self.update()
+
+    def _update_source(self) -> None:
+        for rect, span in self.bars:
+            if span.entry == self.gesture.span.entry:
+                self.update(rect)
+
+    def _set_hover(self, rect: QRect | None) -> None:
+        if self._hover != rect:
+            if self._hover:
+                self.update(self._hover)
+            self._hover = rect
+            if rect:
+                self.update(rect)
 
     def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.Leave:
+            self._set_hover(None)
+            if not self.gesture:
+                self.unsetCursor()
         if event.type() in (QEvent.Type.UngrabMouse, QEvent.Type.Hide, QEvent.Type.WindowDeactivate):
             self.cancel_drag()
         return super().event(event)
@@ -104,8 +151,13 @@ class ScheduleCanvas(QWidget):
         point = event.position().toPoint()
         item = self.hit(point)
         if item and event.button() == Qt.MouseButton.LeftButton:
+            day = self.day_at(point)
+            if day is None:
+                return
             self.setFocus()
-            self.gesture = Gesture(point, *item, self.operation(point, *item))
+            self._set_hover(None)
+            self.setToolTip("")
+            self.gesture = Gesture(point, *item, self.operation(point, *item), day)
 
     def _drag(self, point: QPoint) -> None:
         state = self.gesture
@@ -113,21 +165,50 @@ class ScheduleCanvas(QWidget):
             return
         if not state.dragging and (point - state.origin).manhattanLength() < QApplication.startDragDistance():
             return
-        state.dragging = True
-        self.setCursor(Qt.CursorShape.ClosedHandCursor if state.mode == "move" else Qt.CursorShape.SizeHorCursor)
+        starting = not state.dragging
+        if starting:
+            state.dragging = True
+            self._update_source()
         try:
             dates = self.propose(state, point)
         except OverflowError:
             dates = None
-        if dates != self.proposal:
-            # Invalidate the previous and new rows, including the floating duration label.
-            for proposal in (self.proposal, dates):
-                if proposal:
-                    start, end = proposal
-                    for box in self.feedback(start or end, end or start):
-                        top = 0 if box.y() - 28 < self.HEADER else box.y() - 28
-                        self.update(0, top, self.width(), box.bottom() - top + 1)
-            self.proposal = dates
+        if starting or bool(dates) != bool(self.proposal):
+            cursor = Qt.CursorShape.ClosedHandCursor if state.mode == "move" else Qt.CursorShape.SizeHorCursor
+            self.setCursor(cursor if dates else Qt.CursorShape.ForbiddenCursor)
+        self._set_proposal(dates, point)
+
+    def _update_preview(self) -> None:
+        for bar in self._preview_bars:
+            self.update(bar)
+            self.update(self.date_strip(bar))
+        if self._badge.isValid():
+            self.update(self._badge)
+
+    def _set_proposal(self, dates: Dates | None, point: QPoint) -> None:
+        if self.proposal == dates:
+            return
+        self._update_preview()
+        self.proposal = dates
+        self._preview_bars = []
+        self._badge = QRect()
+        if not dates:
+            return
+        start, deadline = dates
+        first, last = start or deadline, deadline or start
+        self._preview_bars = self.feedback(first, last)
+        if not self._preview_bars:
+            return
+        days = (last - first).days + 1
+        self._label = f"{first}  –  {last}    /    {days} DAY{'S' if days != 1 else ''}"
+        width = min(self.width() - 8, self.fontMetrics().horizontalAdvance(self._label) + 22)
+        anchor = min(self._preview_bars, key=lambda bar: abs(bar.center().y() - point.y()))
+        x = max(2, min(anchor.left(), self.width() - width - 6))
+        y = anchor.top() - 28
+        if y <= self.date_strip(anchor).bottom():
+            y = anchor.bottom() + 3 if anchor.bottom() + 30 < self.height() - 6 else self.SECTION + 4
+        self._badge = QRect(x, y, width, 26)
+        self._update_preview()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         point = event.position().toPoint()
@@ -135,6 +216,7 @@ class ScheduleCanvas(QWidget):
             self._drag(point)
             return
         item = self.hit(point)
+        self._set_hover(item[0] if item and not item[1].entry.completed else None)
         if item:
             e = item[1].entry
             self.setToolTip(f"{e.title}  •  {e.first} – {e.last}  •  {e.progress}%  •  {e.xp} XP")
@@ -161,39 +243,41 @@ class ScheduleCanvas(QWidget):
             self.preview.emit(e)
 
     def _paint_feedback(self, p: QPainter) -> None:
-        start, deadline = self.proposal
-        first, last = start or deadline, deadline or start
-        boxes = self.feedback(first, last)
-        if not boxes:
-            return
         fill = QColor(PRIMARY_YELLOW)
-        fill.setAlpha(128)
-        p.setPen(QPen(QColor(INK), 2, Qt.PenStyle.DashLine))
-        for box in boxes:
-            p.fillRect(box, fill)
-            p.drawRect(box.adjusted(1, 1, -2, -2))
-        if len(boxes) > 1:
-            p.fillRect(boxes[0].adjusted(2, 2, -2, 24 - boxes[0].height()), QColor(PRIMARY_YELLOW))
-            caption(p, QRect(boxes[0].x(), boxes[0].y(), boxes[0].width(), 24), f"{first:%d %b}".upper())
-        days = (last - first).days + 1
-        label = f"{first}  –  {last}    /    {days} DAY{'S' if days != 1 else ''}"
-        width = p.fontMetrics().horizontalAdvance(label) + 22
-        x = max(2, min(boxes[0].left(), self.width() - width - 6))
-        y = boxes[0].top() - 28
-        if y < self.HEADER:
-            y = (self.SECTION - 26) // 2
-            p.fillRect(2, 2, self.width() - 8, self.SECTION - 2, QColor(INK))
-        tip = QRect(x, y, width, 26)
-        p.fillRect(tip, QColor(INK))
-        caption(p, tip, label, PRIMARY_YELLOW)
+        fill.setAlpha(160)
+        for box in self._preview_bars:
+            p.fillRect(self.date_strip(box), QColor(PRIMARY_YELLOW))
+            # Leave the interior transparent to the underlying schedule.
+            inner = box.adjusted(2, 2, -2, -2)
+            p.save()
+            p.setClipRegion(QRegion(box) - QRegion(inner))
+            p.fillRect(box, QColor(INK))
+            p.restore()
+            p.fillRect(inner, fill)
+        if self._badge.isValid():
+            inner = paint_neo_box(p, self._badge, PRIMARY_YELLOW)
+            caption(p, inner, self._label)
 
     def paintEvent(self, event: QPaintEvent) -> None:
         with QPainter(self) as p:
             paint_neo_box(p, self.rect(), CARD_BG, shadow=4)
             self.paint_grid(p, event.rect())
+            region = event.region()
+            source = self.gesture.span.entry if self.gesture and self.gesture.dragging else None
             for rect, span in self.bars:
-                if event.rect().intersects(rect):
-                    self.paint_bar(p, rect, span)
+                if not region.intersects(rect):
+                    continue
+                if source == span.entry:
+                    p.setOpacity(0.4)
+                self.paint_bar(p, rect, span)
+                if source == span.entry:
+                    p.setOpacity(1.0)
+                if rect == self._hover:
+                    grip = QColor(PRIMARY_YELLOW)
+                    if not span.continues_left:
+                        p.fillRect(rect.left() + 3, rect.top() + 6, 3, rect.height() - 14, grip)
+                    if not span.continues_right:
+                        p.fillRect(rect.right() - 7, rect.top() + 6, 3, rect.height() - 14, grip)
             if self.proposal:
                 self._paint_feedback(p)
 
@@ -286,13 +370,21 @@ class CalendarGrid(ScheduleCanvas):
             self.bars.append((QRect(box.x() + 5, box.y() + 30 + lane * 29,
                                     box.width() - 12, 26), span))
 
-    def propose(self, state: Gesture, point: QPoint) -> Dates | None:
-        day = self.day_at(point)
-        e = state.span.entry
-        return e.shifted((day - e.first).days) if day else None
-
     def feedback(self, first: date, last: date) -> list[QRect]:
-        return [cell for day, cell in self.cells.items() if first <= day <= last]
+        # Keep the grabbed lane and wrap the preview at each week boundary.
+        offset = (self.gesture.rect.y() - self.HEADER) % self.row_height
+        bars = []
+        for row in range(self.rows):
+            week = self.first + row * 7 * DAY
+            left, right = max(first, week), min(last, week + 6 * DAY)
+            if left <= right:
+                box = self.cells[left].united(self.cells[right])
+                bars.append(QRect(box.x() + 5, box.y() + offset, box.width() - 12, 26))
+        return bars
+
+    def date_strip(self, bar: QRect) -> QRect:
+        row = (bar.y() - self.HEADER) // self.row_height
+        return QRect(bar.x(), self.HEADER + row * self.row_height + 26, bar.width(), 4)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         super().mousePressEvent(event)

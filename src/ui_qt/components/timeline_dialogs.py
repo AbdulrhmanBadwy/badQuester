@@ -18,6 +18,7 @@ from src.ui_qt.components import (
 )
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.formatting import difficulty_badge_variant
+from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import BORDER_WIDTH, ERROR_RED, GUTTER_MD, GUTTER_SM, INK
 
 
@@ -163,7 +164,7 @@ class QuickSchedule(ScheduleDialog):
         self.body.addWidget(self.error)
         self.actions.addWidget(NeoButton("Cancel", variant="secondary", command=self.reject))
         self.actions.addStretch()
-        self.submit = NeoButton("Schedule Quest", command=self.save)
+        self.submit = NeoButton("Schedule Quest", command=self.save, click_sound=None)
         self.actions.addWidget(self.submit)
         self.body.addLayout(self.actions)
 
@@ -190,15 +191,21 @@ class QuickSchedule(ScheduleDialog):
         self.reward.set_badge(f"+{DIFFICULTY_XP[difficulty]} XP")
 
     def _show_error(self, message: str) -> None:
+        play_ui_sound("error")
         self.error.setText(message)
         self.error.show()
 
     def save(self) -> None:
         if not self.submit.isEnabled():
             return
+        if not self.title.text().strip():
+            self._show_error("Enter a quest title before scheduling.")
+            self.title.setFocus()
+            return
         deadline = self.deadline.text().strip()
         if not deadline:
             self._show_error("Enter a deadline in YYYY-MM-DD format.")
+            self.deadline.setFocus()
             return
         self.submit.setEnabled(False)
         try:
