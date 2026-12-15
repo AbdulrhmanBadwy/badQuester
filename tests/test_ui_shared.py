@@ -142,7 +142,7 @@ class TestUISharedTokensAndDesignManifest(unittest.TestCase):
 
     def test_identity_and_schema_constants(self) -> None:
         self.assertEqual(APP_NAME, "badQuester")
-        self.assertEqual(APP_VERSION, "3.1.0")
+        self.assertEqual(APP_VERSION, "3.2.0")
         self.assertEqual(APP_USER_MODEL_ID, "AbdulrhmanBadwy.badQuester")
         self.assertEqual(APP_MUTEX_NAME, "AbdulrhmanBadwy.badQuester.Mutex")
         self.assertTrue(SINGLE_INSTANCE_KEY.startswith(f"{APP_USER_MODEL_ID}."))

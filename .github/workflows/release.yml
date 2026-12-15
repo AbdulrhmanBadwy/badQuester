@@ -41,32 +41,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = "${{ github.ref_name }}"
-          $installer = Get-ChildItem "dist\installer\badQuester-setup-*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          if (-not $installer) {
-            throw "Installer artifact not found in dist\installer."
+          $tag = $env:GITHUB_REF_NAME
+          $version = python -c "from src.ui_shared.app_identity import APP_VERSION; print(APP_VERSION)"
+          if ($tag -ne "v$version") {
+            throw "Tag $tag does not match the application version $version."
+          }
+          $installer = Get-Item -LiteralPath "dist\installer\badQuester-setup-$version.exe" -ErrorAction Stop
+          $notes = "docs/releases/$tag/notes.md"
+          $notesArgs = if (Test-Path -LiteralPath $notes) {
+            "--notes-file", $notes
+          } else {
+            "--generate-notes"
           }
 
-          $notes = @"
-          # badQuester $tag — Interactive Timeline & Calendar
-
-          **badQuester $tag** adds an interactive timeline and calendar for planning and managing quest schedules.
-
-          ---
-
-          ## What’s New
-          - **Month, Week, Day, and Gantt views** for scheduled quests and completed quest history, with date navigation and category filters.
-          - **Quick scheduling and quest previews** from the calendar, including direct navigation to quest details.
-          - **Drag to reschedule and resize Gantt bars** to adjust quest dates and durations.
-          - **Saturday-start calendar weeks** and improved responsive behavior across the desktop UI.
-          - **Archive inactive daily quests** without removing their saved completion history.
-          - **No data-schema migration required:** existing saves remain compatible.
-
-          ## Upgrade Instructions
-          Download and run ``$($installer.Name)`` below. Your existing quests, XP, achievements, history, and streaks are preserved automatically.
-          "@
-
-          gh release create $tag `
-            $installer.FullName `
-            --title "badQuester $tag" `
-            --notes $notes
+          gh release create $tag $installer.FullName --verify-tag --title "badQuester $tag" @notesArgs
