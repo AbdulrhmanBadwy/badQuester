@@ -24,6 +24,7 @@ from src.ui_qt.components import (
     NeoCard,
     NeoCheckBox,
     NeoEyebrow,
+    NeoFlowLayout,
     NeoPageHeader,
     NeoProgressBar,
 )
@@ -333,9 +334,7 @@ class QuestDetailsScreen(BaseScreen):
         dl.setContentsMargins(0, 0, 0, 0)
         dl.setSpacing(12)
 
-        badges_row = QHBoxLayout()
-        badges_row.setContentsMargins(0, 0, 0, 2)
-        badges_row.setSpacing(8)
+        badges_row = NeoFlowLayout(h_spacing=8, v_spacing=6, margins=(0, 0, 0, 2))
         badges_row.addWidget(
             NeoBadge(
                 f"{quest.difficulty} DIFFICULTY",
@@ -346,7 +345,6 @@ class QuestDetailsScreen(BaseScreen):
         badges_row.addWidget(NeoBadge(quest.category, dossier, variant="neutral"))
         badges_row.addWidget(NeoBadge("NORMAL QUEST", dossier, variant="white"))
         badges_row.addWidget(NeoBadge(st_lbl, dossier, variant=st_var))
-        badges_row.addStretch(1)
         badges_row.addWidget(
             NeoBadge(
                 f"{format_xp(quest.xp_reward, signed=True)} REWARD",
@@ -464,9 +462,14 @@ class QuestDetailsScreen(BaseScreen):
         proj_lbl.setWordWrap(True)
         al.addWidget(proj_lbl)
 
-        btn_row = QHBoxLayout()
-        btn_row.setContentsMargins(0, 2, 0, 0)
-        btn_row.setSpacing(10)
+        if self._compact_meta:
+            btn_row: QHBoxLayout | NeoFlowLayout = NeoFlowLayout(
+                h_spacing=8, v_spacing=8, margins=(0, 2, 0, 0)
+            )
+        else:
+            btn_row = QHBoxLayout()
+            btn_row.setContentsMargins(0, 2, 0, 0)
+            btn_row.setSpacing(10)
 
         if quest.is_archived:
             btn_row.addWidget(
@@ -517,7 +520,8 @@ class QuestDetailsScreen(BaseScreen):
                 )
             )
 
-        btn_row.addStretch(1)
+        if isinstance(btn_row, QHBoxLayout):
+            btn_row.addStretch(1)
         btn_row.addWidget(
             NeoButton(
                 "DELETE QUEST",
@@ -568,15 +572,12 @@ class QuestDetailsScreen(BaseScreen):
         dl.setContentsMargins(0, 0, 0, 0)
         dl.setSpacing(12)
 
-        badges_row = QHBoxLayout()
-        badges_row.setContentsMargins(0, 0, 0, 2)
-        badges_row.setSpacing(8)
+        badges_row = NeoFlowLayout(h_spacing=8, v_spacing=6, margins=(0, 0, 0, 2))
         badges_row.addWidget(
             NeoBadge(rec.difficulty, dossier, variant=difficulty_badge_variant(rec.difficulty))
         )
         badges_row.addWidget(NeoBadge(rec.category, dossier, variant="neutral"))
         badges_row.addWidget(NeoBadge("COMPLETED", dossier, variant="success"))
-        badges_row.addStretch(1)
         badges_row.addWidget(
             NeoBadge(
                 f"{format_xp(rec.xp_awarded, signed=True)} EARNED",
@@ -709,16 +710,13 @@ class QuestDetailsScreen(BaseScreen):
         dl.setContentsMargins(0, 0, 0, 0)
         dl.setSpacing(12)
 
-        badges_row = QHBoxLayout()
-        badges_row.setContentsMargins(0, 0, 0, 2)
-        badges_row.setSpacing(8)
+        badges_row = NeoFlowLayout(h_spacing=8, v_spacing=6, margins=(0, 0, 0, 2))
         badges_row.addWidget(
             NeoBadge(dq.difficulty, dossier, variant=difficulty_badge_variant(dq.difficulty))
         )
         badges_row.addWidget(NeoBadge(dq.category, dossier, variant="neutral"))
         badges_row.addWidget(NeoBadge("DAILY QUEST", dossier, variant="ink"))
         badges_row.addWidget(NeoBadge(status_text, dossier, variant=status_variant))
-        badges_row.addStretch(1)
         badges_row.addWidget(
             NeoBadge(
                 f"{format_xp(dq.xp_reward, signed=True)} / DAY",
@@ -779,9 +777,14 @@ class QuestDetailsScreen(BaseScreen):
         h_lbl.setWordWrap(True)
         al.addWidget(h_lbl)
 
-        btn_row = QHBoxLayout()
-        btn_row.setContentsMargins(0, 2, 0, 0)
-        btn_row.setSpacing(10)
+        if self._compact_meta:
+            btn_row: QHBoxLayout | NeoFlowLayout = NeoFlowLayout(
+                h_spacing=8, v_spacing=8, margins=(0, 2, 0, 0)
+            )
+        else:
+            btn_row = QHBoxLayout()
+            btn_row.setContentsMargins(0, 2, 0, 0)
+            btn_row.setSpacing(10)
 
         can_complete = dq.is_active and not done_today
         complete_text = "COMPLETED TODAY" if done_today else "COMPLETE TODAY ->"
@@ -813,7 +816,8 @@ class QuestDetailsScreen(BaseScreen):
                 enabled=dq.is_active,
             )
         )
-        btn_row.addStretch(1)
+        if isinstance(btn_row, QHBoxLayout):
+            btn_row.addStretch(1)
 
         if dq.is_active:
             btn_row.addWidget(
@@ -866,6 +870,7 @@ class QuestDetailsScreen(BaseScreen):
             l_lbl.setProperty("role", "muted")
             v_lbl = QLabel(value.upper(), parent)
             v_lbl.setFont(QtFonts.mono_md())
+            v_lbl.setWordWrap(True)
             cell.addWidget(l_lbl)
             cell.addWidget(v_lbl)
             grid.addLayout(cell, r, c)

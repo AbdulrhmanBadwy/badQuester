@@ -158,6 +158,9 @@ class NeoComboBox(QComboBox):
         self.setFont(QtFonts.label_md())
         self.setView(QListView(self))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.setMinimumContentsLength(8)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         if items:
             self.addItems(list(items))
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 import time
 import unittest
 
@@ -9,6 +10,7 @@ from src.models import Quest
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase, pump_until
 
 if HAS_PYSIDE6:
+    from PySide6.QtWidgets import QWidget
     from src.ui_qt.screens import QuestsScreen
 
 
@@ -135,6 +137,89 @@ class TestQtQuestsScreen(QtAppTestCase):
             250.0,
             f"200-quest first paint took {first_paint_ms:.1f} ms (expected < 250 ms)",
         )
+
+    def test_no_horizontal_overflow_across_resolutions_grid_and_list(self) -> None:
+        """5-action Normal quest + Daily quest must never clip right edge in GRID or LIST views."""
+        q_normal = self.quest_service.create_quest(
+            title="Build Responsive Neo-Brutalist List Card With Five Actions",
+            category="Programming",
+            difficulty="Hard",
+            description="Long quest description to verify clean word wrapping across window sizes.",
+            deadline=(date.today() - timedelta(days=2)).isoformat(),
+            subtask_titles=["Audit widths", "Refactor list card", "Verify 820x600"],
+        )
+        dq = self.quest_service.create_daily_quest(
+            title="Daily Architecture & Isolation Verification",
+            category="Programming",
+            difficulty="Medium",
+            description="Verify strict layer isolation and zero horizontal clipping.",
+        )
+
+        self.app.show()
+
+        def _flush_layout() -> None:
+            for _ in range(8):
+                self.qapp.processEvents()
+
+        for width, height in ((1280, 800), (1024, 720), (820, 600)):
+            self.app.resize(width, height)
+            _flush_layout()
+
+            self.app.navigate("quests", tab="all")
+            qs: QuestsScreen = self.app.screens["quests"]  # type: ignore[assignment]
+            for mode in ("grid", "list"):
+                qs.view_tabs.select(mode, notify=True)
+                qs._apply_responsive_chrome(qs.scroll.viewport_width())
+                qs.refresh()
+                _flush_layout()
+
+                # Verify 5-action Normal card is present and within widget budget (<= 14 children)
+                self.assertGreaterEqual(len(qs.rendered_cards), 2)
+                normal_card = next(
+                    c for c in qs.rendered_cards if c.title_label.text() == q_normal.title
+                )
+                self.assertEqual(len(normal_card.action_buttons), 5)
+                self.assertLessEqual(
+                    len(normal_card.findChildren(QWidget)),
+                    14,
+                    f"QuestCard ({mode}) exceeded 14-widget budget",
+                )
+
+                content_w = qs.scroll.widget().width()
+                vp_w = qs.scroll.viewport().width()
+                self.assertLessEqual(
+                    content_w,
+                    vp_w,
+                    f"QuestsScreen ({mode}) overflowed at {width}x{height}: "
+                    f"content={content_w}px > viewport={vp_w}px",
+                )
+
+        # Also verify every other screen stays strictly within viewport width at 820x600 minimum
+        self.app.resize(820, 600)
+        _flush_layout()
+        for screen_name, nav_kwargs in (
+            ("dashboard", {}),
+            ("quests", {"tab": "daily"}),
+            ("quest_details", {"quest_type": "Normal", "quest_id": q_normal.id}),
+            ("quest_details", {"quest_type": "Daily", "quest_id": dq.id}),
+            ("quest_form", {"mode": "create", "quest_type": "Normal"}),
+            ("statistics", {}),
+            ("achievements", {}),
+            ("settings", {}),
+        ):
+            self.app.navigate(screen_name, **nav_kwargs)
+            screen = self.app.screens[screen_name]
+            if hasattr(screen, "_on_viewport_resize"):
+                screen._on_viewport_resize(screen.scroll.viewport_width())
+            _flush_layout()
+            content_w = screen.scroll.widget().width()
+            vp_w = screen.scroll.viewport().width()
+            self.assertLessEqual(
+                content_w,
+                vp_w,
+                f"Screen '{screen_name}' ({nav_kwargs}) overflowed at 820x600: "
+                f"content={content_w}px > viewport={vp_w}px",
+            )
 
 
 if __name__ == "__main__":

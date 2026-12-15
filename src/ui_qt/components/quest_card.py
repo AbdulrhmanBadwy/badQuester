@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWi
 
 from src.ui_qt.components.badge import NeoBadge
 from src.ui_qt.components.button import NeoButton
+from src.ui_qt.components.flow_layout import NeoFlowLayout
 from src.ui_qt.components.neo_card import NeoCard
 from src.ui_qt.components.progress import NeoProgressBar
 from src.ui_qt.painting import paint_neo_box
@@ -35,9 +36,10 @@ from src.ui_shared.tokens import (
 
 
 class _BadgeStrip(QWidget):
-    """Paints multiple 2px-bordered Stitch badges in a single leaf QWidget."""
+    """Paints multiple 2px-bordered Stitch badges in a single leaf QWidget, wrapping when narrow."""
 
     GAP: int = 6
+    ROW_GAP: int = 4
     PAD_X: int = 7
     PAD_Y: int = 2
 
@@ -49,34 +51,67 @@ class _BadgeStrip(QWidget):
         super().__init__(parent)
         self._badges: list[tuple[str, str]] = [(t.upper(), v) for t, v in badges]
         self.setFont(QtFonts.mono_sm())
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        sp.setHeightForWidth(True)
+        self.setSizePolicy(sp)
+
+    def _badge_metrics(self) -> tuple[list[tuple[str, str, int]], int]:
+        fm = QFontMetrics(self.font())
+        row_h = max(20, fm.height() + 2 * self.PAD_Y + 2 * BORDER_WIDTH)
+        items: list[tuple[str, str, int]] = []
+        for text, variant in self._badges:
+            bw = fm.horizontalAdvance(text) + 2 * self.PAD_X + 2 * BORDER_WIDTH + 2
+            items.append((text, variant, bw))
+        return items, row_h
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        items, row_h = self._badge_metrics()
+        if not items:
+            return row_h
+        max_w = max(1, width)
+        x = 0
+        rows = 1
+        for _text, _variant, bw in items:
+            if x > 0 and x + bw > max_w:
+                rows += 1
+                x = 0
+            x += bw + self.GAP
+        return rows * row_h + (rows - 1) * self.ROW_GAP
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        fm = QFontMetrics(self.font())
-        h = fm.height() + 2 * self.PAD_Y + 2 * BORDER_WIDTH
+        items, row_h = self._badge_metrics()
         total_w = 0
-        for idx, (text, _var) in enumerate(self._badges):
+        for idx, (_text, _var, bw) in enumerate(items):
             if idx > 0:
                 total_w += self.GAP
-            total_w += fm.horizontalAdvance(text) + 2 * self.PAD_X + 2 * BORDER_WIDTH + 2
-        return QSize(max(20, total_w), max(20, h))
+            total_w += bw
+        return QSize(max(20, total_w), row_h)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return self.sizeHint()
+        items, row_h = self._badge_metrics()
+        widest = max((bw for _t, _v, bw in items), default=20)
+        return QSize(max(20, widest), row_h)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
+        items, row_h = self._badge_metrics()
+        if not items:
+            return
         painter = QPainter(self)
         painter.setFont(self.font())
-        fm = QFontMetrics(self.font())
-        bh = min(self.height(), fm.height() + 2 * self.PAD_Y + 2 * BORDER_WIDTH)
-        y = (self.height() - bh) // 2
+        max_w = max(1, self.width())
         x = 0
+        y = 0
 
-        for text, variant in self._badges:
+        for text, variant, bw in items:
+            if x > 0 and x + bw > max_w:
+                x = 0
+                y += row_h + self.ROW_GAP
             bg, fg = BADGE_STYLES.get(variant, BADGE_STYLES["neutral"])
-            bw = fm.horizontalAdvance(text) + 2 * self.PAD_X + 2 * BORDER_WIDTH + 2
-            rect = QRect(x, y, bw, bh)
+            rect = QRect(x, y, bw, row_h)
             inner = paint_neo_box(painter, rect, bg, shadow=0, border_width=BORDER_WIDTH)
             painter.setPen(QColor(fg))
             painter.drawText(inner, Qt.AlignmentFlag.AlignCenter, text)
@@ -106,17 +141,32 @@ class _ProgressMetaRow(QWidget):
         fm = QFontMetrics(self.font())
         return QSize(120, fm.height() + 2)
 
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        fm = QFontMetrics(self.font())
+        return QSize(60, fm.height() + 2)
+
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
         painter.setFont(self.font())
+        fm = QFontMetrics(self.font())
         rect = self.rect()
-        if self._left:
+        gap = 8
+        right_w = fm.horizontalAdvance(self._right) if self._right else 0
+        left_max = max(0, rect.width() - (right_w + gap if self._right else 0))
+
+        if self._left and left_max > 12:
+            left_txt = fm.elidedText(self._left, Qt.TextElideMode.ElideRight, left_max)
             painter.setPen(QColor(INK))
-            painter.drawText(rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self._left)
+            painter.drawText(
+                QRect(rect.x(), rect.y(), left_max, rect.height()),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                left_txt,
+            )
         if self._right:
+            right_txt = fm.elidedText(self._right, Qt.TextElideMode.ElideRight, rect.width())
             painter.setPen(self._right_color)
-            painter.drawText(rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, self._right)
+            painter.drawText(rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, right_txt)
         painter.end()
 
 
@@ -273,11 +323,14 @@ class QuestCard(NeoCard):
         if quest_type_label:
             type_var = "ink" if quest_type_label.upper() == "DAILY" else "white"
             left_tags.append((quest_type_label, type_var))
-        top_row.addWidget(_BadgeStrip(left_tags, self))
-        top_row.addStretch(1)
+        top_row.addWidget(_BadgeStrip(left_tags, self), 1)
 
         xp_var = "white" if completed_surface else "yellow"
-        top_row.addWidget(NeoBadge(format_xp(xp_value, signed=True), self, variant=xp_var))
+        top_row.addWidget(
+            NeoBadge(format_xp(xp_value, signed=True), self, variant=xp_var),
+            0,
+            Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight,
+        )
         root.addLayout(top_row)
 
         # 2. Title & Optional Description
@@ -339,8 +392,10 @@ class QuestCard(NeoCard):
         if subtask_summary:
             sub_lbl = QLabel(subtask_summary.upper(), self)
             sub_lbl.setFont(QtFonts.mono_sm())
-            status_row.addWidget(sub_lbl)
-        status_row.addStretch(1)
+            sub_lbl.setWordWrap(True)
+            status_row.addWidget(sub_lbl, 1)
+        else:
+            status_row.addStretch(1)
 
         if actions and len(actions) <= 2 and not subtask_summary:
             # Inline buttons when compact (matches Stitch Grid card footer)
@@ -360,9 +415,7 @@ class QuestCard(NeoCard):
         else:
             root.addLayout(status_row)
             if actions:
-                btn_row = QHBoxLayout()
-                btn_row.setContentsMargins(0, 2, 0, 0)
-                btn_row.setSpacing(6)
+                btn_row = NeoFlowLayout(h_spacing=6, v_spacing=6, margins=(0, 2, 0, 0))
                 for btn_text, btn_variant, callback, is_enabled in actions:
                     btn = NeoButton(
                         btn_text,
@@ -375,7 +428,6 @@ class QuestCard(NeoCard):
                     )
                     self.action_buttons.append(btn)
                     btn_row.addWidget(btn)
-                btn_row.addStretch(1)
                 root.addLayout(btn_row)
 
     def _build_list_layout(
@@ -397,17 +449,14 @@ class QuestCard(NeoCard):
         actions: list[tuple[str, str, Callable[[], None], bool]] | None,
         on_open: Callable[[], None] | None,
     ) -> None:
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(12)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(6)
 
-        left = QVBoxLayout()
-        left.setContentsMargins(0, 0, 0, 0)
-        left.setSpacing(4)
-
-        badges_row = QHBoxLayout()
-        badges_row.setContentsMargins(0, 0, 0, 0)
-        badges_row.setSpacing(6)
+        # Row 1: Responsive badge strip on left, +XX XP badge pinned top-right
+        top_row = QHBoxLayout()
+        top_row.setContentsMargins(0, 0, 0, 0)
+        top_row.setSpacing(8)
 
         diff_var = "white" if completed_surface else difficulty_badge_variant(difficulty)
         cat_var = "white" if completed_surface else "neutral"
@@ -418,7 +467,19 @@ class QuestCard(NeoCard):
         ]
         if quest_type_label:
             tags.append((quest_type_label, "ink" if quest_type_label.upper() == "DAILY" else "white"))
-        badges_row.addWidget(_BadgeStrip(tags, self))
+        top_row.addWidget(_BadgeStrip(tags, self), 1)
+
+        xp_var = "white" if completed_surface else "yellow"
+        top_row.addWidget(
+            NeoBadge(format_xp(xp_value, signed=True), self, variant=xp_var),
+            0,
+            Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight,
+        )
+        root.addLayout(top_row)
+
+        # Row 2: Title + optional metadata caption
+        self.title_label = _ClickableTitle(title, on_open, self)
+        root.addWidget(self.title_label)
 
         meta_parts: list[str] = []
         if subtask_summary:
@@ -428,17 +489,14 @@ class QuestCard(NeoCard):
         if meta_parts:
             meta_lbl = QLabel(" · ".join(meta_parts), self)
             meta_lbl.setFont(QtFonts.mono_sm())
+            meta_lbl.setWordWrap(True)
             if meta_urgent:
                 meta_lbl.setStyleSheet(f"color: {ERROR_RED}; background: transparent;")
             else:
                 meta_lbl.setProperty("role", "muted")
-            badges_row.addWidget(meta_lbl)
-        badges_row.addStretch(1)
-        left.addLayout(badges_row)
+            root.addWidget(meta_lbl)
 
-        self.title_label = _ClickableTitle(title, on_open, self)
-        left.addWidget(self.title_label)
-
+        # Optional Row 3: Slim progress bar
         if progress_percentage is not None:
             bar_fill = (
                 progress_fill_color
@@ -449,7 +507,7 @@ class QuestCard(NeoCard):
                     else (ERROR_RED if meta_urgent else PRIMARY_YELLOW)
                 )
             )
-            left.addWidget(
+            root.addWidget(
                 NeoProgressBar(
                     self,
                     percentage=progress_percentage,
@@ -459,14 +517,9 @@ class QuestCard(NeoCard):
                 )
             )
 
-        row.addLayout(left, 1)
-
-        right = QHBoxLayout()
-        right.setContentsMargins(0, 0, 0, 0)
-        right.setSpacing(6)
-        right.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-
+        # Row 4: Wrapping Neo-Brutalist action strip (zero horizontal overflow down to 820px)
         if actions:
+            btn_row = NeoFlowLayout(h_spacing=6, v_spacing=6, margins=(0, 2, 0, 0))
             for btn_text, btn_variant, callback, is_enabled in actions:
                 btn = NeoButton(
                     btn_text,
@@ -478,11 +531,8 @@ class QuestCard(NeoCard):
                     enabled=is_enabled,
                 )
                 self.action_buttons.append(btn)
-                right.addWidget(btn)
-
-        xp_var = "white" if completed_surface else "yellow"
-        right.addWidget(NeoBadge(format_xp(xp_value, signed=True), self, variant=xp_var))
-        row.addLayout(right, 0)
+                btn_row.addWidget(btn)
+            root.addLayout(btn_row)
 
     @staticmethod
     def created_meta(created_at: str) -> str:

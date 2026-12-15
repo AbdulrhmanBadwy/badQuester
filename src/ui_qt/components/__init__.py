@@ -7,6 +7,7 @@ from src.ui_qt.components.bar_chart import NeoBarChart
 from src.ui_qt.components.button import NeoButton
 from src.ui_qt.components.checkbox import NeoCheckBox
 from src.ui_qt.components.eyebrow import NeoEyebrow
+from src.ui_qt.components.flow_layout import NeoFlowLayout
 from src.ui_qt.components.header import TopHeader
 from src.ui_qt.components.inputs import (
     AutoGrowPlainTextEdit,
@@ -35,6 +36,7 @@ __all__ = [
     "NeoCheckBox",
     "NeoComboBox",
     "NeoEyebrow",
+    "NeoFlowLayout",
     "NeoLineEdit",
     "NeoModal",
     "NeoPageHeader",

@@ -26,6 +26,7 @@ from src.ui_qt.components import (
     NeoCard,
     NeoComboBox,
     NeoEyebrow,
+    NeoFlowLayout,
     NeoLineEdit,
     NeoPageHeader,
     NeoToggle,
@@ -658,12 +659,9 @@ class SettingsScreen(BaseScreen):
         about_row.addLayout(about_copy, 1)
         about_layout.addLayout(about_row)
 
-        meta_row = QHBoxLayout()
-        meta_row.setContentsMargins(0, 0, 0, 0)
-        meta_row.setSpacing(8)
+        meta_row = NeoFlowLayout(h_spacing=8, v_spacing=6)
         for tag in ("PYTHON + PYSIDE6", "JSON STORAGE v2", "STITCH PARITY", f"RELEASE v{APP_VERSION}"):
             meta_row.addWidget(NeoBadge(tag, about_card, variant="neutral"))
-        meta_row.addStretch(1)
         about_layout.addLayout(meta_row)
 
         layout.addWidget(about_card)

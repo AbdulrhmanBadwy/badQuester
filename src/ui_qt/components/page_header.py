@@ -36,6 +36,10 @@ class _AccentHeadline(QWidget):
         full = f"{self._prefix} {self._accent}".strip() if self._accent else self._prefix
         return QSize(fm.horizontalAdvance(full) + 8, fm.height() + 8)
 
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        fm = QFontMetrics(self.font())
+        return QSize(120, fm.height() + 8)
+
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)

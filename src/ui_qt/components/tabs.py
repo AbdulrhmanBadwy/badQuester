@@ -44,13 +44,28 @@ class _NeoTabButton(QAbstractButton):
         self.setText(label.upper())
         self.setFont(QtFonts.mono_sm())
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+
+    def set_padx(self, padx: int) -> None:
+        new_pad = max(4, int(padx))
+        if new_pad != self._padx:
+            self._padx = new_pad
+            self.updateGeometry()
+            self.update()
 
     def sizeHint(self) -> QSize:  # noqa: N802
         fm = QFontMetrics(self.font())
         icon_w = 18 if self._icon_kind else 0
         w = icon_w + fm.horizontalAdvance(self.text()) + 2 * self._padx + 2 * BORDER_WIDTH + 2
+        h = max(16, fm.height()) + 2 * self._pady + 2 * BORDER_WIDTH
+        return QSize(w, h)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        fm = QFontMetrics(self.font())
+        icon_w = 18 if self._icon_kind else 0
+        min_pad = min(self._padx, 4)
+        w = icon_w + fm.horizontalAdvance(self.text()) + 2 * min_pad + 2 * BORDER_WIDTH + 2
         h = max(16, fm.height()) + 2 * self._pady + 2 * BORDER_WIDTH
         return QSize(w, h)
 
@@ -133,7 +148,13 @@ class NeoTabs(QWidget):
         if first_key:
             self.select(first_key, notify=False)
 
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+
+    def set_horizontal_padding(self, padx: int) -> None:
+        for btn in self._buttons.values():
+            btn.set_padx(padx)
+        self.updateGeometry()
+        self.update()
 
     @property
     def active_key(self) -> str:

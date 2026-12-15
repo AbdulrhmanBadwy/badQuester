@@ -74,6 +74,7 @@ class QuestsScreen(BaseScreen):
         self._grid_columns: int = 2
         self._compact_controls: bool = False
         self._compact_filters: bool = False
+        self._narrow_filters: bool = False
         self._render_generation: int = 0
         self._destroyed: bool = False
 
@@ -278,9 +279,11 @@ class QuestsScreen(BaseScreen):
         new_cols = quests_grid_columns(width, self.view_mode)
         new_compact_ctrl = quests_compact_controls(width)
         new_compact_filt = quests_compact_filters(width)
+        new_narrow_filt = width < 660
         chrome_changed = (
             new_compact_ctrl != self._compact_controls
             or new_compact_filt != self._compact_filters
+            or new_narrow_filt != self._narrow_filters
         )
         grid_changed = new_cols != self._grid_columns
 
@@ -295,7 +298,9 @@ class QuestsScreen(BaseScreen):
     def _apply_responsive_chrome(self, width: int) -> None:
         self._compact_controls = quests_compact_controls(width)
         self._compact_filters = quests_compact_filters(width)
+        self._narrow_filters = width < 660
         self._grid_columns = quests_grid_columns(width, self.view_mode)
+        self.tabs.set_horizontal_padding(6 if self._narrow_filters else 11)
 
         while self._controls_layout.count():
             self._controls_layout.takeAt(0)
@@ -341,6 +346,21 @@ class QuestsScreen(BaseScreen):
                 self._filter_grid.addWidget(
                     self._reset_btn, 0, 4, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight
                 )
+        elif self._narrow_filters:
+            self._filter_grid.setColumnStretch(0, 1)
+            self._filter_grid.setColumnStretch(1, 1)
+            self._filter_grid.setColumnStretch(2, 0)
+            self._filter_grid.addWidget(self._search_box, 0, 0, 1, 2)
+            self._filter_grid.addWidget(
+                self._reset_btn, 0, 2, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight
+            )
+            self._filter_grid.addWidget(self._cat_box, 1, 0, 1, 1)
+            self._filter_grid.addWidget(self._diff_box, 1, 1, 1, 2)
+            if show_daily:
+                self._filter_grid.addWidget(self._sort_box, 2, 0, 1, 1)
+                self._filter_grid.addWidget(self._daily_status_box, 2, 1, 1, 2)
+            else:
+                self._filter_grid.addWidget(self._sort_box, 2, 0, 1, 3)
         else:
             self._filter_grid.setColumnStretch(0, 1)
             self._filter_grid.setColumnStretch(1, 1)
@@ -378,6 +398,7 @@ class QuestsScreen(BaseScreen):
             cols,
             quests_compact_controls(width),
             quests_compact_filters(width),
+            width < 660,
             self.search_edit.text(),
             self.category_combo.currentText(),
             self.difficulty_combo.currentText(),
