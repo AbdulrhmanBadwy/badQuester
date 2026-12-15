@@ -1,0 +1,86 @@
+"""NeoScrollArea — native wheel scroll container with debounced viewportResized signal."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
+
+
+class NeoScrollArea(QScrollArea):
+    """Vertical scrollable page container with debounced width notifications."""
+
+    viewportResized = Signal(int)
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        padding: int = 28,
+        debounce_ms: int = 50,
+    ) -> None:
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setProperty("role", "page")
+        self.viewport().setProperty("role", "scroll-viewport")
+
+        self.content = QWidget(self)
+        self.content.setProperty("role", "scroll-content")
+        self.content_layout = QVBoxLayout(self.content)
+        self.content_layout.setContentsMargins(padding, padding, padding, padding)
+        self.content_layout.setSpacing(20)
+        self.content_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        self.setWidget(self.content)
+
+        self._last_emitted_width: int = 0
+        self._resize_timer = QTimer(self)
+        self._resize_timer.setSingleShot(True)
+        self._resize_timer.setInterval(max(10, int(debounce_ms)))
+        self._resize_timer.timeout.connect(self._emit_viewport_width)
+
+    def viewport_width(self, default: int = 980) -> int:
+        width = self.viewport().width()
+        return width if width > 40 else default
+
+    def scroll_to_top(self) -> None:
+        self.verticalScrollBar().setValue(0)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._resize_timer.start()
+
+    def _emit_viewport_width(self) -> None:
+        w = self.viewport_width()
+        if w != self._last_emitted_width:
+            self._last_emitted_width = w
+            self.viewportResized.emit(w)
+
+    def clear_content(self) -> None:
+        """Remove and schedule deletion of all child widgets/items inside `content_layout`."""
+        while self.content_layout.count():
+            item = self.content_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+            else:
+                sub = item.layout()
+                if sub is not None:
+                    self._clear_layout(sub)
+
+    @classmethod
+    def _clear_layout(cls, layout) -> None:
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+            else:
+                sub = item.layout()
+                if sub is not None:
+                    cls._clear_layout(sub)

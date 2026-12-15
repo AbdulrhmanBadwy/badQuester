@@ -1,0 +1,175 @@
+"""Neo-Brutalist input widgets with styled CUT / COPY / PASTE / SELECT ALL context menus."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QContextMenuEvent,
+    QKeyEvent,
+    QPainter,
+    QPaintEvent,
+    QPolygonF,
+)
+from PySide6.QtWidgets import (
+    QComboBox,
+    QLineEdit,
+    QListView,
+    QMenu,
+    QPlainTextEdit,
+    QSizePolicy,
+    QWidget,
+)
+
+from src.ui_qt.theme.fonts import QtFonts
+from src.ui_shared.tokens import INK
+
+
+def _neo_standard_menu(widget: QLineEdit | QPlainTextEdit) -> QMenu:
+    """Create a Neo-Brutalist context menu keeping CUT / COPY / PASTE / SELECT ALL."""
+    menu = QMenu(widget)
+    has_sel = (
+        widget.hasSelectedText()
+        if isinstance(widget, QLineEdit)
+        else widget.textCursor().hasSelection()
+    )
+    editable = not widget.isReadOnly()
+
+    cut_act = menu.addAction("CUT")
+    cut_act.setEnabled(editable and has_sel)
+    cut_act.triggered.connect(widget.cut)
+
+    copy_act = menu.addAction("COPY")
+    copy_act.setEnabled(has_sel)
+    copy_act.triggered.connect(widget.copy)
+
+    paste_act = menu.addAction("PASTE")
+    paste_act.setEnabled(editable)
+    paste_act.triggered.connect(widget.paste)
+
+    menu.addSeparator()
+
+    select_all_act = menu.addAction("SELECT ALL")
+    text_len = (
+        len(widget.text())
+        if isinstance(widget, QLineEdit)
+        else len(widget.toPlainText())
+    )
+    select_all_act.setEnabled(text_len > 0)
+    select_all_act.triggered.connect(widget.selectAll)
+    return menu
+
+
+class NeoLineEdit(QLineEdit):
+    """Single-line input with Neo-Brutalist styling and branded clipboard menu."""
+
+    def __init__(
+        self,
+        text: str = "",
+        parent: QWidget | None = None,
+        *,
+        placeholder: str = "",
+    ) -> None:
+        super().__init__(text, parent)
+        self.setFont(QtFonts.body_md())
+        if placeholder:
+            self.setPlaceholderText(placeholder)
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802
+        menu = _neo_standard_menu(self)
+        menu.exec(event.globalPos())
+
+
+class NeoPlainTextEdit(QPlainTextEdit):
+    """Multi-line text area with Neo-Brutalist styling and branded clipboard menu."""
+
+    def __init__(
+        self,
+        text: str = "",
+        parent: QWidget | None = None,
+        *,
+        placeholder: str = "",
+    ) -> None:
+        super().__init__(text, parent)
+        self.setFont(QtFonts.body_md())
+        if placeholder:
+            self.setPlaceholderText(placeholder)
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802
+        menu = _neo_standard_menu(self)
+        menu.exec(event.globalPos())
+
+
+class AutoGrowPlainTextEdit(NeoPlainTextEdit):
+    """Auto-expanding subtask editor: Enter emits `newRowRequested`, Shift+Enter inserts newline."""
+
+    newRowRequested = Signal()
+
+    def __init__(
+        self,
+        text: str = "",
+        parent: QWidget | None = None,
+        *,
+        placeholder: str = "",
+        min_lines: int = 1,
+        max_lines: int = 6,
+    ) -> None:
+        super().__init__(text, parent, placeholder=placeholder)
+        self._min_lines = max(1, int(min_lines))
+        self._max_lines = max(self._min_lines, int(max_lines))
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.textChanged.connect(self._sync_height)
+        self._sync_height()
+
+    def _sync_height(self) -> None:
+        line_count = max(self._min_lines, min(self._max_lines, int(self.document().lineCount())))
+        line_h = self.fontMetrics().lineSpacing()
+        target_h = line_count * line_h + 18
+        if self.height() != target_h:
+            self.setFixedHeight(target_h)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                self.insertPlainText("\n")
+                return
+            self.newRowRequested.emit()
+            return
+        super().keyPressEvent(event)
+
+
+class NeoComboBox(QComboBox):
+    """Neo-Brutalist dropdown with crisp painted chevron arrow and QSS-styled popup list."""
+
+    def __init__(
+        self,
+        items: list[str] | tuple[str, ...] | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setFont(QtFonts.label_md())
+        self.setView(QListView(self))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        if items:
+            self.addItems(list(items))
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        super().paintEvent(event)
+        # Paint crisp geometric triangle inside the 26px yellow drop-down zone
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        cx = self.width() - 13.0
+        cy = self.height() / 2.0
+        tri = QPolygonF(
+            [
+                QPointF(cx - 4.0, cy - 2.0),
+                QPointF(cx + 4.0, cy - 2.0),
+                QPointF(cx, cy + 3.0),
+            ]
+        )
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(INK))
+        painter.drawPolygon(tri)
+        painter.end()

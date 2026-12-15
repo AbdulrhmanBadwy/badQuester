@@ -79,7 +79,7 @@ class TestPhase9ArchitectureAndRecovery(unittest.TestCase):
                     "PySide6.QtMultimedia",
                     "PySide6.QtMultimediaWidgets",
                 ),
-                False,  # Created in Phase 0b; checked automatically once present
+                True,
             ),
         ]
 

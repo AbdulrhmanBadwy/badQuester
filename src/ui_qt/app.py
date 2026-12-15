@@ -1,0 +1,386 @@
+"""QtBadQuesterApp — PySide6 single-window Neo-Brutalist shell matching Tk app contract."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
+
+from src.services import (
+    AchievementService,
+    QuestService,
+    QuestServiceError,
+    StatisticsService,
+    StreakService,
+    XPService,
+)
+from src.ui_qt.assets import load_icon
+from src.ui_qt.components import NeoModal, NeoToast, Sidebar, TopHeader
+from src.ui_qt.live_reload import DataFileWatcher
+from src.ui_qt.platform.windows import release_app_mutex
+from src.ui_qt.router import ScreenRouter
+from src.ui_qt.screens import BaseScreen, PlaceholderScreen
+from src.ui_qt.theme import QtFonts, ThemeManager
+from src.ui_shared.actions import ActionOutcome, QuestActions
+from src.ui_shared.app_identity import APP_NAME
+from src.ui_shared.palette import ThemePalette
+from src.ui_shared.screen_cache import build_shell_cache_token
+from src.ui_shared.screens import SCREEN_NAMES, SCREEN_REGISTRY
+from src.ui_shared.sound import SoundManager, set_active_sound_manager
+
+
+class QtBadQuesterApp(QMainWindow):
+    """Single-window Neo-Brutalist PySide6 shell with persistent sidebar, header, and 7 screens."""
+
+    SCREEN_NAMES: tuple[str, ...] = SCREEN_NAMES
+
+    def __init__(
+        self,
+        quest_service: QuestService,
+        xp_service: XPService,
+        streak_service: StreakService,
+        statistics_service: StatisticsService,
+        achievement_service: AchievementService,
+        *,
+        data_file_path: Path | None = None,
+        confirm_handler: Callable[[str, str], bool] | None = None,
+        enable_file_watcher: bool = True,
+    ) -> None:
+        super().__init__()
+        QtFonts.init_fonts()
+
+        self.quest_service = quest_service
+        self.xp_service = xp_service
+        self.streak_service = streak_service
+        self.statistics_service = statistics_service
+        self.achievement_service = achievement_service
+        self.confirm_handler = confirm_handler
+        self._data_file_path = data_file_path
+
+        self._actions = QuestActions(
+            quest_service=self.quest_service,
+            xp_service=self.xp_service,
+            achievement_service=self.achievement_service,
+            statistics_service=self.statistics_service,
+        )
+
+        sound_pref = True
+        initial_theme = "cream"
+        try:
+            initial_player = self.quest_service.get_player()
+            initial_theme = initial_player.theme_preference
+            sound_pref = initial_player.sound_enabled
+        except QuestServiceError:
+            initial_theme = "cream"
+
+        self.sound_manager = SoundManager(enabled=sound_pref, audible=False)
+        set_active_sound_manager(self.sound_manager)
+
+        self.theme_manager = ThemeManager.instance()
+        self.theme_manager.apply(initial_theme, force=True)
+
+        self.setWindowTitle(APP_NAME)
+        self.resize(1280, 800)
+        self.setMinimumSize(820, 600)
+        app_icon = load_icon("icons", "badquester.ico")
+        if not app_icon.isNull():
+            self.setWindowIcon(app_icon)
+
+        self._last_shell_token: tuple[object, ...] | None = None
+        self._last_state_token: tuple[object, ...] | None = None
+
+        self._build_layout()
+        self.modal = NeoModal(self)
+
+        self._file_watcher: DataFileWatcher | None = None
+        if enable_file_watcher and self._data_file_path is not None:
+            self._file_watcher = DataFileWatcher(
+                data_file_path=self._data_file_path,
+                state_token_provider=self.quest_service.get_state_token,
+                last_known_token_provider=lambda: self._last_state_token,
+                parent=self,
+            )
+            self._file_watcher.externalChangeDetected.connect(self._on_external_data_changed)
+
+        self.refresh_shell_status()
+        self.navigate("dashboard")
+
+    # ------------------------------------------------------------------
+    # Shell Layout (Persistent Sidebar + Top Header + Toast + Router)
+    # ------------------------------------------------------------------
+
+    def _build_layout(self) -> None:
+        central = QWidget(self)
+        central.setProperty("role", "page")
+        self.setCentralWidget(central)
+
+        root_h = QHBoxLayout(central)
+        root_h.setContentsMargins(0, 0, 0, 0)
+        root_h.setSpacing(0)
+
+        self.sidebar = Sidebar(on_navigate=lambda key: self.navigate(key), parent=central)
+        root_h.addWidget(self.sidebar)
+
+        right_shell = QWidget(central)
+        right_shell.setProperty("role", "page")
+        right_v = QVBoxLayout(right_shell)
+        right_v.setContentsMargins(0, 0, 0, 0)
+        right_v.setSpacing(0)
+
+        self.header = TopHeader(
+            on_profile_click=lambda: self.navigate("settings"),
+            parent=right_shell,
+        )
+        right_v.addWidget(self.header)
+
+        toast_wrap = QWidget(right_shell)
+        toast_wrap.setProperty("role", "page")
+        toast_wrap_layout = QVBoxLayout(toast_wrap)
+        toast_wrap_layout.setContentsMargins(24, 14, 24, 0)
+        toast_wrap_layout.setSpacing(0)
+        self.toast = NeoToast(toast_wrap)
+        toast_wrap_layout.addWidget(self.toast)
+        toast_wrap.setVisible(False)
+        self._toast_wrap = toast_wrap
+        right_v.addWidget(toast_wrap)
+
+        self.router = ScreenRouter(
+            state_token_provider=self.quest_service.get_state_token,
+            parent=right_shell,
+        )
+        self._register_screens()
+        right_v.addWidget(self.router, 1)
+
+        root_h.addWidget(right_shell, 1)
+
+    def _register_screens(self) -> None:
+        for spec in SCREEN_REGISTRY:
+            self.router.register(
+                spec.key,
+                lambda k=spec.key, lbl=spec.label: PlaceholderScreen(k, lbl, self, self.router),
+            )
+
+    @property
+    def current_screen_name(self) -> str:
+        return self.router.current_screen_name
+
+    @property
+    def screens(self) -> dict[str, BaseScreen]:
+        return self.router.screens
+
+    @property
+    def avatar_label(self) -> QLabel:
+        return self.header.avatar_label
+
+    @property
+    def chip_name_label(self) -> QLabel:
+        return self.header.chip_name_label
+
+    @property
+    def chip_level_label(self) -> QLabel:
+        return self.header.chip_level_label
+
+    # ------------------------------------------------------------------
+    # Live Theme Preference Application
+    # ------------------------------------------------------------------
+
+    def apply_theme_preference(self, mode: str) -> None:
+        """Apply 'cream' (#FAF7F0) or 'paper' (#FFFFFF) live via dynamic QSS."""
+        normalized = self.theme_manager.apply(mode)
+        self._last_shell_token = None
+        self.router.invalidate_all()
+        for screen in self.router.screens.values():
+            screen.apply_theme(normalized)
+        self.refresh_current_screen()
+
+    # ------------------------------------------------------------------
+    # Navigation, Caching, Live Reload & Shell Status
+    # ------------------------------------------------------------------
+
+    def _current_shell_token(self) -> tuple[object, ...]:
+        return build_shell_cache_token(self.quest_service.get_state_token())
+
+    def mark_screen_clean(self, screen_name: str) -> None:
+        self.router.mark_clean(screen_name)
+
+    def navigate(self, screen_name: str, **context: object) -> None:
+        if screen_name not in self.SCREEN_NAMES:
+            raise ValueError(f"Unknown screen {screen_name!r}.")
+
+        if self._current_shell_token() != self._last_shell_token:
+            self.refresh_shell_status()
+        self.sidebar.set_active_screen(screen_name)
+        self.router.navigate(screen_name, **context)
+
+    def refresh_current_screen(self) -> None:
+        self._last_shell_token = None
+        current_name = self.current_screen_name
+        if current_name:
+            self.router.invalidate(current_name)
+        self.refresh_shell_status()
+        current = self.router.screens.get(current_name)
+        if current is not None:
+            current.refresh()
+            self.router.mark_clean(current_name)
+
+    def refresh_shell_status(self) -> None:
+        player = self.quest_service.get_player()
+        progress = self.xp_service.get_level_progress()
+        streak = self.streak_service.get_streak_info()
+
+        now_hour = datetime.now().hour
+        streak_at_risk = (
+            player.notify_streak_alert
+            and streak.is_active
+            and not streak.completed_today
+            and now_hour >= 21
+        )
+        self.header.update_status(
+            player_name=player.name,
+            level=progress.current_level,
+            streak_at_risk=streak_at_risk,
+            current_streak=streak.current_streak,
+        )
+        self.sidebar.update_operator_status(
+            level=progress.current_level,
+            progress_percentage=progress.progress_percentage,
+            total_xp=progress.total_xp,
+            current_streak=streak.current_streak,
+        )
+        state_tok = self.quest_service.get_state_token()
+        self._last_state_token = state_tok
+        self._last_shell_token = build_shell_cache_token(state_tok)
+
+    def _on_external_data_changed(self) -> None:
+        """Handle external edits to `data.json` (e.g., future local MCP server).
+
+        Adjustment 3a: never wipe unsaved form inputs while the user is on `quest_form`.
+        """
+        self._last_shell_token = None
+        self.router.invalidate_all()
+        try:
+            self.refresh_shell_status()
+        except QuestServiceError as exc:
+            self.show_toast(f"External data reload error: {exc}", kind="error")
+            return
+
+        if self.current_screen_name == "quest_form":
+            self.show_toast(
+                "External data update detected — your unsaved form inputs were preserved.",
+                kind="level_up",
+                duration_ms=5500,
+            )
+            return
+
+        current = self.router.screens.get(self.current_screen_name)
+        if current is not None:
+            current.refresh()
+            self.router.mark_clean(self.current_screen_name)
+
+    # ------------------------------------------------------------------
+    # Shared Quest Actions, Confirmation Modal, and Toasts
+    # ------------------------------------------------------------------
+
+    def confirm_action(
+        self,
+        title: str,
+        message: str,
+        *,
+        confirm_text: str = "CONFIRM",
+        variant: str = "destructive",
+        eyebrow: str = "CONFIRMATION REQUIRED",
+    ) -> bool:
+        """Prompt user confirmation using in-window Neo-Brutalist modal (or test handler)."""
+        if self.confirm_handler is not None:
+            return bool(self.confirm_handler(title, message))
+        return self.modal.exec_modal(
+            title=title,
+            message=message,
+            confirm_text=confirm_text,
+            variant=variant,
+            eyebrow=eyebrow,
+        )
+
+    def _apply_action_outcome(self, outcome: ActionOutcome) -> None:
+        if outcome.sound is not None:
+            self.sound_manager.play(outcome.sound)
+        if outcome.toast is not None:
+            self.show_toast(
+                outcome.toast,
+                kind=outcome.toast_kind,
+                duration_ms=outcome.toast_duration_ms,
+            )
+
+    def complete_normal_quest_action(self, quest_id: str) -> bool:
+        outcome = self._actions.complete_normal(quest_id)
+        if outcome.ok:
+            self.refresh_shell_status()
+        self._apply_action_outcome(outcome)
+        return outcome.ok
+
+    def toggle_subtask_action(self, quest_id: str, subtask_id: str) -> bool:
+        outcome = self._actions.toggle_subtask(quest_id, subtask_id)
+        if outcome.ok:
+            self.refresh_shell_status()
+        self._apply_action_outcome(outcome)
+        return outcome.ok
+
+    def complete_daily_quest_action(self, daily_quest_id: str) -> bool:
+        outcome = self._actions.complete_daily(daily_quest_id)
+        if outcome.ok:
+            self.refresh_shell_status()
+        self._apply_action_outcome(outcome)
+        return outcome.ok
+
+    def check_startup_notifications(self) -> None:
+        outcome = self._actions.startup_briefing()
+        if outcome is not None:
+            self._apply_action_outcome(outcome)
+
+    def show_toast(
+        self,
+        message: str,
+        kind: str = "success",
+        duration_ms: int = 4500,
+    ) -> None:
+        if kind == "error":
+            self.sound_manager.play("error")
+        self._toast_wrap.setVisible(True)
+        self.toast.show_toast(message, kind=kind, duration_ms=duration_ms)
+
+    def hide_toast(self) -> None:
+        self.toast.hide_toast()
+        self._toast_wrap.setVisible(False)
+
+    # ------------------------------------------------------------------
+    # Window Lifecycle & Single-Instance Focus Helper
+    # ------------------------------------------------------------------
+
+    def bring_to_front(self) -> None:
+        """Restore and raise the main window when a second instance activates it."""
+        if self.isMinimized():
+            self.showNormal()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def start_interactive_session(self) -> None:
+        """Enable audible WinMM warm-up and schedule startup daily mission briefing."""
+        self.sound_manager.set_audible(True)
+        QTimer.singleShot(250, self.check_startup_notifications)
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        # Adjustment 3b: cancel any open NeoModal and exit its local QEventLoop cleanly first
+        if self.modal.is_open:
+            self.modal.cancel()
+        if self._file_watcher is not None:
+            self._file_watcher.stop()
+        self.toast.hide_toast()
+        self.sound_manager.close()
+        release_app_mutex()
+        event.accept()
+        super().closeEvent(event)

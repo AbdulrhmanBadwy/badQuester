@@ -1,0 +1,148 @@
+"""NeoPageHeader — Stitch hero/page title block with yellow-underlined accent word."""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+
+from src.ui_qt.components.badge import NeoBadge
+from src.ui_qt.components.button import NeoButton
+from src.ui_qt.components.eyebrow import NeoEyebrow
+from src.ui_qt.components.neo_card import NeoCard
+from src.ui_qt.theme.fonts import QtFonts
+from src.ui_shared.tokens import CONTROL_SHADOW_OFFSET, INK, PRIMARY_YELLOW
+
+
+class _AccentHeadline(QWidget):
+    """Draws `TITLE PREFIX ACCENT` with a solid 4px Primary Yellow underline under ACCENT."""
+
+    def __init__(
+        self,
+        title_prefix: str,
+        accent_word: str = "",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._prefix = title_prefix.upper().strip()
+        self._accent = accent_word.upper().strip()
+        self.setFont(QtFonts.headline_lg())
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        fm = QFontMetrics(self.font())
+        full = f"{self._prefix} {self._accent}".strip() if self._accent else self._prefix
+        return QSize(fm.horizontalAdvance(full) + 8, fm.height() + 8)
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        del event
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        painter.setFont(self.font())
+        fm = QFontMetrics(self.font())
+
+        x = 0
+        baseline_y = fm.ascent() + 1
+
+        if self._prefix:
+            painter.setPen(QColor(INK))
+            painter.drawText(x, baseline_y, self._prefix)
+            x += fm.horizontalAdvance(f"{self._prefix} ")
+
+        if self._accent:
+            accent_w = fm.horizontalAdvance(self._accent)
+            # Crisp 6px yellow underline highlight band behind baseline descender
+            painter.fillRect(
+                QRect(x, baseline_y - 3, accent_w, 7),
+                QColor(PRIMARY_YELLOW),
+            )
+            painter.setPen(QColor(INK))
+            painter.drawText(x, baseline_y, self._accent)
+
+        painter.end()
+
+
+class NeoPageHeader(QWidget):
+    """Stitch page header banner with eyebrow, accented title, subtitle, and right slots."""
+
+    def __init__(
+        self,
+        eyebrow: str,
+        title_prefix: str,
+        accent_word: str = "",
+        parent: QWidget | None = None,
+        *,
+        subtitle: str = "",
+        cta_text: str | None = None,
+        cta_command: Callable[[], None] | None = None,
+        right_badge_text: str | None = None,
+        right_stats: list[tuple[str, str, str]] | None = None,
+    ) -> None:
+        super().__init__(parent)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(16)
+
+        left = QVBoxLayout()
+        left.setContentsMargins(0, 0, 0, 0)
+        left.setSpacing(4)
+
+        self.eyebrow_widget = NeoEyebrow(eyebrow, self)
+        left.addWidget(self.eyebrow_widget, 0, Qt.AlignmentFlag.AlignLeft)
+
+        self.headline_widget = _AccentHeadline(title_prefix, accent_word, self)
+        left.addWidget(self.headline_widget)
+
+        self.subtitle_label: QLabel | None = None
+        if subtitle:
+            sub = QLabel(subtitle, self)
+            sub.setFont(QtFonts.body_md())
+            sub.setProperty("role", "muted")
+            sub.setWordWrap(True)
+            left.addWidget(sub)
+            self.subtitle_label = sub
+
+        root.addLayout(left, 1)
+
+        right = QHBoxLayout()
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(10)
+        right.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+        self.cta_button: NeoButton | None = None
+        if right_stats:
+            for stat_label, stat_val, stat_bg in right_stats:
+                chip = NeoCard(
+                    self,
+                    bg=stat_bg,
+                    padding=(12, 8),
+                    shadow_offset=CONTROL_SHADOW_OFFSET,
+                )
+                chip_layout = QVBoxLayout(chip)
+                chip_layout.setContentsMargins(0, 0, 0, 0)
+                chip_layout.setSpacing(2)
+                lbl_top = QLabel(stat_label.upper(), chip)
+                lbl_top.setFont(QtFonts.label_eyebrow())
+                lbl_val = QLabel(stat_val, chip)
+                lbl_val.setFont(QtFonts.mono_md())
+                chip_layout.addWidget(lbl_top)
+                chip_layout.addWidget(lbl_val)
+                right.addWidget(chip)
+
+        if right_badge_text:
+            right.addWidget(NeoBadge(right_badge_text, self, variant="white", padx=10, pady=5))
+
+        if cta_text:
+            self.cta_button = NeoButton(
+                cta_text,
+                self,
+                command=cta_command,
+                variant="primary",
+                padx=16,
+                pady=8,
+            )
+            right.addWidget(self.cta_button)
+
+        root.addLayout(right, 0)
