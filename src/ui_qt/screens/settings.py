@@ -665,6 +665,7 @@ class SettingsScreen(BaseScreen):
         about_layout.addLayout(meta_row)
 
         layout.addWidget(about_card)
+        layout.addStretch(1)
         self.app.mark_screen_clean(self.SCREEN_KEY)
 
     # ------------------------------------------------------------------

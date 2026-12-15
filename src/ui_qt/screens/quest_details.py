@@ -245,6 +245,7 @@ class QuestDetailsScreen(BaseScreen):
 
         if self.quest_id is None:
             self._render_missing_selection(container, layout)
+            layout.addStretch(1)
             self.app.mark_screen_clean(self.SCREEN_KEY)
             return
 
@@ -264,6 +265,7 @@ class QuestDetailsScreen(BaseScreen):
         except QuestServiceError:
             self._render_missing_selection(container, layout)
 
+        layout.addStretch(1)
         self.app.mark_screen_clean(self.SCREEN_KEY)
 
     def _render_missing_selection(self, container: QWidget, layout: QVBoxLayout) -> None:

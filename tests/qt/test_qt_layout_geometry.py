@@ -1,0 +1,279 @@
+"""Permanent geometric, DPI-clipping, vertical-stretch, overflow & 3-layer isolation guards."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+import unittest
+
+from src.models import DIFFICULTY_XP, QUEST_CATEGORIES
+from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase, pump_until
+
+if HAS_PYSIDE6:
+    from PySide6.QtGui import QFont
+    from PySide6.QtWidgets import QVBoxLayout, QWidget
+
+    from src.ui_qt.components import AutoGrowPlainTextEdit, NeoCard
+    from src.ui_qt.screens import DashboardScreen, QuestFormScreen, QuestsScreen
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+class TestQtLayoutGeometry(QtAppTestCase):
+    """Prevents layout regressions across text clipping, grid stretching, and narrow viewports."""
+
+    def test_autogrow_subtask_never_clips_across_lines_wraps_and_dpi_font_scales(self) -> None:
+        self.app.resize(1280, 800)
+        self.app.show()
+        self.app.navigate("quest_form", mode="create", quest_type="Normal")
+        self.qapp.processEvents()
+
+        form: QuestFormScreen = self.app.screens["quest_form"]  # type: ignore[assignment]
+        form.add_subtask_row("Study the Research (gypqj)")
+        form.add_subtask_row("Line 1 descenders gypqj\nLine 2 Study the code")
+        form.add_subtask_row("\n".join(f"Step {idx + 1} verify gypqj" for idx in range(5)))
+        form.add_subtask_row(
+            "Single-paragraph long subtask text that must wrap cleanly onto multiple visual "
+            "lines inside narrow editors without clipping a single bottom pixel (gypqj)."
+        )
+        self.qapp.processEvents()
+
+        # Verify inside live QuestFormScreen across narrow (820) and standard (1280) widths
+        for win_w, win_h in ((1280, 800), (820, 600)):
+            self.app.resize(win_w, win_h)
+            form._on_viewport_resize(form.scroll.viewport_width())
+            self.qapp.processEvents()
+
+            self.assertGreaterEqual(len(form.subtask_inputs), 4)
+            for editor in form.subtask_inputs:
+                doc = editor.document()
+                vp_h = editor.viewport().height()
+                last_block = doc.lastBlock()
+                rendered_bottom = (
+                    editor.blockBoundingGeometry(last_block)
+                    .translated(editor.contentOffset())
+                    .bottom()
+                )
+                self.assertGreaterEqual(
+                    vp_h + 0.5,
+                    rendered_bottom,
+                    f"Clipped subtask text at {win_w}x{win_h}: vp_h={vp_h}, bottom={rendered_bottom}",
+                )
+                cm = editor.contentsMargins()
+                min_expected_h = (
+                    editor.fontMetrics().lineSpacing()
+                    + cm.top()
+                    + cm.bottom()
+                    + int(round(doc.documentMargin() * 2.0))
+                )
+                self.assertGreaterEqual(editor.height(), min_expected_h)
+
+        # Verify simulated 100% (14px), 125% (18px), and 150% (21px) DPI font pixel sizes
+        # across 1..10 lines in a standalone host
+        host = QWidget()
+        host_layout = QVBoxLayout(host)
+        host.resize(360, 600)
+        editors: list[AutoGrowPlainTextEdit] = []
+        for n_lines in (1, 2, 5, 10):
+            txt = "\n".join(f"DPI check line {i + 1} gypqj" for i in range(n_lines))
+            ed = AutoGrowPlainTextEdit(txt, host)
+            host_layout.addWidget(ed)
+            editors.append(ed)
+        host.show()
+        self.qapp.processEvents()
+
+        try:
+            for px_size in (14, 18, 21):
+                for n_lines, ed in zip((1, 2, 5, 10), editors):
+                    scaled_font = QFont(ed.font())
+                    scaled_font.setPixelSize(px_size)
+                    ed.setFont(scaled_font)
+                    self.qapp.processEvents()
+
+                    doc = ed.document()
+                    vp_h = ed.viewport().height()
+                    rendered_bottom = (
+                        ed.blockBoundingGeometry(doc.lastBlock())
+                        .translated(ed.contentOffset())
+                        .bottom()
+                    )
+                    self.assertGreaterEqual(
+                        vp_h + 0.5,
+                        rendered_bottom,
+                        f"DPI scale {px_size}px ({n_lines} lines) clipped: vp_h={vp_h}, bottom={rendered_bottom}",
+                    )
+        finally:
+            host.close()
+            host.deleteLater()
+            self.qapp.processEvents()
+
+    def test_grid_cards_stay_compact_with_single_item_and_match_row_siblings(self) -> None:
+        q1 = self.quest_service.create_quest("Solo Active Mission", "Programming", "Medium")
+        self.app.show()
+
+        for win_w, win_h in ((1280, 800), (1920, 1080)):
+            self.app.resize(win_w, win_h)
+            self.qapp.processEvents()
+
+            # 1. My Quests (GRID mode) with a single card must stay compact (< 55% of viewport)
+            self.app.navigate("quests", tab="normal")
+            quests_scr: QuestsScreen = self.app.screens["quests"]  # type: ignore[assignment]
+            quests_scr._on_viewport_resize(quests_scr.scroll.viewport_width())
+            self.qapp.processEvents()
+
+            self.assertEqual(len(quests_scr.rendered_cards), 1)
+            solo_card = quests_scr.rendered_cards[0]
+            vp_h = quests_scr.scroll.viewport().height()
+            self.assertLess(
+                solo_card.height(),
+                int(vp_h * 0.55),
+                f"Single QuestCard stretched vertically at {win_w}x{win_h}: "
+                f"card_h={solo_card.height()} vs vp_h={vp_h}",
+            )
+
+            # 2. Dashboard KPI cards and single active quest card must NOT over-stretch at 1080p
+            self.app.navigate("dashboard")
+            dash_scr: DashboardScreen = self.app.screens["dashboard"]  # type: ignore[assignment]
+            dash_scr._on_viewport_resize(dash_scr.scroll.viewport_width())
+            self.qapp.processEvents()
+
+            dash_vp_h = dash_scr.scroll.viewport().height()
+            for q_card in dash_scr.active_quest_cards:
+                self.assertLess(q_card.height(), int(dash_vp_h * 0.55))
+            for neo_card in dash_scr.scroll.content.findChildren(NeoCard):
+                if neo_card.isVisible():
+                    self.assertLessEqual(
+                        neo_card.height(),
+                        neo_card.sizeHint().height() + 24,
+                        f"Dashboard card over-stretched at {win_w}x{win_h}: "
+                        f"h={neo_card.height()} vs hint={neo_card.sizeHint().height()}",
+                    )
+
+        # 3. Adding a taller 2nd sibling in the same 2-column row aligns both cards equally
+        self.quest_service.create_quest(
+            "Taller Sibling Mission",
+            "Education",
+            "Hard",
+            description=(
+                "Multi-line tactical description ensuring this sibling has a taller natural "
+                "height than Solo Active Mission within row 0 of the 2-column grid."
+            ),
+            subtask_titles=["Subtask Alpha", "Subtask Beta"],
+        )
+        self.app.resize(1280, 800)
+        self.app.navigate("quests", tab="normal")
+        quests_scr = self.app.screens["quests"]  # type: ignore[assignment]
+        quests_scr._on_viewport_resize(quests_scr.scroll.viewport_width())
+        self.qapp.processEvents()
+
+        self.assertEqual(len(quests_scr.rendered_cards), 2)
+        c0, c1 = quests_scr.rendered_cards[0], quests_scr.rendered_cards[1]
+        self.assertEqual(c0.height(), c1.height())
+        self.assertLess(c0.height(), int(quests_scr.scroll.viewport().height() * 0.55))
+        self.assertIsNotNone(q1.id)
+
+    def test_zero_horizontal_overflow_across_all_7_screens_at_4_resolutions(self) -> None:
+        # Seed >100 items so status tabs render 3-digit counts: ALL (115), ACTIVE (102), etc.
+        cats = list(QUEST_CATEGORIES)
+        diffs = list(DIFFICULTY_XP.keys())
+        sample_qid: str | None = None
+        for idx in range(102):
+            q = self.quest_service.create_quest(
+                f"Overflow Guard Quest #{idx + 1:03d}",
+                cats[idx % len(cats)],
+                diffs[idx % len(diffs)],
+            )
+            if sample_qid is None:
+                sample_qid = q.id
+        for idx in range(5):
+            self.quest_service.create_daily_quest(f"Daily Guard #{idx + 1}", "Health", "Easy")
+        for idx in range(8):
+            qd = self.quest_service.create_quest(f"Done Guard #{idx + 1}", "Reading", "Medium")
+            self.quest_service.complete_quest(qd.id)
+
+        self.app.show()
+        nav_targets: list[tuple[str, dict[str, object]]] = [
+            ("dashboard", {}),
+            ("quests", {"tab": "all"}),
+            ("quest_details", {"quest_id": sample_qid, "quest_type": "Normal"}),
+            ("quest_form", {"mode": "edit", "quest_id": sample_qid, "quest_type": "Normal"}),
+            ("statistics", {}),
+            ("achievements", {}),
+            ("settings", {}),
+        ]
+
+        for win_w, win_h in ((820, 600), (1024, 720), (1280, 800), (1920, 1080)):
+            self.app.resize(win_w, win_h)
+            self.qapp.processEvents()
+
+            for screen_name, ctx in nav_targets:
+                self.app.navigate(screen_name, **ctx)
+                scr = self.app.screens[screen_name]
+                scr._on_viewport_resize(scr.scroll.viewport_width())
+                self.qapp.processEvents()
+                if screen_name == "quests":
+                    pump_until(lambda s=scr: len(s.rendered_cards) >= 10, timeout_s=0.5)
+
+                vp_w = scr.scroll.viewport().width()
+                content_w = scr.scroll.content.width()
+                min_hint_w = scr.scroll.content.minimumSizeHint().width()
+
+                self.assertLessEqual(
+                    content_w,
+                    vp_w,
+                    f"Horizontal content overflow on {screen_name!r} at {win_w}x{win_h}: "
+                    f"content_w={content_w} > vp_w={vp_w}",
+                )
+                self.assertLessEqual(
+                    min_hint_w,
+                    vp_w,
+                    f"Minimum-width overflow on {screen_name!r} at {win_w}x{win_h}: "
+                    f"min_hint_w={min_hint_w} > vp_w={vp_w}",
+                )
+
+
+class TestThreeLayerArchitectureIsolation(unittest.TestCase):
+    """Enforces strict 3-layer import boundaries across UI, services, models, and storage."""
+
+    @staticmethod
+    def _imported_modules(py_file: Path) -> set[str]:
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        mods: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    mods.add(alias.name)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                mods.add(node.module)
+        return mods
+
+    def test_ui_never_imports_storage_and_backend_never_imports_ui_or_qt(self) -> None:
+        for ui_dir_name in ("ui_qt", "ui_shared"):
+            ui_dir = PROJECT_ROOT / "src" / ui_dir_name
+            for py_file in ui_dir.rglob("*.py"):
+                for mod in self._imported_modules(py_file):
+                    self.assertFalse(
+                        mod == "src.storage" or mod.startswith("src.storage."),
+                        f"UI layer violation in {py_file}: forbidden import {mod!r}",
+                    )
+
+        forbidden_backend_prefixes = (
+            "PySide6",
+            "tkinter",
+            "src.ui",
+            "src.ui_qt",
+            "src.ui_shared",
+        )
+        for backend_dir_name in ("models", "services", "storage"):
+            b_dir = PROJECT_ROOT / "src" / backend_dir_name
+            for py_file in b_dir.rglob("*.py"):
+                for mod in self._imported_modules(py_file):
+                    for prefix in forbidden_backend_prefixes:
+                        self.assertFalse(
+                            mod == prefix or mod.startswith(prefix + "."),
+                            f"Backend isolation violation in {py_file}: forbidden import {mod!r}",
+                        )
+
+
+if __name__ == "__main__":
+    unittest.main()

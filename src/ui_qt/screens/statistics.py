@@ -346,6 +346,7 @@ class StatisticsScreen(BaseScreen):
         else:
             bottom_grid.addWidget(self.timeline_card, 1, 0)
         layout.addLayout(bottom_grid)
+        layout.addStretch(1)
 
         self.app.mark_screen_clean(self.SCREEN_KEY)
 

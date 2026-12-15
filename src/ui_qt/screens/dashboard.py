@@ -861,6 +861,7 @@ class DashboardScreen(BaseScreen):
         else:
             ws_grid.addLayout(right_col, 1, 0)
         layout.addLayout(ws_grid)
+        layout.addStretch(1)
 
         self.app.mark_screen_clean(self.SCREEN_KEY)
 

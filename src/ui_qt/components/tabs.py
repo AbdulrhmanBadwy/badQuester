@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Callable
 
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
-from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPaintEvent
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QSizePolicy, QWidget
 
 from src.ui_qt.painting.icons import draw_tab_icon
@@ -39,18 +39,32 @@ class _NeoTabButton(QAbstractButton):
         self._icon_kind = icon_kind
         self._padx = padx
         self._pady = pady
+        self._min_pad = 4
+        self._compact = False
         self._hovered = False
+        self._normal_font = QtFonts.mono_sm()
+        self._compact_font = QFont(self._normal_font)
+        self._compact_font.setPixelSize(10)
+        self._compact_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
         self.setCheckable(True)
         self.setText(label.upper())
-        self.setFont(QtFonts.mono_sm())
+        self.setFont(self._normal_font)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
 
     def set_padx(self, padx: int) -> None:
-        new_pad = max(4, int(padx))
+        new_pad = max(2, int(padx))
         if new_pad != self._padx:
             self._padx = new_pad
+            self.updateGeometry()
+            self.update()
+
+    def set_compact(self, compact: bool) -> None:
+        if compact != self._compact:
+            self._compact = compact
+            self._min_pad = 2 if compact else 4
+            self.setFont(self._compact_font if compact else self._normal_font)
             self.updateGeometry()
             self.update()
 
@@ -64,7 +78,7 @@ class _NeoTabButton(QAbstractButton):
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         fm = QFontMetrics(self.font())
         icon_w = 18 if self._icon_kind else 0
-        min_pad = min(self._padx, 4)
+        min_pad = min(self._padx, self._min_pad)
         w = icon_w + fm.horizontalAdvance(self.text()) + 2 * min_pad + 2 * BORDER_WIDTH + 2
         h = max(16, fm.height()) + 2 * self._pady + 2 * BORDER_WIDTH
         return QSize(w, h)
@@ -153,6 +167,12 @@ class NeoTabs(QWidget):
     def set_horizontal_padding(self, padx: int) -> None:
         for btn in self._buttons.values():
             btn.set_padx(padx)
+        self.updateGeometry()
+        self.update()
+
+    def set_compact_mode(self, compact: bool) -> None:
+        for btn in self._buttons.values():
+            btn.set_compact(compact)
         self.updateGeometry()
         self.update()
 

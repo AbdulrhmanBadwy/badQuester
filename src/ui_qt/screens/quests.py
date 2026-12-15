@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -243,11 +244,16 @@ class QuestsScreen(BaseScreen):
 
         # 4. Dynamic Cards Grid / List Container
         self.list_container = QWidget(container)
+        self.list_container.setSizePolicy(
+            QSizePolicy.Policy.Preferred,
+            QSizePolicy.Policy.Maximum,
+        )
         self._list_grid = QGridLayout(self.list_container)
         self._list_grid.setContentsMargins(0, 0, 0, 0)
         self._list_grid.setHorizontalSpacing(16)
         self._list_grid.setVerticalSpacing(16)
         layout.addWidget(self.list_container)
+        layout.addStretch(1)
 
         self._apply_responsive_chrome(self.scroll.viewport_width())
 
@@ -300,7 +306,10 @@ class QuestsScreen(BaseScreen):
         self._compact_filters = quests_compact_filters(width)
         self._narrow_filters = width < 660
         self._grid_columns = quests_grid_columns(width, self.view_mode)
-        self.tabs.set_horizontal_padding(6 if self._narrow_filters else 11)
+        h_pad = 16 if self._narrow_filters else 28
+        self.scroll.content_layout.setContentsMargins(h_pad, 28, h_pad, 28)
+        self.tabs.set_compact_mode(self._narrow_filters)
+        self.tabs.set_horizontal_padding(4 if self._narrow_filters else 11)
 
         while self._controls_layout.count():
             self._controls_layout.takeAt(0)

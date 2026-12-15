@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QContextMenuEvent,
@@ -10,6 +10,7 @@ from PySide6.QtGui import (
     QPainter,
     QPaintEvent,
     QPolygonF,
+    QResizeEvent,
 )
 from PySide6.QtWidgets import (
     QComboBox,
@@ -104,6 +105,7 @@ class AutoGrowPlainTextEdit(NeoPlainTextEdit):
     """Auto-expanding subtask editor: Enter emits `newRowRequested`, Shift+Enter inserts newline."""
 
     newRowRequested = Signal()
+    _MIN_QSS_CHROME_V: int = 18  # (2px border + 7px vertical padding) * 2 pre-polish minimum
 
     def __init__(
         self,
@@ -114,24 +116,55 @@ class AutoGrowPlainTextEdit(NeoPlainTextEdit):
         min_lines: int = 1,
         max_lines: int = 10,
     ) -> None:
-        super().__init__(text, parent, placeholder=placeholder)
         self._min_lines = max(1, int(min_lines))
         self._max_lines = max(self._min_lines, int(max_lines))
+        super().__init__(text, parent, placeholder=placeholder)
+        self.document().setDocumentMargin(2.0)
         self.setTabChangesFocus(True)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.textChanged.connect(self._sync_height)
+        self.document().documentLayout().documentSizeChanged.connect(
+            lambda _sz: self._sync_height()
+        )
         self._sync_height()
 
-    def _sync_height(self) -> None:
+    def _visual_line_count(self) -> int:
+        visual_lines = 0
+        block = self.document().firstBlock()
+        while block.isValid():
+            lay = block.layout()
+            visual_lines += lay.lineCount() if (lay is not None and lay.lineCount() > 0) else 1
+            block = block.next()
         explicit_lines = self.toPlainText().count("\n") + 1
-        doc_lines = int(self.document().lineCount())
-        line_count = max(self._min_lines, min(self._max_lines, max(explicit_lines, doc_lines)))
-        line_h = self.fontMetrics().lineSpacing()
-        target_h = line_count * line_h + 18
+        return max(self._min_lines, min(self._max_lines, max(visual_lines, explicit_lines)))
+
+    def _sync_height(self) -> None:
+        if not hasattr(self, "_min_lines"):
+            return
+        fm = self.fontMetrics()
+        line_h = max(fm.height(), fm.lineSpacing())
+        line_count = self._visual_line_count()
+        cm = self.contentsMargins()
+        chrome_v = max(self._MIN_QSS_CHROME_V, cm.top() + cm.bottom())
+        doc_margin_v = int(round(self.document().documentMargin() * 2.0))
+        target_h = line_count * line_h + doc_margin_v + chrome_v + 2
         if self.height() != target_h:
             self.setFixedHeight(target_h)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._sync_height()
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+        super().changeEvent(event)
+        if event.type() in (
+            QEvent.Type.FontChange,
+            QEvent.Type.StyleChange,
+            QEvent.Type.Polish,
+        ):
+            self._sync_height()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):

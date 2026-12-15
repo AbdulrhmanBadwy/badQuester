@@ -491,6 +491,7 @@ class QuestFormScreen(BaseScreen):
             )
         )
         layout.addLayout(actions_row)
+        layout.addStretch(1)
 
     def _build_timeline_section(self, container: QWidget, layout: QVBoxLayout) -> None:
         sec3 = NeoCard(container, bg=CARD_BG, padding=22)

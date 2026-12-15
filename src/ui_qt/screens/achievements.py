@@ -239,6 +239,7 @@ class AchievementsScreen(BaseScreen):
                 locked_grid.addWidget(card, r, c)
             layout.addLayout(locked_grid)
 
+        layout.addStretch(1)
         self.app.mark_screen_clean(self.SCREEN_KEY)
 
     @staticmethod
