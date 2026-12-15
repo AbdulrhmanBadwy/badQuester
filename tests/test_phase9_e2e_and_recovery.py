@@ -36,7 +36,7 @@ class TestPhase9ArchitectureAndRecovery(unittest.TestCase):
         self._tmp_dir.cleanup()
 
     def test_strict_architecture_layer_isolation(self) -> None:
-        """Verify UI never imports storage/json, and services/models/storage never import tkinter/ui."""
+        """Verify strict layer boundaries across backend, ui_shared, ui (Tk), and ui_qt (PySide6)."""
 
         def imported_modules(py_file: Path) -> set[str]:
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
@@ -49,24 +49,61 @@ class TestPhase9ArchitectureAndRecovery(unittest.TestCase):
                     mods.add(node.module)
             return mods
 
-        # 1. UI must not access JSON or src.storage directly
-        for ui_file in (PROJECT_ROOT / "src" / "ui").rglob("*.py"):
-            imports = imported_modules(ui_file)
-            for mod in imports:
-                self.assertFalse(
-                    mod == "json" or mod.startswith("src.storage"),
-                    f"Architecture violation in {ui_file}: UI imported {mod!r}",
-                )
+        def violates(mod: str, forbidden: str) -> bool:
+            return mod == forbidden or mod.startswith(f"{forbidden}.")
 
-        # 2. Services and Models must not depend on Tkinter or UI
-        for folder in ("services", "models", "storage"):
-            for backend_file in (PROJECT_ROOT / "src" / folder).rglob("*.py"):
-                imports = imported_modules(backend_file)
-                for mod in imports:
-                    self.assertFalse(
-                        mod.startswith("tkinter") or mod.startswith("src.ui"),
-                        f"Architecture violation in {backend_file}: Backend imported {mod!r}",
-                    )
+        layer_rules: list[tuple[tuple[str, ...], tuple[str, ...], bool]] = [
+            # (folders_under_src, forbidden_prefixes, must_exist)
+            (
+                ("services", "models", "storage"),
+                ("tkinter", "PySide6", "shiboken6", "src.ui", "src.ui_qt", "src.ui_shared"),
+                True,
+            ),
+            (
+                ("ui_shared",),
+                ("tkinter", "PySide6", "shiboken6", "src.ui", "src.ui_qt", "src.storage", "json"),
+                True,
+            ),
+            (
+                ("ui",),
+                ("PySide6", "shiboken6", "src.ui_qt", "src.storage", "json"),
+                True,
+            ),
+            (
+                ("ui_qt",),
+                (
+                    "tkinter",
+                    "src.ui",
+                    "src.storage",
+                    "json",
+                    "PySide6.QtMultimedia",
+                    "PySide6.QtMultimediaWidgets",
+                ),
+                True,
+            ),
+        ]
+
+        for folders, forbidden_prefixes, must_exist in layer_rules:
+            for folder in folders:
+                layer_dir = PROJECT_ROOT / "src" / folder
+                if not layer_dir.exists():
+                    if must_exist:
+                        self.fail(f"Expected architecture layer directory missing: {layer_dir}")
+                    continue
+                py_files = list(layer_dir.rglob("*.py"))
+                self.assertTrue(
+                    py_files,
+                    f"Architecture layer directory contains no Python files: {layer_dir}",
+                )
+                for py_file in py_files:
+                    imports = imported_modules(py_file)
+                    for mod in imports:
+                        for prefix in forbidden_prefixes:
+                            self.assertFalse(
+                                violates(mod, prefix),
+                                f"Architecture violation in {py_file}: "
+                                f"layer 'src/{folder}' imported forbidden module {mod!r}",
+                            )
 
     def test_startup_backup_corruption_protection_and_recovery(self) -> None:
         """Test main() first-run initialization, multi-day lifecycle, corruption protection, and recovery."""

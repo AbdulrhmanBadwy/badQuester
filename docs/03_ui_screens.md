@@ -3,11 +3,11 @@
 
 **Document:** UI Screens Specification  
 **Project:** badQuester  
-**Version:** 1.0  
-**Status:** Draft  
-**GUI Framework:** Tkinter  
-**Storage:** JSON  
-**Design Reference:** Google Stitch — Quest Neo-Brutalist Productivity Center
+**Version:** 3.0  
+**Status:** Implemented (PySide6 Default)  
+**GUI Framework:** PySide6 (Qt 6, `PySide6-Essentials`; legacy Tkinter available via `--ui tk` in v3.0.0)  
+**Storage:** JSON (schema v2, backward compatible with v1)  
+**Design Reference:** Google Stitch — Quest Neo-Brutalist Productivity Center (`design-context/tokens.json`)
 
 ---
 
@@ -44,16 +44,15 @@ The Google Stitch design is the visual reference, not a requirement to reproduce
 
 ## 1.3 Main Navigation
 
-The application contains six main screens:
+The application contains seven main screens:
 
-1. Dashboard
-2. Quest Management
-3. Create/Edit Quest
-4. Quest Details
-5. Statistics & Progress
-6. Settings
-
-The Achievements screen is excluded from version 1.
+1. Dashboard (`dashboard`)
+2. Quest Management (`quests` — ALL, Active, Daily, Completed, Archived in Grid & List modes)
+3. Create/Edit Quest (`quest_form` — 4-section form with timelines & multi-line subtasks)
+4. Quest Details (`quest_details` — dossier, interactive split-XP subtasks checklist & actions)
+5. Statistics & Progress (`statistics` — 6 KPIs, weekly/6-week `NeoBarChart`s, breakdowns & timeline)
+6. Achievements (`achievements` — 12-badge milestone archive with bonus XP & progress bars)
+7. Settings (`settings` — Operator profile, live Cream/Paper QSS theme switch, audio, alerts & data)
 
 ## 1.4 Global Layout
 
@@ -634,61 +633,49 @@ They can be opened from Quest Management or relevant dashboard actions.
 
 ---
 
-# 10. Tkinter Implementation Guidelines
+# 10. PySide6 Implementation Guidelines (v3.0.0)
 
-## 10.1 Main Window
+## 10.1 Main Window & Shell
 
-Use one main Tkinter window.
+Use one main `QMainWindow` (`QtBadQuesterApp` in `src/ui_qt/app.py`) enforcing `SetCurrentProcessExplicitAppUserModelID` before `QApplication()`.
 
-Recommended structure:
-- Sidebar Frame.
-- Main Content Frame.
-- Reusable navigation components.
+Structure:
+- Persistent `Sidebar` (`252px`, 5 primary nav links + Operator Status card).
+- Persistent `TopHeader` (greeting, system badge, Operator profile chip).
+- Inline `NeoToast` bar and in-window `NeoModal` confirmation dialog (`QEventLoop`, cleanly cancelled on `closeEvent`).
+- Lazy `ScreenRouter` (`QStackedWidget`) keeping only the active screen visible and reusing clean screens via O(1) storage revision tokens (`src/ui_shared/screen_cache.py`).
 
-## 10.2 Screen Management
+## 10.2 Screen Modules (`src/ui_qt/screens/`)
 
-Each screen should be implemented as a separate Frame or screen class.
+Each screen subclasses `BaseScreen` (wrapping `NeoScrollArea`):
 
-Recommended screen modules:
+- `dashboard.py`
+- `quests.py` (with progressive card streaming: `INITIAL_SYNC_CARDS = 6`, async batch size `4`, `_render_generation` guard)
+- `quest_form.py` (`AutoGrowPlainTextEdit` subtasks: `Enter` inserts row below, `Shift+Enter` newline)
+- `quest_details.py`
+- `statistics.py`
+- `achievements.py`
+- `settings.py`
 
-- dashboard_view.py
-- quest_management_view.py
-- quest_form_view.py
-- quest_details_view.py
-- statistics_view.py
-- settings_view.py
+## 10.3 Reusable Neo-Brutalist Components (`src/ui_qt/components/`)
 
-## 10.3 Reusable Components
+All custom surfaces paint `0px` corners, `2px` `#0A0A0A` borders, and `4px`/`2px` hard offset shadows directly inside `paintEvent()` via `QPainter` (never `QGraphicsDropShadowEffect`):
 
-Where practical, create reusable components for:
-- Navigation buttons.
-- Quest cards.
-- Statistic cards.
-- Progress bars.
-- Confirmation dialogs.
-- Input forms.
+- `NeoCard`, `NeoButton`, `NeoBadge`, `NeoTabs`, `NeoProgressBar`, `NeoCheckBox`, `NeoToggle`, `NeoEyebrow`, `NeoPageHeader`
+- `QuestCard` (responsive Grid & List modes, `<= 14` child widgets per card)
+- `NeoFlowLayout` (zero-widget wrapping `QLayout` preventing horizontal overflow down to `820×600`)
+- `NeoBarChart`, `NeoLineEdit`, `NeoPlainTextEdit`, `AutoGrowPlainTextEdit`, `NeoComboBox`, `NeoScrollArea`, `NeoModal`, `NeoToast`
 
 ## 10.4 UI and Business Logic Separation
 
-The UI must not directly implement complex business rules.
+Strict layer isolation (enforced by `test_strict_architecture_layer_isolation`):
+- `src/ui_qt/` never imports `src.storage`, `json`, `tkinter`, or `PySide6.QtMultimedia`.
+- `src/ui_shared/` holds UI-agnostic tokens, palette, typography, formatting, layout breakpoints, actions, chart specs, and the WinMM audio engine (`_WinMMPersistentPlayer`).
+- `src/models/`, `src/services/`, and `src/storage/` never import `PySide6`, `shiboken6`, or `tkinter`.
 
-Instead:
-- UI collects user input.
-- Business logic validates operations.
-- Data layer reads and writes JSON.
-- UI displays updated results.
+## 10.5 Design Consistency & Live Theming
 
-## 10.5 Design Consistency
-
-Maintain consistent:
-- Colors.
-- Fonts.
-- Spacing.
-- Borders.
-- Button styles.
-- Card layouts.
-
-The goal is to preserve the Neo-Brutalist visual identity while keeping the implementation manageable.
+Colors, borders, shadows, and typography derive from `design-context/tokens.json` via `src/ui_shared/tokens.py`, with OFL Stitch fonts bundled under `assets/fonts/`. `ThemeManager` switches live between **Archival Cream (`#FAF7F0`)** and **High-Contrast Paper (`#FFFFFF`)** via dynamic QSS without rebuilding screens.
 
 ---
 

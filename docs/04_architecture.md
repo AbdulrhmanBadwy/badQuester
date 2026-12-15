@@ -1,205 +1,85 @@
-# 04 — System Architecture
+# 04 — System Architecture (v3.0.0)
 
 ## 1. Architecture Overview
 
-The project uses a Simple Layered Architecture consisting of three main layers:
+badQuester enforces a strict layered architecture audited automatically by `tests/test_phase9_e2e_and_recovery.py::test_strict_architecture_layer_isolation`:
 
-1. **UI Layer:** Handles the graphical interface using Tkinter.
-2. **Business Logic Layer:** Handles quest operations, XP, levels, streaks, and statistics.
-3. **Data Layer:** Handles reading and writing application data using JSON.
+1. **PySide6 UI Layer (`src/ui_qt/`):** Default Qt 6 (`PySide6-Essentials`) desktop interface implementing all 7 Google Stitch Neo-Brutalist screens, custom `QPainter` primitives, dynamic QSS Cream/Paper theming, `QLocalServer` single-instance guard, and `QFileSystemWatcher` live reload.
+2. **UI-Shared Core (`src/ui_shared/`):** Framework-agnostic design tokens (`tokens.json` parity), `ThemePalette`, typography, formatters, responsive layout breakpoints, O(1) screen cache tokens, `QuestActions` orchestration, chart specs, and the persistent WinMM `HWAVEOUT` sound player (`sound.py`). Zero `PySide6` or `tkinter` imports.
+3. **Business Logic Layer (`src/services/` & `src/models/`):** Pure Python domain models and services handling quest lifecycle, split-XP subtasks, deadlines, achievements, XP/levels, streaks, and statistics. Zero UI framework dependencies.
+4. **Storage Layer (`src/storage/`):** Sole owner of `data.json` reading, schema `v1 -> v2` migration, validation, corruption protection, and atomic writing.
 
-The goal is to keep the application simple, maintainable, and suitable for a 40-hour development project.
+*(During the v3.0.0 transition, the legacy Tkinter UI remains in `src/ui/` behind `--ui tk` and is scheduled for removal in v3.1.0.)*
 
 ## 2. Project Structure
 
 ```text
 badQuester/
-│
-├── main.py
-├── data.json
-├── requirements.txt
-├── README.md
-│
+├── main.py                              # Entry point (DEFAULT_UI="qt", --ui tk, --data-file, --smoke)
+├── badQuester.spec                      # PyInstaller --onedir build spec (trimmed PySide6-Essentials)
+├── build_windows.ps1                    # Asset gen -> PyInstaller -> frozen smoke -> Inno Setup
+├── requirements.txt                     # PySide6-Essentials>=6.8,<7
+├── requirements-build.txt               # PyInstaller>=6.0,<7
 ├── assets/
-│   └── icons/
-│
+│   ├── fonts/                           # Bundled OFL Stitch fonts (Space Grotesk, Plus Jakarta Sans, JetBrains Mono)
+│   ├── icons/                           # badquester.png / badquester.ico
+│   └── sounds/                          # 8 low-latency PCM .wav files
+├── scripts/
+│   ├── generate_installer_assets.py     # 14 crisp 24-bpp Neo-Brutalist BMP banners (100%-250% DPI)
+│   └── capture_qt_screens.py            # Headless screenshot verification tool
+├── installer/
+│   ├── badQuester.iss                   # Inno Setup manifest (AppMutex, AUMID icons, onedir upgrade)
+│   └── neo_theme.iss                    # Archival Cream [Code] theme & branded Update flow
 ├── src/
-│   ├── models/
-│   │   ├── player.py
-│   │   ├── quest.py
-│   │   └── daily_quest.py
-│   │
-│   ├── services/
-│   │   ├── quest_service.py
-│   │   ├── xp_service.py
-│   │   ├── streak_service.py
-│   │   └── statistics_service.py
-│   │
-│   ├── storage/
-│   │   └── json_manager.py
-│   │
-│   └── ui/
-│       ├── app.py
-│       ├── components/
-│       │   ├── sidebar.py
-│       │   └── quest_card.py
-│       │
-│       └── screens/
-│           ├── dashboard.py
-│           ├── quests.py
-│           ├── quest_form.py
-│           ├── quest_details.py
-│           ├── statistics.py
-│           └── settings.py
-│
-└── docs/
-    ├── 01_data_model.md
-    ├── 02_business_rules.md
-    ├── 03_ui_screens.md
-    ├── 04_architecture.md
-    └── 05_implementation_plan.md
+│   ├── models/                          # player.py, quest.py, daily_quest.py, achievement.py
+│   ├── services/                        # quest_service, achievement_service, xp_service, streak_service, statistics_service
+│   ├── storage/                         # json_manager.py
+│   ├── ui_shared/                       # app_identity, tokens, palette, typography, formatting, assets, sound, layout, screen_cache, actions, charts, screens
+│   ├── ui_qt/
+│   │   ├── bootstrap.py                 # Strict startup order: AUMID -> QApplication -> SingleInstance -> Storage -> Window
+│   │   ├── single_instance.py           # QLocalServer/QLocalSocket focus handoff + Win32 AppMutex
+│   │   ├── live_reload.py               # QFileSystemWatcher external-edit reload (MCP-ready)
+│   │   ├── app.py                       # QtBadQuesterApp single-window shell
+│   │   ├── router.py                    # Lazy QStackedWidget ScreenRouter with O(1) cache tokens
+│   │   ├── platform/windows.py          # Win32 AUMID, AllowSetForegroundWindow & AppMutex
+│   │   ├── theme/                       # Bundled font loader, dynamic Cream/Paper QSS & ThemeManager
+│   │   ├── painting/                    # Direct QPainter Neo-Brutalist box/shadow & vector icon helpers
+│   │   ├── components/                  # NeoCard, NeoButton, NeoBadge, NeoTabs, NeoFlowLayout, QuestCard, NeoBarChart, NeoModal, NeoToast, Sidebar, TopHeader, inputs, scroll
+│   │   └── screens/                     # base, dashboard, quests, quest_form, quest_details, statistics, achievements, settings
+│   └── ui/                              # Legacy Tkinter fallback (--ui tk)
+└── tests/
+    ├── test_*.py                        # Backend, storage, ui_shared, switch & legacy Tk tests
+    └── qt/                              # Headless PySide6 test suite
 ```
 
-## 3. File Responsibilities
+## 3. Strict Application Startup Order (`src/ui_qt/bootstrap.py`)
 
-### Root Files
+1. `main.py` resolves CLI/env flags (`--ui`, `BADQUESTER_UI`, `--data-file`, `--smoke`) with lazy framework imports (Qt path never imports `tkinter`; Tk path never imports `PySide6`).
+2. `set_app_user_model_id("AbdulrhmanBadwy.badQuester")` runs **before** constructing `QApplication()` so Windows groups taskbar icons cleanly.
+3. High-DPI `PassThrough` policy is configured, `QApplication` is created, bundled OFL Stitch fonts are registered, and the app icon is set.
+4. `SingleInstanceGuard` checks for an already-running per-user instance (`QLocalSocket`); if found, calls `AllowSetForegroundWindow`, sends `activate\n`, and exits cleanly (`0`). Otherwise it creates the Win32 `AppMutex` and starts listening on `QLocalServer`.
+5. `JsonManager.load()` validates or initializes `data.json` safely — corrupted files are **never** overwritten and show a clear error dialog before exiting with code `1`.
+6. `QtBadQuesterApp` builds the persistent shell, attaches `DataFileWatcher` (external file-change live reload that preserves unsaved `quest_form` edits), connects `guard.activated -> window.bring_to_front`, and opens the Dashboard.
 
-- `main.py`: Application entry point.
-- `data.json`: Persistent application data.
-- `requirements.txt`: External dependencies, if any.
-- `README.md`: Project description and setup instructions.
+## 4. Data Flow & Live Reload
 
-### Models Layer
+1. User interacts with a PySide6 screen in `src/ui_qt/screens/`.
+2. Screen invokes a service in `src/services/` (or shared `QuestActions` in `src/ui_shared/actions.py`).
+3. Service validates business rules and persists via `JsonManager` (atomic write via `.tmp` + `os.replace`).
+4. `QtBadQuesterApp` updates shell status, toasts, sound priority feedback, and dirty screen caches using O(1) `(mtime_ns, size)` state tokens.
+5. External edits to `data.json` (e.g., from a future local MCP server) are detected by `DataFileWatcher` (`QFileSystemWatcher` watching both `data.json` and its parent directory, debounced 150 ms) and refresh the UI safely without clobbering unsaved form inputs.
 
-- `player.py`: Player data representation.
-- `quest.py`: Normal quest data representation.
-- `daily_quest.py`: Daily quest data representation.
+## 5. Architecture Isolation Rules
 
-Models represent data. They should not manage the UI or directly read and write JSON.
+| Layer | Forbidden Imports |
+|---|---|
+| `src/models`, `src/services`, `src/storage` | `tkinter`, `PySide6`, `shiboken6`, `src.ui`, `src.ui_qt`, `src.ui_shared` |
+| `src/ui_shared` | `tkinter`, `PySide6`, `shiboken6`, `src.ui`, `src.ui_qt`, `src.storage`, `json` |
+| `src/ui_qt` | `tkinter`, `src.ui`, `src.storage`, `json`, `PySide6.QtMultimedia`, `PySide6.QtMultimediaWidgets` |
+| `src/ui` (legacy fallback) | `PySide6`, `shiboken6`, `src.ui_qt`, `src.storage`, `json` |
 
-### Services Layer
+## 6. Performance & Design Standards
 
-- `quest_service.py`: Create, edit, delete, complete, and manage quests.
-- `xp_service.py`: Calculate total XP, current level, and level progress.
-- `streak_service.py`: Calculate current and longest streaks.
-- `statistics_service.py`: Calculate statistics and progress summaries.
-
-Services contain the business rules and should not depend on Tkinter.
-
-### Storage Layer
-
-- `json_manager.py`: Load, save, validate, and initialize JSON data.
-
-Only this layer should directly access `data.json`.
-
-### UI Layer
-
-- `app.py`: Main application window and screen navigation.
-- `components/sidebar.py`: Reusable navigation sidebar.
-- `components/quest_card.py`: Reusable quest card.
-- `screens/dashboard.py`: Dashboard screen.
-- `screens/quests.py`: Quest management screen.
-- `screens/quest_form.py`: Create and edit quest screen.
-- `screens/quest_details.py`: Quest details screen.
-- `screens/statistics.py`: Statistics and progress screen.
-- `screens/settings.py`: Settings screen.
-
-UI components display information and forward user actions to the appropriate services.
-
-## 4. Data Flow
-
-The application follows this general flow:
-
-1. The user interacts with a Tkinter screen.
-2. The screen calls the appropriate service.
-3. The service applies the business rules.
-4. The service requests data access through `json_manager.py`.
-5. The storage layer reads or updates `data.json`.
-6. The service returns the result.
-7. The UI refreshes the displayed information.
-
-**Important:** UI screens must never modify `data.json` directly.
-
-## 5. Application Startup
-
-When the application starts:
-
-1. `main.py` launches the application.
-2. `json_manager.py` checks whether `data.json` exists.
-3. If it does not exist, initialize it with the default data structure.
-4. Load and validate the saved data.
-5. Initialize the services.
-6. Create the main Tkinter application window.
-7. Display the Dashboard.
-8. Recalculate time-dependent values such as the current streak.
-
-## 6. Data Persistence
-
-- Use one JSON file for all application data.
-- Save changes after every successful data operation.
-- Use UTF-8 encoding.
-- Keep `schema_version` in the JSON structure.
-- Validate data before using it.
-- Handle missing or corrupted files safely.
-- Avoid overwriting valid data when a save operation fails.
-
-## 7. Error Handling
-
-The application should handle:
-
-- Missing JSON file.
-- Invalid JSON format.
-- Missing required fields.
-- Duplicate IDs.
-- Invalid quest operations.
-- Attempting to complete an inactive daily quest.
-- Attempting to complete the same daily quest twice on the same date.
-- File read/write errors.
-
-Errors should be handled gracefully and communicated to the user through appropriate UI messages.
-
-## 8. UI Architecture
-
-- Use one main Tkinter window.
-- Use separate Frame-based screens.
-- Keep navigation centralized in `app.py`.
-- Reuse components where appropriate.
-- Keep business calculations outside UI classes.
-- Refresh relevant screens after successful operations.
-
-## 9. Dependencies
-
-Use Python's standard library wherever possible.
-
-Core technologies:
-
-- Python
-- Tkinter
-- JSON
-- `datetime`
-- `uuid`
-- `pathlib`
-
-No database or additional GUI framework is required.
-
-## 10. Architecture Rules
-
-1. UI must not access JSON directly.
-2. Services must not depend on Tkinter.
-3. Storage must not contain business rules.
-4. XP and level calculations must have one central implementation.
-5. Streak calculations must have one central implementation.
-6. Completed quest history must be preserved.
-7. All data changes must be saved.
-8. Keep the architecture simple and avoid unnecessary abstractions.
-
-## 11. Definition of Done
-
-The architecture is considered implemented when:
-
-- The project follows the defined folder structure.
-- The application starts through `main.py`.
-- Data can be loaded and saved through the storage layer.
-- UI screens communicate with services.
-- Business logic works independently of Tkinter.
-- The application can restart without losing saved progress.
+- **Zero drop-shadow effects:** All 4px card shadows and 2px control shadows are painted directly in `paintEvent()` with `QPainter` (`0px` border radius, `2px` `#0A0A0A` borders).
+- **Low widget/HWND overhead:** No widget calls `.winId()`, inactive screens stay hidden in `QStackedWidget`, clean screens are reused without rebuilding, `QuestCard <= 14` child widgets, achievement cards `<= 10` child widgets, and My Quests streams large rosters progressively (`INITIAL_SYNC_CARDS = 6`, batch size `4`).
+- **Low-latency WinMM audio:** Reuses `_WinMMPersistentPlayer` from `src/ui_shared/sound.py` rather than `QtMultimedia`.

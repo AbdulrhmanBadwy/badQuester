@@ -1,0 +1,131 @@
+"""NeoBarChart — Neo-Brutalist vertical bar chart with 24px graph grid and 2px ink bars."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent
+from PySide6.QtWidgets import QSizePolicy, QWidget
+
+from src.ui_qt.painting import paint_neo_box
+from src.ui_qt.theme import QtFonts
+from src.ui_shared.charts import BarSpec
+from src.ui_shared.tokens import (
+    BORDER_WIDTH,
+    CARD_BG,
+    GRAPH_GRID_COLOR,
+    GRAPH_GRID_STEP,
+    INK,
+    SECONDARY_BG,
+)
+
+
+class NeoBarChart(QWidget):
+    """Vertical bar chart painted directly via QPainter with 24px grid & 2px ink borders."""
+
+    def __init__(
+        self,
+        bars: list[BarSpec],
+        parent: QWidget | None = None,
+        *,
+        height: int = 236,
+    ) -> None:
+        super().__init__(parent)
+        self._bars: list[BarSpec] = list(bars)
+        self._chart_height = max(120, int(height))
+        self.last_bar_rects: list[QRect] = []
+
+        self.setFixedHeight(self._chart_height)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    @property
+    def bars(self) -> list[BarSpec]:
+        return list(self._bars)
+
+    def set_bars(self, bars: list[BarSpec]) -> None:
+        self._bars = list(bars)
+        self.update()
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(360, self._chart_height)
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        del event
+        self.last_bar_rects = []
+        w = self.width()
+        h = self.height()
+        if w <= 4 or h <= 4:
+            return
+
+        painter = QPainter(self)
+        inner = paint_neo_box(painter, self.rect(), CARD_BG, shadow=0, border_width=BORDER_WIDTH)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+
+        # 24px `.graph-grid` background lines
+        grid_color = QColor(GRAPH_GRID_COLOR)
+        painter.setPen(grid_color)
+        for x in range(inner.left() + GRAPH_GRID_STEP, inner.right(), GRAPH_GRID_STEP):
+            painter.drawLine(x, inner.top(), x, inner.bottom())
+        for y in range(inner.top() + GRAPH_GRID_STEP, inner.bottom(), GRAPH_GRID_STEP):
+            painter.drawLine(inner.left(), y, inner.right(), y)
+
+        if not self._bars:
+            painter.end()
+            return
+
+        pad_x = 18
+        pad_top = 14
+        pad_bottom = 12
+        value_label_h = 18
+        axis_label_h = 20
+        gap = 12 if len(self._bars) >= 7 else 16
+
+        count = len(self._bars)
+        usable_w = max(1, inner.width() - 2 * pad_x)
+        bar_w = max(12, int((usable_w - gap * (count - 1)) / count))
+        total_bars_w = bar_w * count + gap * (count - 1)
+        start_x = inner.left() + (inner.width() - total_bars_w) // 2
+
+        baseline_y = inner.bottom() - pad_bottom - axis_label_h
+        max_bar_h = max(20, baseline_y - (inner.top() + pad_top + value_label_h))
+        max_val = max((b.value for b in self._bars), default=0)
+
+        mono_font = QtFonts.mono_sm()
+        emphasis_font = QFont(mono_font)
+        emphasis_font.setWeight(QFont.Weight.ExtraBold)
+        ink_qcolor = QColor(INK)
+
+        for idx, bar in enumerate(self._bars):
+            x0 = start_x + idx * (bar_w + gap)
+            if max_val > 0 and bar.value > 0:
+                bar_h = max(8, int(round((bar.value / max_val) * (max_bar_h * 0.92))))
+            else:
+                bar_h = 4
+            y0 = baseline_y - bar_h
+            bar_rect = QRect(x0, y0, bar_w, bar_h)
+            self.last_bar_rects.append(bar_rect)
+
+            # Value label above bar
+            painter.setFont(mono_font)
+            painter.setPen(ink_qcolor)
+            val_rect = QRect(x0 - 8, y0 - value_label_h - 4, bar_w + 16, value_label_h)
+            painter.drawText(
+                val_rect,
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom,
+                bar.value_text,
+            )
+
+            # Crisp 2px ink-bordered vertical bar
+            fill = bar.fill_color if bar.value > 0 else SECONDARY_BG
+            paint_neo_box(painter, bar_rect, fill, shadow=0, border_width=BORDER_WIDTH)
+
+            # Axis label below baseline
+            painter.setFont(emphasis_font if bar.emphasize_label else mono_font)
+            painter.setPen(ink_qcolor)
+            axis_rect = QRect(x0 - 8, baseline_y + 6, bar_w + 16, axis_label_h)
+            painter.drawText(
+                axis_rect,
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+                bar.label,
+            )
+
+        painter.end()
