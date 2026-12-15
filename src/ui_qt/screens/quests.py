@@ -6,10 +6,12 @@ from datetime import date
 from typing import TYPE_CHECKING, Callable
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -25,12 +27,14 @@ from src.ui_qt.components import (
     NeoTabs,
     QuestCard,
 )
+from src.ui_qt.painting import draw_nav_icon, paint_neo_box
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.formatting import format_deadline_caption
 from src.ui_shared.layout import (
     ASYNC_CARD_BATCH_SIZE,
     INITIAL_SYNC_CARDS,
+    QUEST_GRID_MAX_COLUMNS,
     quests_compact_controls,
     quests_compact_filters,
     quests_grid_columns,
@@ -42,6 +46,18 @@ if TYPE_CHECKING:
     from src.ui_qt.app import QtBadQuesterApp
 
 
+class _EmptyQuestIcon(QWidget):
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setFixedSize(68, 68)
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        painter = QPainter(self)
+        inner = paint_neo_box(painter, self.rect(), PRIMARY_YELLOW, shadow=4)
+        draw_nav_icon(painter, inner.adjusted(12, 12, -12, -12), "quests")
+        painter.end()
+
+
 class QuestsScreen(BaseScreen):
     """Displays All, Active (Normal), Daily, Completed, and Archived quests in Grid or List mode."""
 
@@ -51,8 +67,6 @@ class QuestsScreen(BaseScreen):
         "All Statuses",
         "Available Today",
         "Completed Today",
-        "Active Only",
-        "Inactive Only",
     )
 
     SORT_OPTIONS: tuple[str, ...] = (
@@ -243,11 +257,16 @@ class QuestsScreen(BaseScreen):
 
         # 4. Dynamic Cards Grid / List Container
         self.list_container = QWidget(container)
+        self.list_container.setSizePolicy(
+            QSizePolicy.Policy.Preferred,
+            QSizePolicy.Policy.Maximum,
+        )
         self._list_grid = QGridLayout(self.list_container)
         self._list_grid.setContentsMargins(0, 0, 0, 0)
         self._list_grid.setHorizontalSpacing(16)
         self._list_grid.setVerticalSpacing(16)
         layout.addWidget(self.list_container)
+        layout.addStretch(1)
 
         self._apply_responsive_chrome(self.scroll.viewport_width())
 
@@ -300,7 +319,10 @@ class QuestsScreen(BaseScreen):
         self._compact_filters = quests_compact_filters(width)
         self._narrow_filters = width < 660
         self._grid_columns = quests_grid_columns(width, self.view_mode)
-        self.tabs.set_horizontal_padding(6 if self._narrow_filters else 11)
+        h_pad = 16 if self._narrow_filters else 28
+        self.scroll.content_layout.setContentsMargins(h_pad, 28, h_pad, 28)
+        self.tabs.set_compact_mode(self._narrow_filters)
+        self.tabs.set_horizontal_padding(4 if self._narrow_filters else 11)
 
         while self._controls_layout.count():
             self._controls_layout.takeAt(0)
@@ -461,9 +483,9 @@ class QuestsScreen(BaseScreen):
 
     def _update_tab_counts(self) -> None:
         normal_count = len(self.app.quest_service.get_active_quests(include_archived=False))
-        active_daily = len(self.app.quest_service.get_daily_quests(include_inactive=False))
         all_daily = self.app.quest_service.get_daily_quests(include_inactive=True)
-        inactive_daily_count = sum(1 for dq in all_daily if not dq.is_active)
+        active_daily = sum(dq.is_active for dq in all_daily)
+        inactive_daily_count = len(all_daily) - active_daily
         history_count = len(
             self.app.quest_service.get_quest_history(include_hidden=False, include_archived=False)
         )
@@ -476,10 +498,7 @@ class QuestsScreen(BaseScreen):
         all_count = normal_count + active_daily + history_count
         self.tabs.update_label("all", f"ALL ({all_count})")
         self.tabs.update_label("normal", f"ACTIVE ({normal_count})")
-        self.tabs.update_label(
-            "daily",
-            f"DAILY ({active_daily if active_daily else len(all_daily)})",
-        )
+        self.tabs.update_label("daily", f"DAILY ({active_daily})")
         self.tabs.update_label("history", f"COMPLETED ({history_count})")
         self.tabs.update_label("archived", f"ARCHIVED ({archived_count})")
 
@@ -527,7 +546,6 @@ class QuestsScreen(BaseScreen):
             return sorted(
                 daily_quests,
                 key=lambda d: (
-                    not d.is_active,
                     self.DIFFICULTY_RANK.get(d.difficulty, 9),
                     d.id in completed_today_ids,
                 ),
@@ -535,11 +553,11 @@ class QuestsScreen(BaseScreen):
         if mode == "XP Reward":
             return sorted(
                 daily_quests,
-                key=lambda d: (not d.is_active, -d.xp_reward, d.id in completed_today_ids),
+                key=lambda d: (-d.xp_reward, d.id in completed_today_ids),
             )
         return sorted(
             daily_quests,
-            key=lambda item: (not item.is_active, item.id in completed_today_ids),
+            key=lambda item: item.id in completed_today_ids,
         )
 
     # ------------------------------------------------------------------
@@ -558,7 +576,7 @@ class QuestsScreen(BaseScreen):
             item = self._list_grid.takeAt(0)
             w = item.widget()
             if w is not None:
-                w.setParent(None)
+                w.hide()
                 w.deleteLater()
 
     def _render_list(self) -> None:
@@ -598,7 +616,7 @@ class QuestsScreen(BaseScreen):
         card_factories: list[Callable[[QWidget], QuestCard]],
     ) -> None:
         cols = 1 if self.view_mode == "list" else self._grid_columns
-        for col in range(2):
+        for col in range(QUEST_GRID_MAX_COLUMNS):
             self._list_grid.setColumnStretch(col, 1 if col < cols else 0)
         self._list_grid.setVerticalSpacing(10 if self.view_mode == "list" else 16)
 
@@ -645,7 +663,7 @@ class QuestsScreen(BaseScreen):
         if quest.is_archived:
             status_lbl, status_var = "ARCHIVED", "neutral"
         elif urgency == "overdue":
-            status_lbl, status_var = "OVERDUE", "error"
+            status_lbl, status_var = "OVERDUE", "error_solid"
         elif urgency == "due_soon":
             status_lbl, status_var = "DUE SOON", "yellow"
         else:
@@ -768,7 +786,7 @@ class QuestsScreen(BaseScreen):
                 ),
             ]
         elif done_today:
-            status_lbl, status_var = "COMPLETED", "ink"
+            status_lbl, status_var = "COMPLETED", "ink_white"
             completed_bg = True
             prog_pct = 100.0
             prog_lbl = "100% DONE TODAY"
@@ -898,7 +916,7 @@ class QuestsScreen(BaseScreen):
             difficulty=rec.difficulty,
             xp_value=rec.xp_awarded,
             status_label="ARCHIVED" if rec.is_archived else "COMPLETED",
-            status_variant="neutral" if rec.is_archived else "ink",
+            status_variant="neutral" if rec.is_archived else "ink_white",
             quest_type_label="NORMAL",
             description=rec.description,
             meta_text=QuestCard.completed_meta(rec.completed_at),
@@ -1028,7 +1046,7 @@ class QuestsScreen(BaseScreen):
     def _render_daily_quests(self) -> None:
         status_mode = self.daily_status_combo.currentText()
         all_daily = self.app.quest_service.get_daily_quests(
-            include_inactive=True,
+            include_inactive=False,
             category=self._selected_category(),
             difficulty=self._selected_difficulty(),
         )
@@ -1039,13 +1057,9 @@ class QuestsScreen(BaseScreen):
             if not self._matches_search(dq.title, dq.description):
                 continue
             done_today = dq.id in completed_today_ids
-            if status_mode == "Available Today" and (not dq.is_active or done_today):
+            if status_mode == "Available Today" and done_today:
                 continue
-            if status_mode == "Completed Today" and (not dq.is_active or not done_today):
-                continue
-            if status_mode == "Active Only" and not dq.is_active:
-                continue
-            if status_mode == "Inactive Only" and dq.is_active:
+            if status_mode == "Completed Today" and not done_today:
                 continue
             filtered.append(dq)
 
@@ -1167,25 +1181,30 @@ class QuestsScreen(BaseScreen):
         cta_cmd: Callable[[], None],
     ) -> None:
         self._list_grid.setColumnStretch(0, 1)
-        self._list_grid.setColumnStretch(1, 0)
+        for col in range(1, QUEST_GRID_MAX_COLUMNS):
+            self._list_grid.setColumnStretch(col, 0)
 
-        card = NeoCard(self.list_container, bg=CARD_BG, padding=28)
+        card = NeoCard(self.list_container, bg=CARD_BG, padding=28, graph_grid=True)
         cl = QVBoxLayout(card)
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(8)
+        cl.addWidget(_EmptyQuestIcon(card), 0, Qt.AlignmentFlag.AlignHCenter)
         t = QLabel(headline.upper(), card)
+        t.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        t.setWordWrap(True)
         t.setFont(QtFonts.headline_md())
         cl.addWidget(t)
         d = QLabel(body, card)
+        d.setAlignment(Qt.AlignmentFlag.AlignCenter)
         d.setFont(QtFonts.body_md())
         d.setProperty("role", "muted")
         d.setWordWrap(True)
         cl.addWidget(d)
         cl.addSpacing(6)
         cl.addWidget(
-            NeoButton(cta_text, card, command=cta_cmd, variant="primary"),
+            NeoButton(cta_text, card, command=cta_cmd, variant="primary", shadow_offset=4),
             0,
-            Qt.AlignmentFlag.AlignLeft,
+            Qt.AlignmentFlag.AlignHCenter,
         )
         self._list_grid.addWidget(card, 0, 0)
 

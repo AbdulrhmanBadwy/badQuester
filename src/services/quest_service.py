@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Sequence
@@ -392,6 +393,36 @@ class QuestService:
             if record.id == record_or_quest_id or record.quest_id == record_or_quest_id:
                 return record
         raise QuestNotFoundError(f"Completed quest record {record_or_quest_id!r} was not found.")
+
+    def reschedule_quest(
+        self,
+        quest_id: str,
+        *,
+        start_date: str | None | object = _UNSET,
+        deadline: str | None | object = _UNSET,
+    ) -> Quest:
+        """Validate a date-only change without reallocating subtask rewards."""
+        data = self._load_data()
+        if any(quest_id in (r.quest_id, r.id) for r in data.quest_history):
+            raise InvalidQuestOperationError("Completed quests cannot be rescheduled.")
+        for index, quest in enumerate(data.quests):
+            if quest.id != quest_id:
+                continue
+            if quest.is_archived:
+                raise InvalidQuestOperationError("Restore the quest before rescheduling.")
+            try:
+                updated = replace(
+                    quest,
+                    start_date=quest.start_date if start_date is _UNSET else start_date,
+                    deadline=quest.deadline if deadline is _UNSET else deadline,
+                )
+            except ValueError as exc:
+                raise QuestValidationError(str(exc)) from exc
+            if updated != quest:
+                data.quests[index] = updated
+                self._save_data(data)
+            return updated
+        raise QuestNotFoundError(f"Active normal quest {quest_id!r} was not found.")
 
     def edit_quest(
         self,

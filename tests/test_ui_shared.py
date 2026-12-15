@@ -261,7 +261,7 @@ class TestUISharedLayoutScreensAndShims(unittest.TestCase):
                 f"statistics mismatch at width={width}",
             )
             self.assertEqual(quests_grid_columns(width, "list"), 1)
-            self.assertEqual(quests_grid_columns(width, "grid"), 2 if width >= 860 else 1)
+            self.assertEqual(quests_grid_columns(width, "grid"), 3 if width >= 1320 else 2 if width >= 860 else 1)
             self.assertEqual(quests_compact_controls(width), width < 980)
             self.assertEqual(quests_compact_filters(width), width < 1020)
             self.assertEqual(is_compact_detail_layout(width), width < 780)

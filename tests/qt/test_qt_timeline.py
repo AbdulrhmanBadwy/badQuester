@@ -1,0 +1,180 @@
+from datetime import date, timedelta
+
+from src.services import QuestService
+from src.storage import JsonManager
+from src.ui_shared.screens import SCREEN_NAMES
+from tests.qt.harness import QtAppTestCase, pump_until
+
+
+class TestTimelineScreen(QtAppTestCase):
+    enable_file_watcher = True
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.app.show()
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        QTest.mouseClick(self.app.sidebar._nav_buttons["timeline"], Qt.MouseButton.LeftButton)
+        self.qapp.processEvents()
+        self.screen = self.app.screens["timeline"]
+        self.day = date.today()
+
+    def test_navigation_and_theme(self) -> None:
+        self.assertEqual(len(SCREEN_NAMES), 7)
+        self.assertTrue(self.app.sidebar._nav_buttons["timeline"].isChecked())
+        s = self.screen
+        self.assertEqual(s.count, 0)
+        s.filter_category("Health")
+        for view, step in (("Month", 31), ("Week", 7), ("Day", 1), ("Gantt", 15)):
+            start = date(2026, 12, 1)
+            s.select(view, start)
+            s.step(1)
+            self.assertEqual(s.selected, start + timedelta(days=step))
+            s.step(-1)
+            self.assertEqual(s.selected, start)
+            self.assertEqual(s.category, "Health")
+            self.app.apply_theme_preference("paper")
+            self.qapp.processEvents()
+            self.app.apply_theme_preference("cream")
+
+    def test_in_window_schedule_presets_and_reward(self) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from src.ui_qt.components import NeoButton
+
+        day = date(2028, 2, 26)
+        self.screen.select("Month", day)
+        self.screen.header.cta_button.click()
+        self.qapp.processEvents()
+        dialog = self.screen.dialog
+        self.assertFalse(dialog.isWindow())
+        self.assertEqual((dialog.start.text(), dialog.deadline.text()), (str(day), str(day)))
+        presets = {b.accessibleName(): b for b in dialog.findChildren(NeoButton)}
+        presets["Deadline * +3D"].click()
+        self.assertEqual(dialog.deadline.text(), "2028-02-29")
+        presets["Deadline * +7D"].click()
+        self.assertEqual(dialog.deadline.text(), "2028-03-04")
+        presets["Start Date CLEAR"].click()
+        self.assertFalse(dialog.start.text())
+        presets["Deadline * +7D"].click()
+        self.assertEqual(dialog.deadline.text(), str(self.day + timedelta(days=7)))
+        dialog.start.setText("invalid")
+        presets["Deadline * +3D"].click()
+        self.assertEqual(dialog.deadline.text(), str(self.day + timedelta(days=3)))
+        presets["Start Date TODAY"].click()
+        presets["Deadline * TODAY"].click()
+        self.assertEqual((dialog.start.text(), dialog.deadline.text()), (str(self.day), str(self.day)))
+        presets["Deadline * CLEAR"].click()
+        dialog.submit.click()
+        self.assertTrue(dialog.error.isVisible())
+        self.assertFalse(dialog.deadline.text())
+        for level, xp in (("Easy", 10), ("Medium", 25), ("Hard", 50)):
+            dialog.difficulty.setCurrentText(level)
+            self.assertEqual(dialog.reward.text, f"+{xp} XP")
+            self.assertEqual(dialog.reward.variant, "yellow")
+        QTest.keyClick(dialog.title, Qt.Key.Key_Escape)
+        self.assertIsNone(self.screen.dialog)
+
+    def test_overlays_center_resize_and_close_at_supported_sizes(self) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        self.quest_service.create_quest("Preview", "Programming", "Hard", deadline=str(self.day))
+        self.app.refresh_current_screen()
+        for preview in (False, True):
+            if preview:
+                self.screen.preview(self.screen.entries[0])
+            else:
+                self.screen.schedule()
+            dialog = self.screen.dialog
+            for width, height in ((820, 600), (1024, 720), (1280, 800), (1920, 1080)):
+                self.app.resize(width, height)
+                self.qapp.processEvents()
+                self.assertIs(dialog.window(), self.app)
+                self.assertEqual(dialog.geometry(), self.app.rect())
+                self.assertTrue(dialog.rect().contains(dialog.card.geometry()))
+                self.assertLess(dialog.card.height(), 560)
+                self.assertLessEqual((dialog.rect().center() - dialog.card.geometry().center()).manhattanLength(), 2)
+                self.assertEqual((dialog.card.border_width, dialog.card.shadow_offset), (2, 4))
+            for _ in range(16):
+                QTest.keyClick(self.qapp.focusWidget(), Qt.Key.Key_Tab)
+                self.assertTrue(dialog.isAncestorOf(self.qapp.focusWidget()))
+            dialog.close_button.click()
+            self.assertIsNone(self.screen.dialog)
+
+    def test_quick_create_and_sync(self) -> None:
+        s = self.screen
+        s.schedule()
+        dialog = s.dialog
+        dialog.title.setText("Launch")
+        dialog.difficulty.setCurrentText("Hard")
+        dialog.start.setText(str(self.day + timedelta(days=1)))
+        dialog.save()
+        self.assertTrue(dialog.error.text())
+        self.assertEqual(dialog.title.text(), "Launch")
+        dialog.start.clear()
+        dialog.save()
+        dialog.save()
+        self.qapp.processEvents()
+        self.assertEqual((s.view, s.count, s.entries[0].xp), ("Day", 1, 50))
+        self.app.navigate("dashboard")
+        self.assertEqual(self.app.screens["dashboard"].active_quest_cards[0].title_label.text(), "Launch")
+        self.app.navigate("quests")
+        self.assertEqual(len(self.app.screens["quests"].rendered_cards), 1)
+        self.app.screens["quests"]._handle_complete_normal(s.entries[0].source_id)
+        self.app.navigate("timeline")
+        self.assertEqual(s.entries[0].status, "Completed")
+        self.assertIn("50", self.app.sidebar.xp_label.text())
+
+    def test_form_across_views_preview_and_return(self) -> None:
+        self.app.navigate("quest_form", mode="create", quest_type="Normal")
+        f = self.app.screens["quest_form"]
+        f.title_edit.setText("Two days")
+        f.start_date_edit.setText("2026-12-07")
+        f.deadline_edit.setText("2026-12-08")
+        f._handle_save()
+        self.app.navigate("timeline")
+        s = self.screen
+        monday = date(2026, 12, 7)
+        s.filter_category(s.entries[0].category)
+        for view in ("Month", "Week", "Gantt"):
+            s.select(view, monday)
+            self.qapp.processEvents()
+            canvas = s.chart if view == "Gantt" else s.grid
+            span = canvas.bars[0][1]
+            self.assertEqual((span.first, span.last), (monday, monday + timedelta(days=1)))
+        for day in (monday, monday + timedelta(days=1)):
+            s.select("Day", day)
+            self.assertEqual(s.count, 1)
+        s.preview(s.entries[0])
+        s.dialog.choose("Open")
+        details = self.app.screens["quest_details"]
+        self.assertEqual(details.return_to, "timeline")
+        details._go_back()
+        self.assertEqual((s.view, s.selected), ("Day", day))
+        s.preview(s.entries[0])
+        s.dialog.choose("Edit")
+        f._navigate_back()
+        self.assertEqual(self.app.current_screen_name, "timeline")
+        s.act("Edit", s.entries[0])
+        f.title_edit.setText("Edited")
+        f._handle_save()
+        self.assertEqual(s.entries[0].title, "Edited")
+        self.app.confirm_handler = lambda *_: True
+        s.act("Delete", s.entries[0])
+        self.assertFalse(s.entries)
+
+    def test_external_refresh_preserves_draft_and_closes_stale_preview(self) -> None:
+        s = self.screen
+        s.select("Week")
+        s.schedule()
+        s.dialog.title.setText("Draft")
+        external = QuestService(JsonManager(self.data_path))
+        q = external.create_quest("External", "Health", "Easy", deadline=str(self.day))
+        self.assertTrue(pump_until(lambda: s.count == 1))
+        self.assertEqual(s.view, "Week")
+        self.assertEqual(s.dialog.title.text(), "Draft")
+        s.dialog.reject()
+        s.preview(s.entries[0])
+        external.delete_quest(q.id)
+        self.assertTrue(pump_until(lambda: s.dialog is None and not s.entries))

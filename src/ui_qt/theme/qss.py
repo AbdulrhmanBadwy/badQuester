@@ -244,6 +244,271 @@ QMessageBox QPushButton:hover {
 )
 
 
+_STATIC_SHELL_QSS_TEMPLATE = Template(
+    """
+* {
+    border-radius: ${radius}px;
+    outline: none;
+}
+
+QMainWindow {
+    color: ${ink};
+    font-family: "${body_family}";
+}
+
+QWidget[role="surface"],
+QWidget[role="header"],
+QWidget[role="sidebar"] {
+    background-color: ${card_bg};
+    color: ${ink};
+}
+
+QLabel {
+    background-color: transparent;
+    color: ${ink};
+}
+
+QLabel[role="muted"] {
+    color: ${muted_ink};
+}
+
+QScrollArea,
+QWidget[role="scroll-viewport"] {
+    border: none;
+    background-color: transparent;
+}
+
+QComboBox QAbstractItemView {
+    background-color: ${card_bg};
+    color: ${ink};
+    border: ${border}px solid ${ink};
+    border-radius: ${radius}px;
+    selection-background-color: ${primary_yellow};
+    selection-color: ${on_primary_yellow};
+    padding: 2px;
+    outline: none;
+}
+
+QMenu {
+    background-color: ${card_bg};
+    color: ${ink};
+    border: ${border}px solid ${ink};
+    border-radius: ${radius}px;
+    padding: 4px;
+    font-family: "${mono_family}";
+    font-size: 12px;
+    font-weight: 700;
+}
+
+QMenu::item {
+    padding: 6px 16px;
+    background-color: ${card_bg};
+    color: ${ink};
+}
+
+QMenu::item:selected {
+    background-color: ${primary_yellow};
+    color: ${on_primary_yellow};
+}
+
+QMenu::item:disabled {
+    color: ${muted_ink};
+}
+
+QMenu::separator {
+    height: ${border}px;
+    background-color: ${ink};
+    margin: 4px 2px;
+}
+
+QScrollBar:vertical {
+    background-color: ${secondary_bg};
+    width: 14px;
+    border-left: ${border}px solid ${ink};
+    margin: 0px;
+}
+
+QScrollBar::handle:vertical {
+    background-color: ${ink};
+    min-height: 28px;
+    margin: 2px;
+    border-radius: ${radius}px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background-color: ${primary_yellow};
+    border: ${border}px solid ${ink};
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+    height: 0px;
+    background: none;
+    border: none;
+}
+
+QScrollBar:horizontal {
+    background-color: ${secondary_bg};
+    height: 14px;
+    border-top: ${border}px solid ${ink};
+    margin: 0px;
+}
+
+QScrollBar::handle:horizontal {
+    background-color: ${ink};
+    min-width: 28px;
+    margin: 2px;
+    border-radius: ${radius}px;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal,
+QScrollBar::add-page:horizontal,
+QScrollBar::sub-page:horizontal {
+    width: 0px;
+    background: none;
+    border: none;
+}
+
+QToolTip {
+    background-color: ${ink};
+    color: ${primary_yellow};
+    border: ${border}px solid ${ink};
+    border-radius: ${radius}px;
+    padding: 4px 8px;
+    font-family: "${mono_family}";
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QMessageBox QPushButton {
+    background-color: ${primary_yellow};
+    color: ${on_primary_yellow};
+    border: ${border}px solid ${ink};
+    padding: 6px 14px;
+    font-weight: 700;
+}
+
+QMessageBox QPushButton:hover {
+    background-color: ${ink};
+    color: ${primary_yellow};
+}
+"""
+)
+
+_LINE_INPUT_QSS_TEMPLATE = Template(
+    """
+QLineEdit,
+QPlainTextEdit {
+    background-color: ${input_bg};
+    color: ${ink};
+    border: ${border}px solid ${ink};
+    border-radius: ${radius}px;
+    padding: 7px 10px;
+    selection-background-color: ${primary_yellow};
+    selection-color: ${on_primary_yellow};
+    font-family: "${body_family}";
+    font-size: 14px;
+}
+QLineEdit:focus,
+QPlainTextEdit:focus {
+    background-color: ${card_bg};
+    border: ${border}px solid ${ink};
+}
+QLineEdit:disabled,
+QPlainTextEdit:disabled {
+    background-color: ${secondary_bg};
+    color: ${muted_ink};
+}
+"""
+)
+
+_COMBO_INPUT_QSS_TEMPLATE = Template(
+    """
+QComboBox {
+    background-color: ${input_bg};
+    color: ${ink};
+    border: ${border}px solid ${ink};
+    border-radius: ${radius}px;
+    padding: 6px 28px 6px 10px;
+    font-family: "${body_family}";
+    font-size: 13px;
+    font-weight: 700;
+}
+QComboBox:focus,
+QComboBox:on {
+    background-color: ${card_bg};
+}
+QComboBox::drop-down {
+    subcontrol-origin: border;
+    subcontrol-position: top right;
+    width: 26px;
+    border-left: ${border}px solid ${ink};
+    background-color: ${primary_yellow};
+}
+QComboBox::down-arrow {
+    image: none;
+    width: 0px;
+    height: 0px;
+}
+"""
+)
+
+
+def build_static_shell_qss() -> str:
+    """Render theme-invariant global shell QSS (applied once to QApplication)."""
+    QtFonts.init_fonts()
+    return _STATIC_SHELL_QSS_TEMPLATE.substitute(
+        radius=BORDER_RADIUS,
+        border=BORDER_WIDTH,
+        card_bg=CARD_BG,
+        secondary_bg=SECONDARY_BG,
+        ink=INK,
+        muted_ink=MUTED_INK,
+        primary_yellow=PRIMARY_YELLOW,
+        on_primary_yellow=ON_PRIMARY_YELLOW,
+        body_family=QtFonts.body_family,
+        mono_family=QtFonts.mono_family,
+    )
+
+
+def build_line_input_qss(mode: str | None = None) -> str:
+    """Render compact QSS for NeoLineEdit & NeoPlainTextEdit matching active theme."""
+    if mode is not None:
+        ThemePalette.set_mode(mode)
+    QtFonts.init_fonts()
+    return _LINE_INPUT_QSS_TEMPLATE.substitute(
+        radius=BORDER_RADIUS,
+        border=BORDER_WIDTH,
+        input_bg=ThemePalette.input_bg(),
+        card_bg=CARD_BG,
+        secondary_bg=SECONDARY_BG,
+        ink=INK,
+        muted_ink=MUTED_INK,
+        primary_yellow=PRIMARY_YELLOW,
+        on_primary_yellow=ON_PRIMARY_YELLOW,
+        body_family=QtFonts.body_family,
+    )
+
+
+def build_combo_input_qss(mode: str | None = None) -> str:
+    """Render compact QSS for NeoComboBox matching active theme."""
+    if mode is not None:
+        ThemePalette.set_mode(mode)
+    QtFonts.init_fonts()
+    return _COMBO_INPUT_QSS_TEMPLATE.substitute(
+        radius=BORDER_RADIUS,
+        border=BORDER_WIDTH,
+        input_bg=ThemePalette.input_bg(),
+        card_bg=CARD_BG,
+        ink=INK,
+        primary_yellow=PRIMARY_YELLOW,
+        body_family=QtFonts.body_family,
+    )
+
+
 def build_qss(mode: str | None = None) -> str:
     """Render the complete Neo-Brutalist QSS string for 'cream' or 'paper' mode."""
     if mode is not None:

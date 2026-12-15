@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
@@ -25,6 +25,8 @@ from src.ui_shared.tokens import (
     BADGE_STYLES,
     BORDER_WIDTH,
     CARD_BG,
+    CONTROL_SHADOW_OFFSET,
+    ERROR_BG,
     ERROR_RED,
     INK,
     MUTED_INK,
@@ -48,30 +50,75 @@ class _BadgeStrip(QWidget):
         badges: list[tuple[str, str]],
         parent: QWidget | None = None,
     ) -> None:
+        self._badge_metrics_cache: tuple[list[tuple[str, str, int]], int, int, int] | None = None
+        self._hfw_cache: dict[int, int] = {}
         super().__init__(parent)
         self._badges: list[tuple[str, str]] = [(t.upper(), v) for t, v in badges]
         self.setFont(QtFonts.mono_sm())
+        self._badge_metrics()
         sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         sp.setHeightForWidth(True)
         self.setSizePolicy(sp)
 
-    def _badge_metrics(self) -> tuple[list[tuple[str, str, int]], int]:
+    def _compute_badge_metrics(self) -> tuple[list[tuple[str, str, int]], int, int, int]:
         fm = QFontMetrics(self.font())
         row_h = max(20, fm.height() + 2 * self.PAD_Y + 2 * BORDER_WIDTH)
         items: list[tuple[str, str, int]] = []
+        total_w = 0
+        widest_w = 20
         for text, variant in self._badges:
             bw = fm.horizontalAdvance(text) + 2 * self.PAD_X + 2 * BORDER_WIDTH + 2
             items.append((text, variant, bw))
-        return items, row_h
+            total_w += bw
+            widest_w = max(widest_w, bw)
+        if items:
+            total_w += self.GAP * (len(items) - 1)
+        return items, row_h, max(20, total_w), widest_w
+
+    def _badge_metrics(self) -> tuple[list[tuple[str, str, int]], int, int, int]:
+        if self._badge_metrics_cache is None:
+            self._badge_metrics_cache = self._compute_badge_metrics()
+        return self._badge_metrics_cache
+
+    def _invalidate_badge_metrics(self) -> None:
+        self._badge_metrics_cache = None
+        self._hfw_cache.clear()
+        if hasattr(self, "_badges"):
+            self._badge_metrics()
+
+    def _current_badge_metrics(self) -> tuple[list[tuple[str, str, int]], int, int, int]:
+        if self._badge_metrics_cache is None:
+            return self._badge_metrics()
+        return self._badge_metrics_cache
+
+    def set_badges(self, badges: list[tuple[str, str]]) -> None:
+        normalized = [(text.upper(), variant) for text, variant in badges]
+        if normalized == self._badges:
+            return
+        self._badges = normalized
+        self._invalidate_badge_metrics()
+        self.updateGeometry()
+        self.update()
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self._invalidate_badge_metrics()
+            self.updateGeometry()
 
     def hasHeightForWidth(self) -> bool:  # noqa: N802
         return True
 
     def heightForWidth(self, width: int) -> int:  # noqa: N802
-        items, row_h = self._badge_metrics()
+        key = max(1, int(width))
+        cached = self._hfw_cache.get(key)
+        if cached is not None:
+            return cached
+        items, row_h, _total_w, _widest_w = self._current_badge_metrics()
         if not items:
+            self._hfw_cache[key] = row_h
             return row_h
-        max_w = max(1, width)
+        max_w = key
         x = 0
         rows = 1
         for _text, _variant, bw in items:
@@ -79,25 +126,21 @@ class _BadgeStrip(QWidget):
                 rows += 1
                 x = 0
             x += bw + self.GAP
-        return rows * row_h + (rows - 1) * self.ROW_GAP
+        height = rows * row_h + (rows - 1) * self.ROW_GAP
+        self._hfw_cache[key] = height
+        return height
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        items, row_h = self._badge_metrics()
-        total_w = 0
-        for idx, (_text, _var, bw) in enumerate(items):
-            if idx > 0:
-                total_w += self.GAP
-            total_w += bw
+        _items, row_h, total_w, _widest_w = self._current_badge_metrics()
         return QSize(max(20, total_w), row_h)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        items, row_h = self._badge_metrics()
-        widest = max((bw for _t, _v, bw in items), default=20)
+        _items, row_h, _total_w, widest = self._current_badge_metrics()
         return QSize(max(20, widest), row_h)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
-        items, row_h = self._badge_metrics()
+        items, row_h, _total_w, _widest_w = self._current_badge_metrics()
         if not items:
             return
         painter = QPainter(self)
@@ -240,11 +283,14 @@ class QuestCard(NeoCard):
             surface_bg = SUCCESS_BG
         elif archived_surface:
             surface_bg = SECONDARY_BG
+        elif status_variant == "error_solid":
+            surface_bg = ERROR_BG
         else:
             surface_bg = CARD_BG
 
         pad = (16, 12) if layout_mode == "list" else 16
         super().__init__(parent, bg=surface_bg, padding=pad)
+        self._white_accents = surface_bg in (SUCCESS_BG, ERROR_BG)
         self._on_open = on_open
         self.action_buttons: list[NeoButton] = []
 
@@ -317,15 +363,15 @@ class QuestCard(NeoCard):
         top_row.setContentsMargins(0, 0, 0, 2)
         top_row.setSpacing(6)
 
-        diff_var = "white" if completed_surface else difficulty_badge_variant(difficulty)
-        cat_var = "white" if completed_surface else "neutral"
+        diff_var = "white" if self._white_accents else difficulty_badge_variant(difficulty)
+        cat_var = "white" if self._white_accents else "neutral"
         left_tags: list[tuple[str, str]] = [(difficulty, diff_var), (category, cat_var)]
         if quest_type_label:
             type_var = "ink" if quest_type_label.upper() == "DAILY" else "white"
             left_tags.append((quest_type_label, type_var))
         top_row.addWidget(_BadgeStrip(left_tags, self), 1)
 
-        xp_var = "white" if completed_surface else "yellow"
+        xp_var = "white" if self._white_accents else "yellow"
         top_row.addWidget(
             NeoBadge(format_xp(xp_value, signed=True), self, variant=xp_var),
             0,
@@ -371,7 +417,7 @@ class QuestCard(NeoCard):
                         else (ERROR_RED if meta_urgent else PRIMARY_YELLOW)
                     )
                 )
-                track_bg = CARD_BG if completed_surface else SECONDARY_BG
+                track_bg = CARD_BG if self._white_accents else SECONDARY_BG
                 root.addWidget(
                     NeoProgressBar(
                         self,
@@ -399,36 +445,33 @@ class QuestCard(NeoCard):
 
         if actions and len(actions) <= 2 and not subtask_summary:
             # Inline buttons when compact (matches Stitch Grid card footer)
-            for btn_text, btn_variant, callback, is_enabled in actions:
-                btn = NeoButton(
-                    btn_text,
-                    self,
-                    command=callback,
-                    variant=btn_variant,
-                    padx=9,
-                    pady=4,
-                    enabled=is_enabled,
-                )
-                self.action_buttons.append(btn)
-                status_row.addWidget(btn)
+            for action in actions:
+                status_row.addWidget(self._action_button(action))
             root.addLayout(status_row)
         else:
             root.addLayout(status_row)
             if actions:
                 btn_row = NeoFlowLayout(h_spacing=6, v_spacing=6, margins=(0, 2, 0, 0))
-                for btn_text, btn_variant, callback, is_enabled in actions:
-                    btn = NeoButton(
-                        btn_text,
-                        self,
-                        command=callback,
-                        variant=btn_variant,
-                        padx=9,
-                        pady=4,
-                        enabled=is_enabled,
-                    )
-                    self.action_buttons.append(btn)
-                    btn_row.addWidget(btn)
+                for action in actions:
+                    btn_row.addWidget(self._action_button(action))
                 root.addLayout(btn_row)
+
+    def _action_button(
+        self, action: tuple[str, str, Callable[[], None], bool], *, compact: bool = False
+    ) -> NeoButton:
+        text, variant, callback, enabled = action
+        btn = NeoButton(
+            text,
+            self,
+            command=callback,
+            variant=variant,
+            shadow_offset=4 if text == "COMPLETE" else CONTROL_SHADOW_OFFSET,
+            padx=8 if compact else 9,
+            pady=3 if compact else 4,
+            enabled=enabled,
+        )
+        self.action_buttons.append(btn)
+        return btn
 
     def _build_list_layout(
         self,
@@ -458,8 +501,8 @@ class QuestCard(NeoCard):
         top_row.setContentsMargins(0, 0, 0, 0)
         top_row.setSpacing(8)
 
-        diff_var = "white" if completed_surface else difficulty_badge_variant(difficulty)
-        cat_var = "white" if completed_surface else "neutral"
+        diff_var = "white" if self._white_accents else difficulty_badge_variant(difficulty)
+        cat_var = "white" if self._white_accents else "neutral"
         tags: list[tuple[str, str]] = [
             (status_label, status_variant),
             (difficulty, diff_var),
@@ -469,7 +512,7 @@ class QuestCard(NeoCard):
             tags.append((quest_type_label, "ink" if quest_type_label.upper() == "DAILY" else "white"))
         top_row.addWidget(_BadgeStrip(tags, self), 1)
 
-        xp_var = "white" if completed_surface else "yellow"
+        xp_var = "white" if self._white_accents else "yellow"
         top_row.addWidget(
             NeoBadge(format_xp(xp_value, signed=True), self, variant=xp_var),
             0,
@@ -513,25 +556,15 @@ class QuestCard(NeoCard):
                     percentage=progress_percentage,
                     height=8,
                     fill_color=bar_fill,
-                    track_color=CARD_BG if completed_surface else SECONDARY_BG,
+                    track_color=CARD_BG if self._white_accents else SECONDARY_BG,
                 )
             )
 
         # Row 4: Wrapping Neo-Brutalist action strip (zero horizontal overflow down to 820px)
         if actions:
             btn_row = NeoFlowLayout(h_spacing=6, v_spacing=6, margins=(0, 2, 0, 0))
-            for btn_text, btn_variant, callback, is_enabled in actions:
-                btn = NeoButton(
-                    btn_text,
-                    self,
-                    command=callback,
-                    variant=btn_variant,
-                    padx=8,
-                    pady=3,
-                    enabled=is_enabled,
-                )
-                self.action_buttons.append(btn)
-                btn_row.addWidget(btn)
+            for action in actions:
+                btn_row.addWidget(self._action_button(action, compact=True))
             root.addLayout(btn_row)
 
     @staticmethod

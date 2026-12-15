@@ -172,6 +172,7 @@ class QuestFormScreen(BaseScreen):
         q_id = context.get("quest_id")
         self.quest_id = str(q_id) if isinstance(q_id, str) and q_id else None
 
+        self.details_origin = context.get("details_origin", "quests")
         ret = context.get("return_to", "quests")
         self.return_to = str(ret) if isinstance(ret, str) and ret in self.app.SCREEN_NAMES else "quests"
 
@@ -341,7 +342,7 @@ class QuestFormScreen(BaseScreen):
         title_lbl.setFont(QtFonts.label_eyebrow())
         s1.addWidget(title_lbl)
 
-        self.title_edit = NeoLineEdit(self._title_value, sec1)
+        self.title_edit = NeoLineEdit(self._title_value, sec1, placeholder="e.g. Ship API v2 Rate Limiter")
         self.title_edit.setFont(QtFonts.body_lg())
         s1.addWidget(self.title_edit)
 
@@ -486,11 +487,13 @@ class QuestFormScreen(BaseScreen):
                 container,
                 command=self._handle_save,
                 variant="primary",
+                shadow_offset=4,
                 padx=22,
                 pady=10,
             )
         )
         layout.addLayout(actions_row)
+        layout.addStretch(1)
 
     def _build_timeline_section(self, container: QWidget, layout: QVBoxLayout) -> None:
         sec3 = NeoCard(container, bg=CARD_BG, padding=22)
@@ -512,7 +515,7 @@ class QuestFormScreen(BaseScreen):
         s_col.setSpacing(6)
         sl = QLabel("START DATE (YYYY-MM-DD)", sec3)
         sl.setFont(QtFonts.label_eyebrow())
-        self.start_date_edit = NeoLineEdit(self._start_date_value, sec3)
+        self.start_date_edit = NeoLineEdit(self._start_date_value, sec3, placeholder="YYYY-MM-DD")
         self.start_date_edit.setFont(QtFonts.mono_md())
         s_btns = QHBoxLayout()
         s_btns.setContentsMargins(0, 0, 0, 0)
@@ -548,7 +551,7 @@ class QuestFormScreen(BaseScreen):
         d_col.setSpacing(6)
         dl = QLabel("DEADLINE (YYYY-MM-DD)", sec3)
         dl.setFont(QtFonts.label_eyebrow())
-        self.deadline_edit = NeoLineEdit(self._deadline_value, sec3)
+        self.deadline_edit = NeoLineEdit(self._deadline_value, sec3, placeholder="YYYY-MM-DD")
         self.deadline_edit.setFont(QtFonts.mono_md())
         d_btns = QHBoxLayout()
         d_btns.setContentsMargins(0, 0, 0, 0)
@@ -904,8 +907,8 @@ class QuestFormScreen(BaseScreen):
                     )
                     target_tab = "normal"
 
-                if self.return_to == "dashboard":
-                    self.app.navigate("dashboard")
+                if self.return_to in ("dashboard", "timeline"):
+                    self.app.navigate(self.return_to)
                 else:
                     self.app.navigate("quests", tab=target_tab)
             else:
@@ -948,10 +951,10 @@ class QuestFormScreen(BaseScreen):
                 "quest_details",
                 quest_type=self.quest_type,
                 quest_id=self.quest_id,
-                return_to="quests",
+                return_to=self.details_origin,
             )
-        elif self.return_to == "dashboard":
-            self.app.navigate("dashboard")
+        elif self.return_to in ("dashboard", "timeline"):
+            self.app.navigate(self.return_to)
         else:
             tab = "daily" if self.quest_type == "Daily" else "normal"
             self.app.navigate("quests", tab=tab)

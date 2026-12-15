@@ -29,6 +29,7 @@ from src.ui_shared.tokens import (
     MUTED_INK,
     PRIMARY_YELLOW,
     SECONDARY_BG,
+    SECONDARY_BLUE,
 )
 
 if TYPE_CHECKING:
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
 
 
 class _AchievementIconBox(QWidget):
-    """Single painted 38x38 Neo-Brutalist badge icon tile (0 child widgets)."""
+    """Single painted 44x44 Neo-Brutalist badge icon tile (0 child widgets)."""
 
     def __init__(
         self,
@@ -49,10 +50,10 @@ class _AchievementIconBox(QWidget):
         self._icon_kind = icon_kind
         self._bg = bg_color
         self._stroke = stroke_color
-        self.setFixedSize(38, 38)
+        self.setFixedSize(44, 44)
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(38, 38)
+        return QSize(44, 44)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
@@ -197,7 +198,7 @@ class AchievementsScreen(BaseScreen):
                 unlocked_grid.setColumnStretch(c, 1)
             for idx, status in enumerate(ach.unlocked_badges):
                 r, c = divmod(idx, cols)
-                card = self._build_unlocked_card(container, status)
+                card = self._build_unlocked_card(container, status, idx)
                 self.unlocked_cards.append(card)
                 unlocked_grid.addWidget(card, r, c)
             layout.addLayout(unlocked_grid)
@@ -207,7 +208,7 @@ class AchievementsScreen(BaseScreen):
             NeoEyebrow(
                 f"LOCKED TARGETS ({len(ach.locked_targets)} IN PROGRESS)",
                 parent=container,
-                square_color=SECONDARY_BG,
+                square_color=INK,
             ),
             0,
             Qt.AlignmentFlag.AlignLeft,
@@ -239,10 +240,11 @@ class AchievementsScreen(BaseScreen):
                 locked_grid.addWidget(card, r, c)
             layout.addLayout(locked_grid)
 
+        layout.addStretch(1)
         self.app.mark_screen_clean(self.SCREEN_KEY)
 
     @staticmethod
-    def _build_unlocked_card(parent: QWidget, status: AchievementStatus) -> NeoCard:
+    def _build_unlocked_card(parent: QWidget, status: AchievementStatus, index: int) -> NeoCard:
         """Build an unlocked badge card (7 leaf child widgets, <= 10 budget)."""
         defn = status.definition
         card = NeoCard(parent, bg=CARD_BG, padding=18)
@@ -252,7 +254,8 @@ class AchievementsScreen(BaseScreen):
 
         hdr = QHBoxLayout()
         hdr.setContentsMargins(0, 0, 0, 2)
-        hdr.addWidget(_AchievementIconBox(defn.icon_kind, PRIMARY_YELLOW, INK, card))
+        colors = ((PRIMARY_YELLOW, INK), (INK, PRIMARY_YELLOW), (SECONDARY_BLUE, CARD_BG))
+        hdr.addWidget(_AchievementIconBox(defn.icon_kind, *colors[index % len(colors)], card))
         hdr.addStretch(1)
         hdr.addWidget(NeoBadge("UNLOCKED", card, variant="success"), 0, Qt.AlignmentFlag.AlignTop)
         card_layout.addLayout(hdr)
@@ -286,7 +289,7 @@ class AchievementsScreen(BaseScreen):
     def _build_locked_card(parent: QWidget, status: AchievementStatus) -> NeoCard:
         """Build a locked target progress card (10 leaf child widgets, <= 10 budget)."""
         defn = status.definition
-        card = NeoCard(parent, bg=SECONDARY_BG, padding=18)
+        card = NeoCard(parent, bg=SECONDARY_BG, graph_grid=True, padding=18)
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(0, 0, 0, 0)
         card_layout.setSpacing(8)

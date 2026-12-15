@@ -100,7 +100,7 @@ class _ProfileChip(QWidget):
         self.avatar_label = QLabel("PL", self)
         self.avatar_label.setFont(QtFonts.mono_sm())
         self.avatar_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.avatar_label.setFixedSize(30, 26)
+        self.avatar_label.setFixedSize(32, 32)
         self.avatar_label.setStyleSheet(f"background-color: {INK}; color: {PRIMARY_YELLOW};")
         layout.addWidget(self.avatar_label)
 

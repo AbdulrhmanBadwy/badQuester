@@ -198,12 +198,12 @@ class _MiniAchievementIcon(QWidget):
     def __init__(self, icon_kind: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._kind = icon_kind
-        self.setFixedSize(26, 26)
+        self.setFixedSize(36, 36)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        inner = paint_neo_box(painter, self.rect(), PRIMARY_YELLOW, shadow=0, border_width=1)
+        inner = paint_neo_box(painter, self.rect(), PRIMARY_YELLOW, shadow=0, border_width=BORDER_WIDTH)
         icon_rect = QRect(inner.x() + 2, inner.y() + 2, max(12, inner.width() - 4), max(12, inner.height() - 4))
         draw_achievement_icon(painter, icon_rect, self._kind, INK)
         painter.end()
@@ -318,7 +318,9 @@ class DashboardScreen(BaseScreen):
             container,
             hover_yellow=True,
         )
-        telemetry_link.setFont(QtFonts.mono_sm())
+        link_font = QtFonts.mono_sm()
+        link_font.setUnderline(True)
+        telemetry_link.setFont(link_font)
         telemetry_link.setContentsMargins(4, 2, 4, 2)
         prog_hdr.addWidget(telemetry_link)
         layout.addLayout(prog_hdr)
@@ -346,7 +348,8 @@ class DashboardScreen(BaseScreen):
         ll.addLayout(lvl_top)
 
         role_lbl = QLabel((player.role_title or "OPERATOR").upper(), lvl_card)
-        role_lbl.setFont(QtFonts.headline_sm())
+        role_lbl.setFont(QtFonts.headline_md())
+        role_lbl.setWordWrap(True)
         ll.addWidget(role_lbl)
 
         next_lbl = QLabel(f"{lp.xp_to_next_level} XP TO LEVEL {lp.current_level + 1}", lvl_card)
@@ -428,7 +431,7 @@ class DashboardScreen(BaseScreen):
         tot_eb.setFont(QtFonts.label_eyebrow())
         tot_top.addWidget(tot_eb)
         tot_top.addStretch(1)
-        tot_top.addWidget(NeoBadge(f"+{summary.xp_last_7_days:,} WK", tot_card, variant="success"))
+        tot_top.addWidget(NeoBadge(f"+{summary.xp_last_7_days:,} WK", tot_card, variant="blue"))
         tl.addLayout(tot_top)
 
         tot_val = QLabel(format_xp(lp.total_xp), tot_card)
@@ -489,7 +492,7 @@ class DashboardScreen(BaseScreen):
             container,
             hover_yellow=True,
         )
-        all_q_link.setFont(QtFonts.mono_sm())
+        all_q_link.setFont(link_font)
         all_q_link.setContentsMargins(4, 2, 4, 2)
         aq_hdr.addWidget(all_q_link)
         left_col.addLayout(aq_hdr)
@@ -540,7 +543,7 @@ class DashboardScreen(BaseScreen):
                 due_caption, urgency = format_deadline_caption(quest.deadline, today_date)
                 is_urgent = urgency in ("overdue", "due_soon")
                 if urgency == "overdue":
-                    st_lbl, st_var = "OVERDUE", "error"
+                    st_lbl, st_var = "OVERDUE", "error_solid"
                 elif urgency == "due_soon":
                     st_lbl, st_var = "DUE SOON", "yellow"
                 else:
@@ -715,6 +718,7 @@ class DashboardScreen(BaseScreen):
                             row,
                             command=lambda d_id=dq_id: self._complete_daily(d_id),
                             variant="primary",
+                            shadow_offset=4,
                             padx=8,
                             pady=3,
                         )
@@ -761,7 +765,7 @@ class DashboardScreen(BaseScreen):
             ach_card,
             hover_yellow=True,
         )
-        all_lbl.setFont(QtFonts.mono_sm())
+        all_lbl.setFont(link_font)
         all_lbl.setContentsMargins(3, 1, 3, 1)
         ach_hdr.addWidget(all_lbl)
         al.addLayout(ach_hdr)
@@ -861,6 +865,7 @@ class DashboardScreen(BaseScreen):
         else:
             ws_grid.addLayout(right_col, 1, 0)
         layout.addLayout(ws_grid)
+        layout.addStretch(1)
 
         self.app.mark_screen_clean(self.SCREEN_KEY)
 

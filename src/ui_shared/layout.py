@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 # Progressive streaming constants for My Quests
-QUEST_GRID_MAX_COLUMNS: int = 2
+QUEST_GRID_MAX_COLUMNS: int = 3
 INITIAL_SYNC_CARDS: int = 6
-ASYNC_CARD_BATCH_SIZE: int = 4
+ASYNC_CARD_BATCH_SIZE: int = 12
 
 # Header responsive threshold
 HEADER_ONLINE_BADGE_MIN_WIDTH: int = 680
@@ -47,6 +47,8 @@ def quests_grid_columns(width: int, view_mode: str) -> int:
     """Responsive column count for My Quests grid/list view."""
     if view_mode == "list":
         return 1
+    if width >= 1320:
+        return QUEST_GRID_MAX_COLUMNS
     return 2 if width >= 860 else 1
 
 

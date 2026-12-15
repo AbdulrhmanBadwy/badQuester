@@ -67,6 +67,17 @@ class ScreenRouter(QStackedWidget):
         if tok is not None:
             self._cache_tokens[screen_name] = tok
 
+    def retheme_cached_screens(
+        self, previous_state: tuple[object, ...] | None, state_token: tuple[object, ...]
+    ) -> None:
+        """Refresh layout keys after polish using one storage snapshot for all clean pages."""
+        for name, token in self._cache_tokens.items():
+            if token[0] not in (previous_state, state_token):
+                continue
+            extra = self.screens[name].cache_key()
+            if extra is not None:
+                self._cache_tokens[name] = build_screen_cache_token(state_token, extra)
+
     def invalidate(self, screen_name: str) -> None:
         self._cache_tokens.pop(screen_name, None)
 

@@ -21,6 +21,7 @@ class NeoFlowLayout(QLayout):
         self._items: list[QLayoutItem] = []
         self._h_space = max(0, int(h_spacing))
         self._v_space = max(0, int(v_spacing))
+        self._height_for_width_cache: tuple[int, int] | None = None
         self.setContentsMargins(*margins)
 
     def __del__(self) -> None:
@@ -30,6 +31,7 @@ class NeoFlowLayout(QLayout):
 
     def addItem(self, item: QLayoutItem) -> None:  # noqa: N802
         self._items.append(item)
+        self._height_for_width_cache = None
 
     def count(self) -> int:
         return len(self._items)
@@ -41,8 +43,14 @@ class NeoFlowLayout(QLayout):
 
     def takeAt(self, index: int) -> QLayoutItem | None:  # noqa: N802
         if 0 <= index < len(self._items):
-            return self._items.pop(index)
+            item = self._items.pop(index)
+            self._height_for_width_cache = None
+            return item
         return None
+
+    def invalidate(self) -> None:
+        self._height_for_width_cache = None
+        super().invalidate()
 
     def expandingDirections(self) -> Qt.Orientation:  # noqa: N802
         return Qt.Orientation(0)
@@ -51,7 +59,13 @@ class NeoFlowLayout(QLayout):
         return True
 
     def heightForWidth(self, width: int) -> int:  # noqa: N802
-        return self._do_layout(QRect(0, 0, max(1, width), 0), test_only=True)
+        key = max(1, int(width))
+        cached = self._height_for_width_cache
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        height = self._do_layout(QRect(0, 0, key, 0), test_only=True)
+        self._height_for_width_cache = (key, height)
+        return height
 
     def setGeometry(self, rect: QRect) -> None:  # noqa: N802
         super().setGeometry(rect)

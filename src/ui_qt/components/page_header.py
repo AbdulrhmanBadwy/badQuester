@@ -5,15 +5,15 @@ from __future__ import annotations
 from typing import Callable
 
 from PySide6.QtCore import QRect, QSize, Qt
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent, QResizeEvent
+from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from src.ui_qt.components.badge import NeoBadge
 from src.ui_qt.components.button import NeoButton
 from src.ui_qt.components.eyebrow import NeoEyebrow
 from src.ui_qt.components.neo_card import NeoCard
 from src.ui_qt.theme.fonts import QtFonts
-from src.ui_shared.tokens import CONTROL_SHADOW_OFFSET, INK, PRIMARY_YELLOW
+from src.ui_shared.tokens import BORDER_WIDTH, CONTROL_SHADOW_OFFSET, INK, PRIMARY_YELLOW
 
 
 class _AccentHeadline(QWidget):
@@ -28,7 +28,7 @@ class _AccentHeadline(QWidget):
         super().__init__(parent)
         self._prefix = title_prefix.upper().strip()
         self._accent = accent_word.upper().strip()
-        self.setFont(QtFonts.headline_lg())
+        self.setFont(QtFonts.display_lg())
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self) -> QSize:  # noqa: N802
@@ -57,9 +57,8 @@ class _AccentHeadline(QWidget):
 
         if self._accent:
             accent_w = fm.horizontalAdvance(self._accent)
-            # Crisp 6px yellow underline highlight band behind baseline descender
             painter.fillRect(
-                QRect(x, baseline_y - 3, accent_w, 7),
+                QRect(x, baseline_y + 3, accent_w, 4),
                 QColor(PRIMARY_YELLOW),
             )
             painter.setPen(QColor(INK))
@@ -86,7 +85,7 @@ class NeoPageHeader(QWidget):
     ) -> None:
         super().__init__(parent)
         root = QHBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
+        root.setContentsMargins(0, 0, 0, 12 + BORDER_WIDTH)
         root.setSpacing(16)
 
         left = QVBoxLayout()
@@ -144,9 +143,28 @@ class NeoPageHeader(QWidget):
                 self,
                 command=cta_command,
                 variant="primary",
+                shadow_offset=4,
                 padx=16,
                 pady=8,
             )
             right.addWidget(self.cta_button)
 
         root.addLayout(right, 0)
+        self._root = root
+        self._right = right
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        font = QtFonts.headline_lg() if self.width() < 680 else QtFonts.display_lg()
+        self.headline_widget.setFont(font)
+        if not self._right.isEmpty():
+            needed = self.headline_widget.sizeHint().width() + self._root.spacing() + self._right.sizeHint().width()
+            self._root.setDirection(
+                QBoxLayout.Direction.TopToBottom if self.width() < needed else QBoxLayout.Direction.LeftToRight
+            )
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.fillRect(0, self.height() - BORDER_WIDTH, self.width(), BORDER_WIDTH, QColor(INK))
+        painter.end()

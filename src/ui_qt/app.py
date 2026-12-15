@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtGui import QCloseEvent, QColor, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
 
 from src.services import (
@@ -18,32 +18,24 @@ from src.services import (
     StreakService,
     XPService,
 )
+from src.ui_qt import screens
 from src.ui_qt.assets import load_icon
 from src.ui_qt.components import NeoModal, NeoToast, Sidebar, TopHeader
 from src.ui_qt.live_reload import DataFileWatcher
 from src.ui_qt.platform.windows import release_app_mutex
+from src.ui_qt.registry import SCREEN_NAMES, SCREEN_REGISTRY
 from src.ui_qt.router import ScreenRouter
-from src.ui_qt.screens import (
-    AchievementsScreen,
-    BaseScreen,
-    DashboardScreen,
-    QuestDetailsScreen,
-    QuestFormScreen,
-    QuestsScreen,
-    SettingsScreen,
-    StatisticsScreen,
-)
+from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts, ThemeManager
 from src.ui_shared.actions import ActionOutcome, QuestActions
 from src.ui_shared.app_identity import APP_NAME
 from src.ui_shared.palette import ThemePalette
 from src.ui_shared.screen_cache import build_shell_cache_token
-from src.ui_shared.screens import SCREEN_NAMES, SCREEN_REGISTRY
 from src.ui_shared.sound import SoundManager, set_active_sound_manager
 
 
 class QtBadQuesterApp(QMainWindow):
-    """Single-window Neo-Brutalist PySide6 shell with persistent sidebar, header, and 7 screens."""
+    """Single-window Neo-Brutalist PySide6 shell with persistent sidebar, header, and lazy screens."""
 
     SCREEN_NAMES: tuple[str, ...] = SCREEN_NAMES
 
@@ -102,8 +94,8 @@ class QtBadQuesterApp(QMainWindow):
         self._last_shell_token: tuple[object, ...] | None = None
         self._last_state_token: tuple[object, ...] | None = None
 
+        self._modal: NeoModal | None = None
         self._build_layout()
-        self.modal = NeoModal(self)
 
         self._file_watcher: DataFileWatcher | None = None
         if enable_file_watcher and self._data_file_path is not None:
@@ -117,6 +109,30 @@ class QtBadQuesterApp(QMainWindow):
 
         self.refresh_shell_status()
         self.navigate("dashboard")
+        self._local_day = date.today()
+        self._midnight = QTimer(self)
+        self._midnight.setSingleShot(True)
+        self._midnight.timeout.connect(self._check_day)
+        self._check_day()
+
+    def _check_day(self) -> None:
+        now = datetime.now()
+        tomorrow = datetime.combine(now.date() + timedelta(days=1), datetime.min.time())
+        self._midnight.start(int((tomorrow - now).total_seconds() * 1000) + 50)
+        if now.date() != self._local_day:
+            self._local_day = now.date()
+            self.router.invalidate_all()
+            if self.current_screen_name == "quest_form":
+                self.refresh_shell_status()
+            else:
+                self.refresh_current_screen()
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.WindowActivate and hasattr(self, "_midnight"):
+            self._check_day()
+            if self.quest_service.get_state_token() != self._last_state_token:
+                self._on_external_data_changed()
+        return super().event(event)
 
     # ------------------------------------------------------------------
     # Shell Layout (Persistent Sidebar + Top Header + Toast + Router)
@@ -146,18 +162,6 @@ class QtBadQuesterApp(QMainWindow):
         )
         right_v.addWidget(self.header)
 
-        toast_wrap = QWidget(right_shell)
-        toast_wrap.setProperty("role", "page")
-        toast_wrap_layout = QVBoxLayout(toast_wrap)
-        toast_wrap_layout.setContentsMargins(24, 14, 24, 0)
-        toast_wrap_layout.setSpacing(0)
-        self.toast = NeoToast(toast_wrap)
-        self.toast.dismissed.connect(lambda: self._toast_wrap.setVisible(False))
-        toast_wrap_layout.addWidget(self.toast)
-        toast_wrap.setVisible(False)
-        self._toast_wrap = toast_wrap
-        right_v.addWidget(toast_wrap)
-
         self.router = ScreenRouter(
             state_token_provider=self.quest_service.get_state_token,
             parent=right_shell,
@@ -166,23 +170,33 @@ class QtBadQuesterApp(QMainWindow):
         right_v.addWidget(self.router, 1)
 
         root_h.addWidget(right_shell, 1)
+        self.toast = NeoToast(central)
+        self._toast_wrap = self.toast  # Preserve the existing visibility handle.
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if not self.toast.isHidden():
+            self.toast.position_overlay()
 
     def _register_screens(self) -> None:
-        ported: dict[str, type[BaseScreen]] = {
-            "dashboard": DashboardScreen,
-            "quests": QuestsScreen,
-            "quest_form": QuestFormScreen,
-            "quest_details": QuestDetailsScreen,
-            "statistics": StatisticsScreen,
-            "achievements": AchievementsScreen,
-            "settings": SettingsScreen,
+        factories = {
+            "dashboard": lambda: screens.DashboardScreen(self, self.router),
+            "quests": lambda: screens.QuestsScreen(self, self.router),
+            "quest_form": lambda: screens.QuestFormScreen(self, self.router),
+            "quest_details": lambda: screens.QuestDetailsScreen(self, self.router),
+            "timeline": lambda: screens.TimelineScreen(self, self.router),
+            "statistics": lambda: screens.StatisticsScreen(self, self.router),
+            "achievements": lambda: screens.AchievementsScreen(self, self.router),
+            "settings": lambda: screens.SettingsScreen(self, self.router),
         }
         for spec in SCREEN_REGISTRY:
-            screen_cls = ported[spec.key]
-            self.router.register(
-                spec.key,
-                lambda cls=screen_cls: cls(self, self.router),
-            )
+            self.router.register(spec.key, factories[spec.key])
+
+    @property
+    def modal(self) -> NeoModal:
+        if self._modal is None:
+            self._modal = NeoModal(self)
+        return self._modal
 
     @property
     def current_screen_name(self) -> str:
@@ -209,13 +223,20 @@ class QtBadQuesterApp(QMainWindow):
     # ------------------------------------------------------------------
 
     def apply_theme_preference(self, mode: str) -> None:
-        """Apply 'cream' (#FAF7F0) or 'paper' (#FFFFFF) live via dynamic QSS."""
+        """Apply 'cream' (#FAF7F0) or 'paper' (#FFFFFF) live without rebuilding screens."""
         normalized = self.theme_manager.apply(mode)
-        self._last_shell_token = None
-        self.router.invalidate_all()
         for screen in self.router.screens.values():
             screen.apply_theme(normalized)
-        self.refresh_current_screen()
+        state_tok = self.quest_service.get_state_token()
+        self.router.retheme_cached_screens(self._last_state_token, state_tok)
+        self._last_state_token = state_tok
+        self._last_shell_token = build_shell_cache_token(state_tok)
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.fillRect(event.rect(), QColor(ThemePalette.main_bg()))
+        painter.end()
 
     # ------------------------------------------------------------------
     # Navigation, Caching, Live Reload & Shell Status
@@ -272,6 +293,8 @@ class QtBadQuesterApp(QMainWindow):
             current_streak=streak.current_streak,
         )
         state_tok = self.quest_service.get_state_token()
+        if state_tok != self._last_state_token:
+            self.router.invalidate_all()
         self._last_state_token = state_tok
         self._last_shell_token = build_shell_cache_token(state_tok)
 
@@ -369,12 +392,10 @@ class QtBadQuesterApp(QMainWindow):
     ) -> None:
         if kind == "error":
             self.sound_manager.play("error")
-        self._toast_wrap.setVisible(True)
         self.toast.show_toast(message, kind=kind, duration_ms=duration_ms)
 
     def hide_toast(self) -> None:
         self.toast.hide_toast()
-        self._toast_wrap.setVisible(False)
 
     # ------------------------------------------------------------------
     # Window Lifecycle & Single-Instance Focus Helper
@@ -395,7 +416,7 @@ class QtBadQuesterApp(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         # Adjustment 3b: cancel any open NeoModal and exit its local QEventLoop cleanly first
-        if self.modal.is_open:
+        if self._modal is not None and self._modal.is_open:
             self.modal.cancel()
         if self._file_watcher is not None:
             self._file_watcher.stop()
