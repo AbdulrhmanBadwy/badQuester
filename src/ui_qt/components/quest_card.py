@@ -37,6 +37,9 @@ from src.ui_shared.tokens import (
 )
 
 
+CardAction = tuple[str, str, Callable[[], None], bool] | tuple[str, str, Callable[[], None], bool, str | None]
+
+
 class _BadgeStrip(QWidget):
     """Paints multiple 2px-bordered Stitch badges in a single leaf QWidget, wrapping when narrow."""
 
@@ -272,7 +275,7 @@ class QuestCard(NeoCard):
         completed_surface: bool = False,
         archived_surface: bool = False,
         layout_mode: str = "grid",
-        actions: list[tuple[str, str, Callable[[], None], bool]] | None = None,
+        actions: list[CardAction] | None = None,
         on_open: Callable[[], None] | None = None,
         wraplength: int = 380,
         estimated_width: int | None = None,
@@ -351,7 +354,7 @@ class QuestCard(NeoCard):
         progress_label: str,
         progress_fill_color: str | None,
         completed_surface: bool,
-        actions: list[tuple[str, str, Callable[[], None], bool]] | None,
+        actions: list[CardAction] | None,
         on_open: Callable[[], None] | None,
     ) -> None:
         root = QVBoxLayout(self)
@@ -457,13 +460,14 @@ class QuestCard(NeoCard):
                 root.addLayout(btn_row)
 
     def _action_button(
-        self, action: tuple[str, str, Callable[[], None], bool], *, compact: bool = False
+        self, action: CardAction, *, compact: bool = False
     ) -> NeoButton:
-        text, variant, callback, enabled = action
+        text, variant, callback, enabled = action[:4]
         btn = NeoButton(
             text,
             self,
             command=callback,
+            click_sound=action[4] if len(action) == 5 else "click",
             variant=variant,
             shadow_offset=4 if text == "COMPLETE" else CONTROL_SHADOW_OFFSET,
             padx=8 if compact else 9,
@@ -489,7 +493,7 @@ class QuestCard(NeoCard):
         progress_percentage: float | None,
         progress_fill_color: str | None,
         completed_surface: bool,
-        actions: list[tuple[str, str, Callable[[], None], bool]] | None,
+        actions: list[CardAction] | None,
         on_open: Callable[[], None] | None,
     ) -> None:
         root = QVBoxLayout(self)

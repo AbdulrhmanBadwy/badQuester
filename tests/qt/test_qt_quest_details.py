@@ -61,7 +61,7 @@ class TestQtQuestDetailsScreen(QtAppTestCase):
         self.qapp.processEvents()
         self.assertEqual(self.app.sound_manager.history[-1], "click")
         self.assertEqual(self.xp_service.get_total_xp(), 0)
-        self.assertIn("marked pending", self.app.toast.text)
+        self.assertIn("SUBTASK REOPENED", self.app.toast.text)
 
         # 3. Re-check st1 and check final st2 -> auto-completes quest into History celebration!
         self.app.sound_manager.reset_priority_lock()
@@ -91,7 +91,9 @@ class TestQtQuestDetailsScreen(QtAppTestCase):
         details: QuestDetailsScreen = self.app.screens["quest_details"]  # type: ignore[assignment]
 
         # Archive & restore
+        self.app.sound_manager.clear_history()
         details._archive_item(q.id)
+        self.assertEqual(self.app.sound_manager.history, ["delete"])
         self.assertTrue(self.quest_service.get_quest(q.id).is_archived)
         details._unarchive_item(q.id)
         self.assertFalse(self.quest_service.get_quest(q.id).is_archived)

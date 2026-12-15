@@ -535,6 +535,7 @@ class QuestDetailsScreen(BaseScreen):
                     "ARCHIVE",
                     actions_card,
                     command=lambda: self._archive_item(quest.id),
+                    click_sound=None,
                     variant="secondary",
                     padx=14,
                     pady=9,
@@ -929,8 +930,9 @@ class QuestDetailsScreen(BaseScreen):
     def _archive_item(self, quest_id: str) -> None:
         try:
             item = self.app.quest_service.archive_quest(quest_id)
+            play_ui_sound("delete")
             self.app.refresh_shell_status()
-            self.app.show_toast(f"'{item.title}' archived.", kind="success")
+            self.app.show_toast(item.title, title="Quest archived")
             self.refresh()
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
@@ -939,7 +941,7 @@ class QuestDetailsScreen(BaseScreen):
         try:
             item = self.app.quest_service.unarchive_quest(quest_id)
             self.app.refresh_shell_status()
-            self.app.show_toast(f"'{item.title}' restored.", kind="success")
+            self.app.show_toast(item.title, title="Quest restored")
             self.refresh()
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
@@ -960,7 +962,7 @@ class QuestDetailsScreen(BaseScreen):
             self.quest_id = None
             play_ui_sound("delete")
             self.app.refresh_shell_status()
-            self.app.show_toast(f"Quest '{title}' deleted.", kind="success")
+            self.app.show_toast(title, title="Quest deleted")
             self._go_back()
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
@@ -984,7 +986,7 @@ class QuestDetailsScreen(BaseScreen):
             self.app.quest_service.deactivate_daily_quest(daily_quest_id)
             play_ui_sound("delete")
             self.app.refresh_shell_status()
-            self.app.show_toast(f"Daily quest '{title}' deactivated.", kind="success")
+            self.app.show_toast(title, title="Daily quest paused")
             self.refresh()
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
@@ -993,7 +995,7 @@ class QuestDetailsScreen(BaseScreen):
         try:
             dq = self.app.quest_service.reactivate_daily_quest(daily_quest_id)
             self.app.refresh_shell_status()
-            self.app.show_toast(f"Daily quest '{dq.title}' reactivated.", kind="success")
+            self.app.show_toast(dq.title, title="Daily quest reactivated")
             self.refresh()
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
