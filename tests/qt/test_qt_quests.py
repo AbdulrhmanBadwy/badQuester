@@ -1,10 +1,11 @@
-"""Phase 7 tests: PySide6 QuestsScreen streaming, caching, filters, history-hiding & 200-quest perf."""
+"""Phase 7 tests: PySide6 QuestsScreen streaming, caching, filters, history-hiding & 210-quest perf."""
 
 from __future__ import annotations
 
 from datetime import date, timedelta
 import time
 import unittest
+from unittest.mock import patch
 
 from src.models import Quest
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase, pump_until
@@ -15,7 +16,7 @@ if HAS_PYSIDE6:
 
 
 class TestQtQuestsScreen(QtAppTestCase):
-    """Verifies progressive card streaming, cache reuse, filters/tabs, history hiding & 200-quest perf."""
+    """Verifies progressive card streaming, cache reuse, filters/tabs, history hiding & 210-quest perf."""
 
     def test_progressive_streaming_generation_guard_and_clean_cache_reuse(self) -> None:
         for idx in range(14):
@@ -29,9 +30,11 @@ class TestQtQuestsScreen(QtAppTestCase):
         quests_screen: QuestsScreen = self.app.screens["quests"]  # type: ignore[assignment]
 
         # First synchronous paint renders INITIAL_SYNC_CARDS (6)
+        self.assertEqual(QuestsScreen.INITIAL_SYNC_CARDS, 6)
+        self.assertEqual(QuestsScreen.ASYNC_CARD_BATCH_SIZE, 12)
         self.assertEqual(len(quests_screen.rendered_cards), QuestsScreen.INITIAL_SYNC_CARDS)
 
-        # Remaining 8 stream in async batches of 4
+        # Remaining 8 fit in a single asynchronous batch of 12
         done = pump_until(lambda: len(quests_screen.rendered_cards) == 14, timeout_s=2.5)
         self.assertTrue(done, f"Expected 14 streamed cards, got {len(quests_screen.rendered_cards)}")
 
@@ -111,10 +114,10 @@ class TestQtQuestsScreen(QtAppTestCase):
         self.assertIsNotNone(q1.id)
         self.assertIsNotNone(dq.id)
 
-    def test_200_quest_fixture_first_paint_performance(self) -> None:
-        # Bulk-insert 200 quests via AppData in one atomic save so setup is fast
+    def test_210_quest_fixture_first_paint_and_streaming_performance(self) -> None:
+        # Bulk-insert 210 quests via AppData in one atomic save so setup is fast
         data = self.storage.load()
-        for idx in range(200):
+        for idx in range(210):
             data.quests.append(
                 Quest.create(
                     title=f"Bulk Mission {idx + 1:03d}",
@@ -125,17 +128,41 @@ class TestQtQuestsScreen(QtAppTestCase):
             )
         self.storage.save(data)
 
-        t0 = time.perf_counter()
-        self.app.navigate("quests", tab="normal")
-        first_paint_ms = (time.perf_counter() - t0) * 1000.0
+        batch_ticks = 0
+        original_batch_tick = QuestsScreen._on_batch_tick
 
-        qs: QuestsScreen = self.app.screens["quests"]  # type: ignore[assignment]
-        self.assertEqual(len(qs.rendered_cards), QuestsScreen.INITIAL_SYNC_CARDS)
-        # First synchronous paint of 6 above-the-fold cards stays snappy even with 200 quests
+        def counted_batch_tick(screen: QuestsScreen) -> None:
+            nonlocal batch_ticks
+            batch_ticks += 1
+            original_batch_tick(screen)
+
+        with patch.object(QuestsScreen, "_on_batch_tick", counted_batch_tick):
+            t0 = time.perf_counter()
+            self.app.navigate("quests", tab="normal")
+            first_paint_ms = (time.perf_counter() - t0) * 1000.0
+
+            qs: QuestsScreen = self.app.screens["quests"]  # type: ignore[assignment]
+            self.assertEqual(len(qs.rendered_cards), QuestsScreen.INITIAL_SYNC_CARDS)
+            # First synchronous paint of 6 above-the-fold cards stays snappy even with 210 quests
+            self.assertLess(
+                first_paint_ms,
+                250.0,
+                f"210-quest first paint took {first_paint_ms:.1f} ms (expected < 250 ms)",
+            )
+
+            stream_started = time.perf_counter()
+            done = pump_until(lambda: len(qs.rendered_cards) == 210, timeout_s=8.0)
+            stream_elapsed_ms = (time.perf_counter() - stream_started) * 1000.0
+            self.assertTrue(done, f"Expected 210 streamed cards, got {len(qs.rendered_cards)}")
+
+        expected_ticks = (
+            210 - QuestsScreen.INITIAL_SYNC_CARDS + QuestsScreen.ASYNC_CARD_BATCH_SIZE - 1
+        ) // QuestsScreen.ASYNC_CARD_BATCH_SIZE
+        self.assertEqual(batch_ticks, expected_ticks)
         self.assertLess(
-            first_paint_ms,
-            250.0,
-            f"200-quest first paint took {first_paint_ms:.1f} ms (expected < 250 ms)",
+            stream_elapsed_ms,
+            5000.0,
+            f"210-quest stream took {stream_elapsed_ms:.1f} ms (expected < 5000 ms)",
         )
 
     def test_no_horizontal_overflow_across_resolutions_grid_and_list(self) -> None:

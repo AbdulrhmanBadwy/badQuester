@@ -5,7 +5,7 @@ from __future__ import annotations
 # Progressive streaming constants for My Quests
 QUEST_GRID_MAX_COLUMNS: int = 2
 INITIAL_SYNC_CARDS: int = 6
-ASYNC_CARD_BATCH_SIZE: int = 4
+ASYNC_CARD_BATCH_SIZE: int = 12
 
 # Header responsive threshold
 HEADER_ONLINE_BADGE_MIN_WIDTH: int = 680

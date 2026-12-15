@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
@@ -48,30 +48,75 @@ class _BadgeStrip(QWidget):
         badges: list[tuple[str, str]],
         parent: QWidget | None = None,
     ) -> None:
+        self._badge_metrics_cache: tuple[list[tuple[str, str, int]], int, int, int] | None = None
+        self._hfw_cache: dict[int, int] = {}
         super().__init__(parent)
         self._badges: list[tuple[str, str]] = [(t.upper(), v) for t, v in badges]
         self.setFont(QtFonts.mono_sm())
+        self._badge_metrics()
         sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         sp.setHeightForWidth(True)
         self.setSizePolicy(sp)
 
-    def _badge_metrics(self) -> tuple[list[tuple[str, str, int]], int]:
+    def _compute_badge_metrics(self) -> tuple[list[tuple[str, str, int]], int, int, int]:
         fm = QFontMetrics(self.font())
         row_h = max(20, fm.height() + 2 * self.PAD_Y + 2 * BORDER_WIDTH)
         items: list[tuple[str, str, int]] = []
+        total_w = 0
+        widest_w = 20
         for text, variant in self._badges:
             bw = fm.horizontalAdvance(text) + 2 * self.PAD_X + 2 * BORDER_WIDTH + 2
             items.append((text, variant, bw))
-        return items, row_h
+            total_w += bw
+            widest_w = max(widest_w, bw)
+        if items:
+            total_w += self.GAP * (len(items) - 1)
+        return items, row_h, max(20, total_w), widest_w
+
+    def _badge_metrics(self) -> tuple[list[tuple[str, str, int]], int, int, int]:
+        if self._badge_metrics_cache is None:
+            self._badge_metrics_cache = self._compute_badge_metrics()
+        return self._badge_metrics_cache
+
+    def _invalidate_badge_metrics(self) -> None:
+        self._badge_metrics_cache = None
+        self._hfw_cache.clear()
+        if hasattr(self, "_badges"):
+            self._badge_metrics()
+
+    def _current_badge_metrics(self) -> tuple[list[tuple[str, str, int]], int, int, int]:
+        if self._badge_metrics_cache is None:
+            return self._badge_metrics()
+        return self._badge_metrics_cache
+
+    def set_badges(self, badges: list[tuple[str, str]]) -> None:
+        normalized = [(text.upper(), variant) for text, variant in badges]
+        if normalized == self._badges:
+            return
+        self._badges = normalized
+        self._invalidate_badge_metrics()
+        self.updateGeometry()
+        self.update()
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self._invalidate_badge_metrics()
+            self.updateGeometry()
 
     def hasHeightForWidth(self) -> bool:  # noqa: N802
         return True
 
     def heightForWidth(self, width: int) -> int:  # noqa: N802
-        items, row_h = self._badge_metrics()
+        key = max(1, int(width))
+        cached = self._hfw_cache.get(key)
+        if cached is not None:
+            return cached
+        items, row_h, _total_w, _widest_w = self._current_badge_metrics()
         if not items:
+            self._hfw_cache[key] = row_h
             return row_h
-        max_w = max(1, width)
+        max_w = key
         x = 0
         rows = 1
         for _text, _variant, bw in items:
@@ -79,25 +124,21 @@ class _BadgeStrip(QWidget):
                 rows += 1
                 x = 0
             x += bw + self.GAP
-        return rows * row_h + (rows - 1) * self.ROW_GAP
+        height = rows * row_h + (rows - 1) * self.ROW_GAP
+        self._hfw_cache[key] = height
+        return height
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        items, row_h = self._badge_metrics()
-        total_w = 0
-        for idx, (_text, _var, bw) in enumerate(items):
-            if idx > 0:
-                total_w += self.GAP
-            total_w += bw
+        _items, row_h, total_w, _widest_w = self._current_badge_metrics()
         return QSize(max(20, total_w), row_h)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        items, row_h = self._badge_metrics()
-        widest = max((bw for _t, _v, bw in items), default=20)
+        _items, row_h, _total_w, widest = self._current_badge_metrics()
         return QSize(max(20, widest), row_h)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
-        items, row_h = self._badge_metrics()
+        items, row_h, _total_w, _widest_w = self._current_badge_metrics()
         if not items:
             return
         painter = QPainter(self)

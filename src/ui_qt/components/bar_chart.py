@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
@@ -36,6 +36,19 @@ class NeoBarChart(QWidget):
 
         self.setFixedHeight(self._chart_height)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._rebuild_paint_resources()
+
+    def _rebuild_paint_resources(self) -> None:
+        self._mono_font = QtFonts.mono_sm()
+        self._emphasis_font = QFont(self._mono_font)
+        self._emphasis_font.setWeight(QFont.Weight.ExtraBold)
+        self._grid_qcolor = QColor(GRAPH_GRID_COLOR)
+        self._ink_qcolor = QColor(INK)
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self._rebuild_paint_resources()
 
     @property
     def bars(self) -> list[BarSpec]:
@@ -61,8 +74,7 @@ class NeoBarChart(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
 
         # 24px `.graph-grid` background lines
-        grid_color = QColor(GRAPH_GRID_COLOR)
-        painter.setPen(grid_color)
+        painter.setPen(self._grid_qcolor)
         for x in range(inner.left() + GRAPH_GRID_STEP, inner.right(), GRAPH_GRID_STEP):
             painter.drawLine(x, inner.top(), x, inner.bottom())
         for y in range(inner.top() + GRAPH_GRID_STEP, inner.bottom(), GRAPH_GRID_STEP):
@@ -89,11 +101,6 @@ class NeoBarChart(QWidget):
         max_bar_h = max(20, baseline_y - (inner.top() + pad_top + value_label_h))
         max_val = max((b.value for b in self._bars), default=0)
 
-        mono_font = QtFonts.mono_sm()
-        emphasis_font = QFont(mono_font)
-        emphasis_font.setWeight(QFont.Weight.ExtraBold)
-        ink_qcolor = QColor(INK)
-
         for idx, bar in enumerate(self._bars):
             x0 = start_x + idx * (bar_w + gap)
             if max_val > 0 and bar.value > 0:
@@ -105,8 +112,8 @@ class NeoBarChart(QWidget):
             self.last_bar_rects.append(bar_rect)
 
             # Value label above bar
-            painter.setFont(mono_font)
-            painter.setPen(ink_qcolor)
+            painter.setFont(self._mono_font)
+            painter.setPen(self._ink_qcolor)
             val_rect = QRect(x0 - 8, y0 - value_label_h - 4, bar_w + 16, value_label_h)
             painter.drawText(
                 val_rect,
@@ -119,8 +126,8 @@ class NeoBarChart(QWidget):
             paint_neo_box(painter, bar_rect, fill, shadow=0, border_width=BORDER_WIDTH)
 
             # Axis label below baseline
-            painter.setFont(emphasis_font if bar.emphasize_label else mono_font)
-            painter.setPen(ink_qcolor)
+            painter.setFont(self._emphasis_font if bar.emphasize_label else self._mono_font)
+            painter.setPen(self._ink_qcolor)
             axis_rect = QRect(x0 - 8, baseline_y + 6, bar_w + 16, axis_label_h)
             painter.drawText(
                 axis_rect,

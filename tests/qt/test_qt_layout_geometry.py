@@ -13,7 +13,7 @@ from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase, pump_until
 
 if HAS_PYSIDE6:
     from PySide6.QtGui import QFont, QFontDatabase
-    from PySide6.QtWidgets import QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
     from src.ui_qt.components import AutoGrowPlainTextEdit, NeoCard
     from src.ui_qt.screens import DashboardScreen, QuestFormScreen, QuestsScreen
@@ -132,6 +132,113 @@ class TestQtLayoutGeometry(QtAppTestCase):
             ) = original_state
             QtFonts._role_cache.clear()
             QtFonts._role_cache.update(role_cache)
+
+    def test_badge_metrics_are_not_recomputed_while_scrolling_or_resizing(self) -> None:
+        from src.ui_qt.components.quest_card import _BadgeStrip
+
+        badge_metrics_recomputations = 0
+        original_metrics = _BadgeStrip._badge_metrics
+
+        def counted_metrics(badge_strip: _BadgeStrip):
+            nonlocal badge_metrics_recomputations
+            badge_metrics_recomputations += 1
+            return original_metrics(badge_strip)
+
+        with patch.object(_BadgeStrip, "_badge_metrics", counted_metrics):
+            for idx in range(32):
+                self.quest_service.create_quest(
+                    title=f"Badge Cache Quest {idx + 1}",
+                    category="Programming",
+                    difficulty="Medium",
+                )
+
+            self.app.resize(1280, 800)
+            self.app.show()
+            self.app.navigate("quests", tab="normal")
+            quests = self.app.screens["quests"]
+            completed = pump_until(lambda: len(quests.rendered_cards) == 32, timeout_s=5.0)
+            self.assertTrue(completed, f"Expected 32 cards, got {len(quests.rendered_cards)}")
+            self.qapp.processEvents()
+
+            stable_count = badge_metrics_recomputations
+            self.assertGreater(stable_count, 0)
+            scrollbar = quests.scroll.verticalScrollBar()
+            self.assertGreater(scrollbar.maximum(), 0)
+            positions = {
+                0,
+                scrollbar.maximum() // 4,
+                scrollbar.maximum() // 2,
+                (scrollbar.maximum() * 3) // 4,
+                scrollbar.maximum(),
+            }
+            for position in sorted(positions):
+                scrollbar.setValue(position)
+                self.qapp.processEvents()
+            self.assertEqual(badge_metrics_recomputations, stable_count)
+
+            self.app.resize(1220, 800)
+            self.qapp.processEvents()
+            self.assertEqual(badge_metrics_recomputations, stable_count)
+
+    def test_badge_metrics_invalidate_when_badges_or_font_change(self) -> None:
+        from src.ui_qt.components.quest_card import _BadgeStrip
+
+        strip = _BadgeStrip([("ACTIVE", "neutral")])
+        initial_metrics = strip._badge_metrics_cache
+        strip.heightForWidth(120)
+        self.assertTrue(strip._hfw_cache)
+
+        strip.set_badges([("COMPLETED MISSION", "success")])
+        self.assertNotEqual(strip._badge_metrics_cache, initial_metrics)
+        self.assertFalse(strip._hfw_cache)
+
+        badge_metrics = strip._badge_metrics_cache
+        strip.heightForWidth(120)
+        font = QFont(strip.font())
+        font.setPixelSize(max(1, font.pixelSize()) + 2)
+        strip.setFont(font)
+        self.qapp.processEvents()
+
+        self.assertNotEqual(strip._badge_metrics_cache, badge_metrics)
+        self.assertFalse(strip._hfw_cache)
+
+    def test_flow_layout_height_for_width_memo_invalidates_on_mutation(self) -> None:
+        from src.ui_qt.components.flow_layout import NeoFlowLayout
+
+        host = QWidget()
+        layout = NeoFlowLayout(host)
+        layout_calls = 0
+        original_layout = NeoFlowLayout._do_layout
+
+        def counted_layout(
+            flow_layout: NeoFlowLayout,
+            rect,
+            *,
+            test_only: bool,
+        ) -> int:
+            nonlocal layout_calls
+            layout_calls += 1
+            return original_layout(flow_layout, rect, test_only=test_only)
+
+        with patch.object(NeoFlowLayout, "_do_layout", counted_layout):
+            first_height = layout.heightForWidth(160)
+            self.assertEqual(layout.heightForWidth(160), first_height)
+            self.assertEqual(layout_calls, 1)
+
+            layout.heightForWidth(161)
+            self.assertEqual(layout_calls, 2)
+
+            layout.addWidget(QLabel("Flow cache item", host))
+            layout.heightForWidth(160)
+            self.assertEqual(layout_calls, 3)
+
+            layout.takeAt(0)
+            layout.heightForWidth(160)
+            self.assertEqual(layout_calls, 4)
+
+            layout.invalidate()
+            layout.heightForWidth(160)
+            self.assertEqual(layout_calls, 5)
 
     def test_autogrow_subtask_never_clips_across_lines_wraps_and_dpi_font_scales(self) -> None:
         self.app.resize(1280, 800)
