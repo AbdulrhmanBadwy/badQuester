@@ -83,7 +83,7 @@ class TestInstallerAssetsAndManifest(unittest.TestCase):
                 )
                 # Lower white card interior contains Pure White (#FFFFFF)
                 white_hits = 0
-                card_probe_y = round(wiz.height() * 0.65)
+                card_probe_y = round(wiz.height() * 0.80)
                 for px in range(tile_inner_x, wiz.width() - tile_inner_x, 4):
                     if wiz.pixelColor(px, card_probe_y).name().upper() == CARD_BG:
                         white_hits += 1
@@ -134,10 +134,13 @@ class TestInstallerAssetsAndManifest(unittest.TestCase):
                 f"Missing AppUserModelID on shortcut line: {ln}",
             )
 
-        # Archival Cream BGR token ($00F0F7FA) and branded update copy in neo_theme.iss
+        # Archival Cream BGR token ($00F0F7FA), proper header rule parenting, and badQuester casing
         self.assertIn("$00F0F7FA", theme_text)
-        self.assertIn("UPDATE BADQUESTER", theme_text)
+        self.assertIn("INSTALL badQuester", iss_text)
+        self.assertIn("UPDATE badQuester", theme_text)
         self.assertIn("UPDATE COMPLETE", theme_text)
+        self.assertIn("NeoRule(WizardForm.InnerPage, WizardForm.Bevel1.Top)", theme_text)
+        self.assertIn("NeoRule(WizardForm, WizardForm.Bevel.Top)", theme_text)
 
 
 if __name__ == "__main__":

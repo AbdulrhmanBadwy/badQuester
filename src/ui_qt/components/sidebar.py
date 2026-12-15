@@ -14,6 +14,7 @@ from src.ui_qt.components.progress import NeoProgressBar
 from src.ui_qt.painting.icons import draw_nav_icon
 from src.ui_qt.painting.neo import paint_neo_box
 from src.ui_qt.theme.fonts import QtFonts
+from src.ui_shared.app_identity import APP_NAME
 from src.ui_shared.formatting import format_xp
 from src.ui_shared.screens import SCREEN_TO_NAV_KEY, SIDEBAR_NAV_SPECS
 from src.ui_shared.sound import play_ui_sound
@@ -147,7 +148,7 @@ class _BrandHeader(QWidget):
         text_col = QVBoxLayout()
         text_col.setContentsMargins(0, 0, 0, 0)
         text_col.setSpacing(1)
-        title = QLabel("BADQUESTER", self)
+        title = QLabel(APP_NAME, self)
         title.setFont(QtFonts.headline_sm())
         sub = QLabel("COMMAND CENTER", self)
         sub.setFont(QtFonts.mono_sm())

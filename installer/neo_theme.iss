@@ -55,12 +55,12 @@ begin
 
   WizardForm.Bevel.Visible := False;
   WizardForm.Bevel1.Visible := False;
-  NeoRule(WizardForm, WizardForm.MainPanel.Height);
-  NeoRule(WizardForm, WizardForm.Bevel1.Top);
+  NeoRule(WizardForm.InnerPage, WizardForm.Bevel1.Top);
+  NeoRule(WizardForm, WizardForm.Bevel.Top);
 
   if PreviousVersion(Prev) then
   begin
-    WizardForm.WelcomeLabel1.Caption := 'UPDATE BADQUESTER';
+    WizardForm.WelcomeLabel1.Caption := 'UPDATE badQuester';
     WizardForm.WelcomeLabel2.Caption :=
       'Upgrading v' + Prev + ' -> v{#AppVersion}.' + #13#10#13#10 +
       'Your quests, XP, streaks and achievements in %APPDATA%\badQuester are preserved.';

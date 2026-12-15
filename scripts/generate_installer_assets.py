@@ -26,7 +26,7 @@ from PySide6.QtCore import QBuffer, QIODevice, QRect, Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
-from src.ui_shared.app_identity import APP_VERSION
+from src.ui_shared.app_identity import APP_NAME, APP_VERSION
 from src.ui_shared.tokens import CARD_BG, CREAM_BG, INK, MUTED_INK, PRIMARY_YELLOW
 
 DPI_SCALES: tuple[int, ...] = (100, 125, 150, 175, 200, 225, 250)
@@ -208,34 +208,28 @@ def render_wizard_banner(scale_pct: int, icon: QImage) -> QImage:
     )
     cy += efm.height() + max(5, round(6 * scale))
 
-    # Stacked Bold Wordmark: BAD / QUESTER (with crisp yellow underline under QUESTER)
-    word_px = round(19 * scale)
+    # Single-line Bold Wordmark: badQuester (with crisp yellow accent underline)
+    word_px = round(20 * scale)
     word_font = _make_pixel_font(_DISPLAY_FAMILY, word_px, bold=True)
     wfm = QFontMetrics(word_font)
-    while wfm.horizontalAdvance("QUESTER") > cw and word_px > 10:
+    while wfm.horizontalAdvance(APP_NAME) > cw and word_px > 9:
         word_px -= 1
         word_font = _make_pixel_font(_DISPLAY_FAMILY, word_px, bold=True)
         wfm = QFontMetrics(word_font)
 
+    cy += max(4, round(6 * scale))
     painter.setFont(word_font)
     painter.setPen(ink)
-    painter.drawText(
-        QRect(cx, cy, cw, wfm.height()),
-        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-        "BAD",
-    )
-    cy += round(wfm.height() * 0.90)
-
-    q_w = min(cw, wfm.horizontalAdvance("QUESTER"))
+    q_w = min(cw, wfm.horizontalAdvance(APP_NAME))
     ul_h = max(4, round(5 * scale))
     ul_y = cy + wfm.ascent() - max(2, round(2 * scale))
     painter.fillRect(QRect(cx, ul_y, q_w, ul_h), QColor(PRIMARY_YELLOW))
     painter.drawText(
         QRect(cx, cy, cw, wfm.height()),
         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-        "QUESTER",
+        APP_NAME,
     )
-    cy += wfm.height() + max(5, round(6 * scale))
+    cy += wfm.height() + max(8, round(10 * scale))
 
     # Ink divider rule
     rule_h = max(2, round(2 * scale))

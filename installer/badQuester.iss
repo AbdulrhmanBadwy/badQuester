@@ -46,7 +46,7 @@ Name: "{autoprograms}\badQuester"; Filename: "{app}\badQuester.exe"; AppUserMode
 Name: "{autodesktop}\badQuester"; Filename: "{app}\badQuester.exe"; Tasks: desktopicon; AppUserModelID: "AbdulrhmanBadwy.badQuester"
 
 [Messages]
-WelcomeLabel1=INSTALL BADQUESTER
+WelcomeLabel1=INSTALL badQuester
 WelcomeLabel2=Your personal quest command center.%n%nQuests, XP, streaks and achievements are stored locally in %%APPDATA%%\badQuester.
 FinishedHeadingLabel=MISSION READY
 
