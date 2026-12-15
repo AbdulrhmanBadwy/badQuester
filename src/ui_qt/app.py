@@ -26,7 +26,9 @@ from src.ui_qt.router import ScreenRouter
 from src.ui_qt.screens import (
     AchievementsScreen,
     BaseScreen,
+    DashboardScreen,
     PlaceholderScreen,
+    QuestDetailsScreen,
     SettingsScreen,
     StatisticsScreen,
 )
@@ -165,6 +167,8 @@ class QtBadQuesterApp(QMainWindow):
 
     def _register_screens(self) -> None:
         ported: dict[str, type[BaseScreen]] = {
+            "dashboard": DashboardScreen,
+            "quest_details": QuestDetailsScreen,
             "achievements": AchievementsScreen,
             "settings": SettingsScreen,
             "statistics": StatisticsScreen,

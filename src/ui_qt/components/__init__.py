@@ -18,6 +18,7 @@ from src.ui_qt.components.modal import NeoModal
 from src.ui_qt.components.neo_card import NeoCard
 from src.ui_qt.components.page_header import NeoPageHeader
 from src.ui_qt.components.progress import NeoProgressBar
+from src.ui_qt.components.quest_card import QuestCard
 from src.ui_qt.components.scroll import NeoScrollArea
 from src.ui_qt.components.sidebar import NavButton, Sidebar
 from src.ui_qt.components.tabs import NeoTabs
@@ -43,6 +44,7 @@ __all__ = [
     "NeoTabs",
     "NeoToast",
     "NeoToggle",
+    "QuestCard",
     "Sidebar",
     "TopHeader",
 ]
