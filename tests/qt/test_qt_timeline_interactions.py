@@ -1,0 +1,227 @@
+"""Exercise native mouse delivery and verify persisted results across routes."""
+from __future__ import annotations
+
+from datetime import date, timedelta
+from unittest.mock import patch
+
+from src.services import QuestService
+from src.storage import JsonManager
+from src.ui_shared.formatting import format_editorial_date
+from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase
+
+if HAS_PYSIDE6:
+    from PySide6.QtCore import QEvent, QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QLabel
+    from src.ui_qt.components import NeoBadge
+    from src.ui_qt.components.calendar_grid import ScheduleCanvas
+
+    LEFT = Qt.MouseButton.LeftButton
+
+MON = date(2026, 12, 28)
+DAY = timedelta(days=1)
+
+
+class TestScheduleGestures(QtAppTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.app.show()
+        self.app.navigate("timeline")
+        self.s = self.app.screens["timeline"]
+        self.qapp.processEvents()
+
+    def seed(self, view: str = "Month", first: date | None = MON, last: date | None = MON + DAY,
+             selected: date = MON) -> None:
+        self.q = self.quest_service.create_quest(
+            "Publish", "Reading", "Medium",
+            start_date=str(first) if first else None, deadline=str(last) if last else None,
+        )
+        self.app.refresh_shell_status()
+        self.s.select(view, selected)
+        self.qapp.processEvents()
+
+    def drag(self, canvas: ScheduleCanvas, start: QPoint, end: QPoint,
+             expected: tuple[date | None, date | None]) -> None:
+        with patch.object(self.storage, "save", wraps=self.storage.save) as save:
+            QTest.mousePress(canvas, LEFT, pos=start)
+            QTest.mouseMove(canvas, end)
+            self.assertEqual(canvas.proposal, expected)
+            self.assertTrue(canvas.feedback(expected[0] or expected[1], expected[1] or expected[0]))
+            save.assert_not_called()
+            QTest.mouseRelease(canvas, LEFT, pos=end)
+            save.assert_called_once()
+        self.qapp.processEvents()
+        q = self.quest_service.get_quest(self.q.id)
+        self.assertEqual((q.start_date, q.deadline), tuple(str(d) if d else None for d in expected))
+
+    def gantt(self, mode: str, delta: int, first: date, last: date) -> None:
+        c = self.s.chart
+        box, span = c.bars[0]
+        x = {"left": box.left() + 2, "right": box.right() - 2, "move": box.center().x()}[mode]
+        start = QPoint(x, box.center().y())
+        self.assertEqual(c.operation(start, box, span), mode)
+        QTest.mouseMove(c, start)
+        cursor = Qt.CursorShape.OpenHandCursor if mode == "move" else Qt.CursorShape.SizeHorCursor
+        self.assertEqual(c.cursor().shape(), cursor)
+        self.drag(c, start, start + QPoint(c.x_for(delta) - c.x_for(0), 0), (first, last))
+
+    def test_month_crosses_year_and_week_continuation_moves_whole_span(self) -> None:
+        self.seed()
+        grid = self.s.grid
+        self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 3 * DAY].center(),
+                  (MON + 3 * DAY, MON + 4 * DAY))
+        grid = self.s.grid
+        self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 6 * DAY].center(),
+                  (MON + 6 * DAY, MON + 7 * DAY))
+        self.s.select("Week", MON + 7 * DAY)
+        self.qapp.processEvents()
+        grid = self.s.grid
+        self.assertTrue(grid.bars[0][1].continues_left)
+        self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 9 * DAY].center(),
+                  (MON + 9 * DAY, MON + 10 * DAY))
+
+    def test_single_endpoint_moves_and_resize_introduces_start(self) -> None:
+        self.seed("Week", None, MON)
+        grid = self.s.grid
+        self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 3 * DAY].center(),
+                  (None, MON + 3 * DAY))
+        self.s.select("Gantt")
+        self.qapp.processEvents()
+        self.gantt("left", -2, MON + DAY, MON + 3 * DAY)
+        self.quest_service.delete_quest(self.q.id)
+        self.seed("Week", MON, None)
+        grid = self.s.grid
+        self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + DAY].center(), (MON + DAY, None))
+        self.s.select("Gantt")
+        self.qapp.processEvents()
+        self.gantt("right", 2, MON + DAY, MON + 3 * DAY)
+
+    def test_gantt_move_resize_minimum_and_resync(self) -> None:
+        self.seed("Gantt", MON + 3 * DAY, MON + 5 * DAY)
+        self.gantt("move", 2, MON + 5 * DAY, MON + 7 * DAY)
+        self.gantt("move", -2, MON + 3 * DAY, MON + 5 * DAY)
+        self.gantt("left", -1, MON + 2 * DAY, MON + 5 * DAY)
+        self.gantt("right", 2, MON + 2 * DAY, MON + 7 * DAY)
+        self.gantt("left", 1, MON + 3 * DAY, MON + 7 * DAY)
+        self.gantt("right", -6, MON + 3 * DAY, MON + 3 * DAY)
+        self.gantt("right", 2, MON + 3 * DAY, MON + 5 * DAY)
+        self.app.navigate("quests", tab="normal")
+        self.assertEqual(self.app.screens["quests"].rendered_cards[0].title_label.text(), "Publish")
+        self.app.navigate("timeline")
+        for view in ("Month", "Week"):
+            self.s.select(view)
+            self.qapp.processEvents()
+            span = self.s.grid.bars[0][1]
+            self.assertEqual((span.first, span.last), (MON + 3 * DAY, MON + 5 * DAY))
+
+    def test_clipped_edges_and_cancellation(self) -> None:
+        self.seed("Gantt", MON - DAY, MON + 16 * DAY)
+        c = self.s.chart
+        rect, span = c.bars[0]
+        for x in (rect.left(), rect.right()):
+            self.assertEqual(c.operation(QPoint(x, rect.center().y()), rect, span), "move")
+        start = rect.center()
+        end = start + QPoint(60, 0)
+        with patch.object(self.storage, "save") as save:
+            for reason in ("escape", "outside", "unchanged", "lost", "navigate"):
+                QTest.mousePress(c, LEFT, pos=start)
+                QTest.mouseMove(c, end)
+                self.assertTrue(c.proposal)
+                target = end
+                if reason == "escape":
+                    QTest.keyClick(c, Qt.Key.Key_Escape)
+                elif reason == "outside":
+                    target = QPoint(-10, 20)
+                elif reason == "unchanged":
+                    target = start
+                elif reason == "lost":
+                    self.qapp.sendEvent(c, QEvent(QEvent.Type.UngrabMouse))
+                else:
+                    self.app.navigate("dashboard")
+                QTest.mouseRelease(c, LEFT, pos=target)
+                self.assertIsNone(c.proposal)
+            save.assert_not_called()
+
+    def test_click_history_and_stale_release(self) -> None:
+        self.seed()
+        grid = self.s.grid
+        origin = grid.bars[0][0].center()
+        QTest.mouseClick(grid, LEFT, pos=origin)
+        self.assertEqual(self.s.dialog.entry.source_id, self.q.id)
+        self.s.dialog.reject()
+        external = QuestService(JsonManager(self.data_path))
+        with patch.object(self.storage, "save") as save:
+            QTest.mousePress(grid, LEFT, pos=origin)
+            target = grid.cells[MON + 4 * DAY].center()
+            QTest.mouseMove(grid, target)
+            external.reschedule_quest(self.q.id, deadline=str(MON + 2 * DAY))
+            QTest.mouseRelease(grid, LEFT, pos=target)
+            save.assert_not_called()
+        self.assertEqual(self.s.entries[0].deadline, MON + 2 * DAY)
+        self.s.select("Day")
+        self.s.act("Complete", self.s.entries[0])
+        self.assertEqual(self.s.entries[0].completed, date.today())
+        self.app.navigate("statistics")
+        self.assertEqual(self.app.screens["statistics"].kpi_values["TOTAL XP"], "25")
+        self.app.navigate("quests", tab="history")
+        self.assertEqual(len(self.app.screens["quests"].rendered_cards), 1)
+        self.assertIn("25", self.app.sidebar.xp_label.text())
+        self.app.navigate("timeline")
+        self.s.select("Gantt")
+        self.qapp.processEvents()
+        c = self.s.chart
+        start = c.bars[0][0].center()
+        with patch.object(self.storage, "save") as save:
+            QTest.mousePress(c, LEFT, pos=start)
+            QTest.mouseMove(c, start + QPoint(130, 0))
+            self.assertFalse(c.proposal)
+            QTest.mouseRelease(c, LEFT, pos=start + QPoint(130, 0))
+            save.assert_not_called()
+        QTest.mouseClick(c, LEFT, pos=start)
+        self.assertTrue(self.s.dialog.entry.completed)
+
+    def test_day_heading_overflow_double_click_and_calendar_cancel(self) -> None:
+        self.seed()
+        for i in range(4):
+            self.quest_service.create_quest(str(i), "Other", "Easy", deadline=str(MON))
+        self.app.refresh_current_screen()
+        self.qapp.processEvents()
+        grid = self.s.grid
+        empty_day = MON + 2 * DAY
+        QTest.mouseDClick(grid, LEFT, pos=grid.cells[empty_day].center())
+        self.assertEqual(self.s.dialog.deadline.text(), str(empty_day))
+        self.s.dialog.reject()
+        box = grid.cells[MON]
+        top = box.topLeft() + QPoint(10, 10)
+        with patch.object(self.storage, "save") as save:
+            QTest.mousePress(grid, LEFT, pos=grid.bars[0][0].center())
+            QTest.mouseMove(grid, top)
+            QTest.keyClick(grid, Qt.Key.Key_Escape)
+            QTest.mouseRelease(grid, LEFT, pos=top)
+            self.assertEqual(self.s.view, "Month")
+            save.assert_not_called()
+        QTest.mouseClick(grid, LEFT, pos=box.bottomLeft() + QPoint(10, -10))
+        self.assertEqual((self.s.view, self.s.count), ("Day", 5))
+        self.s.select("Week")
+        self.qapp.processEvents()
+        grid = self.s.grid
+        QTest.mouseClick(grid, LEFT, pos=grid.cells[empty_day].topLeft() + QPoint(4, 4))
+        self.assertEqual((self.s.view, self.s.selected), ("Day", empty_day))
+
+    def test_dashboard_urgency_details_and_external_delete(self) -> None:
+        today = date.today()
+        day = today - (today.weekday() + 7) * DAY
+        self.seed("Month", day + 2 * DAY, day + 3 * DAY, day)
+        grid = self.s.grid
+        self.drag(grid, grid.bars[0][0].center(), grid.cells[day].center(), (day, day + DAY))
+        self.app.navigate("dashboard")
+        card = self.app.screens["dashboard"].active_quest_cards[0]
+        self.assertIn("OVERDUE", [badge.text for badge in card.findChildren(NeoBadge)])
+        self.app.navigate("quest_details", quest_id=self.q.id, quest_type="Normal")
+        details = self.app.screens["quest_details"]
+        labels = [label.text() for label in details.findChildren(QLabel)]
+        self.assertIn(format_editorial_date(str(day + DAY)), labels)
+        self.app.confirm_handler = lambda *_: True
+        details._delete_normal(self.q.id, self.q.title)
+        self.app.navigate("timeline")
+        self.assertFalse(self.s.entries)

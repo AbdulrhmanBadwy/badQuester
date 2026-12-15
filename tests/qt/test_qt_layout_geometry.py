@@ -499,7 +499,46 @@ class TestQtLayoutGeometry(QtAppTestCase):
                 details.scroll.content.minimumSizeHint().width(), details.scroll.viewport().width()
             )
 
-    def test_zero_horizontal_overflow_across_all_7_screens_at_4_resolutions(self) -> None:
+    def test_timeline_views_fit_long_overlapping_quests(self) -> None:
+        from datetime import date
+        from PySide6.QtWidgets import QBoxLayout
+        from PySide6.QtTest import QTest
+
+        for i in range(6):
+            self.quest_service.create_quest(
+                f"Task {i} " + "LongTitle" * 24, "Education", "Medium",
+                start_date="2026-12-01", deadline=f"2026-12-{i + 4:02}",
+            )
+        self.app.show()
+        self.app.navigate("timeline")
+        screen = self.app.screens["timeline"]
+        for width, height in ((820, 600), (1024, 720), (1280, 800), (1920, 1080)):
+            self.app.resize(width, height)
+            for view in screen.VIEWS:
+                with self.subTest(width=width, view=view):
+                    screen.select(view, date(2026, 12, 1))
+                    QTest.qWait(80)
+                    scroll = screen.scroll
+                    self.assertEqual(self.app.width(), width)
+                    self.assertLessEqual(scroll.content.minimumSizeHint().width(), scroll.viewport().width())
+                    self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
+                    self.assertEqual(screen.toolbar.direction() == QBoxLayout.Direction.TopToBottom,
+                                     width <= 1024)
+                    if screen.grid:
+                        self.assertEqual(len(screen.grid.cells), 35 if view == "Month" else 7)
+                        if view == "Month":
+                            self.assertEqual(screen.grid.overflow[screen.selected], 3)
+                    if screen.chart:
+                        self.assertEqual(screen.chart.x_for(15), screen.chart.width() - 6)
+                        self.assertEqual(len(screen.chart.bars), 6)
+                    for surface in (screen.grid, screen.chart):
+                        if surface:
+                            self.assertLessEqual(surface.width(), min(1360, scroll.viewport().width()))
+                            for box, span in surface.bars:
+                                self.assertTrue(surface.rect().contains(box))
+                                self.assertEqual(surface.hit(box.center())[1], span)
+
+    def test_zero_horizontal_overflow_across_all_8_screens_at_4_resolutions(self) -> None:
         # Seed >100 items so status tabs render 3-digit counts: ALL (120), ACTIVE (107), etc.
         cats = list(QUEST_CATEGORIES)
         diffs = list(DIFFICULTY_XP.keys())
@@ -521,6 +560,7 @@ class TestQtLayoutGeometry(QtAppTestCase):
         self.app.show()
         nav_targets: list[tuple[str, dict[str, object]]] = [
             ("dashboard", {}),
+            ("timeline", {}),
             ("quests", {"tab": "all"}),
             ("quest_details", {"quest_id": sample_qid, "quest_type": "Normal"}),
             ("quest_form", {"mode": "edit", "quest_id": sample_qid, "quest_type": "Normal"}),

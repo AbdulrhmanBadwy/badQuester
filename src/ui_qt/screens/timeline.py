@@ -11,7 +11,7 @@ from src.models import QUEST_CATEGORIES, Quest
 from src.services import QuestServiceError
 from src.services.timeline_service import DAY, TimelineEntry, TimelineService
 from src.ui_qt.components import NeoBadge, NeoButton, NeoCard, NeoEyebrow, NeoFlowLayout, NeoPageHeader
-from src.ui_qt.components.calendar_grid import CalendarGrid
+from src.ui_qt.components.calendar_grid import CalendarGrid, Dates
 from src.ui_qt.components.gantt_chart import GanttChart
 from src.ui_qt.components.timeline_dialogs import QuestPreview, QuickSchedule, ScheduleDialog
 from src.ui_qt.screens.base import BaseScreen
@@ -43,8 +43,15 @@ class TimelineScreen(BaseScreen):
         self.refresh()
 
     def select(self, view: str, day: date | None = None) -> None:
+        target = day or self.selected
+        # Python dates cannot represent the trailing cells beyond December 9999.
+        if ((view == "Month" and target.year == 9999 and target.month == 12)
+                or (view == "Week" and target > date.max - 5 * DAY)
+                or (view == "Gantt" and target > date.max - 14 * DAY)):
+            self.app.show_toast("This range extends beyond the last supported date.", kind="error")
+            return
         self.view = view
-        self.selected = day or self.selected
+        self.selected = target
         self.refresh()
         self.scroll.scroll_to_top()
         self.app.mark_screen_clean(self.SCREEN_KEY)
@@ -54,14 +61,17 @@ class TimelineScreen(BaseScreen):
         self.select(self.view)
 
     def step(self, direction: int) -> None:
+        current = QDate(self.selected)
         if self.view == "Month":
-            target = QDate(self.selected).addMonths(direction).toPython()
+            target = current.addMonths(direction)
         else:
-            target = self.selected + direction * {"Week": 7, "Day": 1, "Gantt": 15}[self.view] * DAY
-        self.select(self.view, target)
+            target = current.addDays(direction * {"Week": 7, "Day": 1, "Gantt": 15}[self.view])
+        if 1 <= target.year() <= 9999:
+            self.select(self.view, target.toPython())
 
     def refresh(self) -> None:
         today = date.today()
+        self.revision = self.app.quest_service.get_state_token()
         self.entries = self.service.entries(today, self.category)
         if isinstance(self.dialog, QuestPreview) and self.dialog.entry not in self.entries:
             self.dialog.reject()
@@ -88,11 +98,13 @@ class TimelineScreen(BaseScreen):
             self.grid = CalendarGrid(self.entries, first, last, day, today)
             self.grid.day_opened.connect(lambda d: self.select("Day", d))
             self.grid.schedule.connect(self.schedule)
+            self.grid.reschedule.connect(self.reschedule)
             self.grid.preview.connect(self.preview)
             layout.addWidget(self.grid)
         if self.view in ("Month", "Gantt"):
             layout.addWidget(NeoEyebrow(f"UPCOMING TIMELINE    /    {day:%d %b} – {day + 14 * DAY:%d %b}    /    15 DAYS"))
             self.chart = GanttChart(self.entries, day, today)
+            self.chart.reschedule.connect(self.reschedule)
             self.chart.preview.connect(self.preview)
             layout.addWidget(self.chart)
         if groups:
@@ -103,6 +115,28 @@ class TimelineScreen(BaseScreen):
                     layout.addWidget(NeoEyebrow(f"{heading}   /   {len(rows)}"))
                     for entry in rows:
                         self._day_row(entry)
+
+    def reschedule(self, entry: TimelineEntry, dates: Dates) -> None:
+        quests = self.app.quest_service
+        start, due = dates
+        try:
+            current = quests.get_quest(entry.source_id)
+            if (current.is_archived or quests.get_state_token() != self.revision
+                    or self.service.project(current, date.today()) != entry):
+                self.app.refresh_current_screen()
+                self.app.show_toast("Schedule changed. Please try again.", kind="error")
+                return
+            quests.reschedule_quest(
+                entry.source_id,
+                start_date=start.isoformat() if start else None,
+                deadline=due.isoformat() if due else None,
+            )
+        except QuestServiceError as exc:
+            self.app.show_toast(str(exc), kind="error")
+            return
+        self.app.refresh_current_screen()
+        play_ui_sound("click")
+        self.app.show_toast(f"Rescheduled '{entry.title}'.")
 
     def _toolbar(self, label: str) -> None:
         layout = self.scroll.content_layout
