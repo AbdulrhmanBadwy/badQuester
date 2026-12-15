@@ -6,11 +6,11 @@
 
 **Turn projects into quests, build daily habits, and see what changed this week.**
 
-[Download for Windows](https://github.com/AbdulrhmanBadwy/badQuester/releases/latest) · [What's new in v3.2](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v3.2.0) · [Version history](#how-badquester-evolved) · [Run from source](#run-from-source)
+[Download for Windows](https://github.com/AbdulrhmanBadwy/badQuester/releases/latest) · [What's new in v3.2](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v3.2.1) · [Version history](#how-badquester-evolved) · [Run from source](#run-from-source)
 
 </div>
 
-![Daily review with a suggested quest, 28 days of activity and a week-to-week comparison](docs/releases/v3.2.0/statistics.png)
+![Daily review with a suggested quest, 28 days of activity and a week-to-week comparison](docs/releases/v3.2.1/statistics.png)
 
 ## Your first week
 
@@ -21,7 +21,7 @@
 
 | Plan the month | Adjust a deadline |
 | --- | --- |
-| ![Saturday-start calendar with multi-day quests](docs/releases/v3.2.0/timeline.png) | ![Gantt resize preview with proposed dates and duration](docs/releases/v3.2.0/gantt.png) |
+| ![Saturday-start calendar with multi-day quests](docs/releases/v3.2.1/timeline.png) | ![Gantt resize preview with proposed dates and duration](docs/releases/v3.2.1/gantt.png) |
 
 **Scoring** · Easy earns 10 XP, Medium earns 25 XP and Hard earns 50 XP. Every 100 XP adds a level. Unlocking achievements earns bonus XP.
 
@@ -36,7 +36,7 @@
 
 > **Upgrading from an earlier version?** Monthly archiving starts enabled. At the first interactive launch of a new month or a day change, eligible older normal quests move to **My Quests → Archived**. You can restore them there. Daily quests and work scheduled for this month or later stay active. Turn off **Auto-Archive Monthly Quests** in Settings to manage the archive yourself.
 
-[See the illustrated release notes](docs/releases/v3.2.0/notes.md)
+[See the illustrated release notes](docs/releases/v3.2.1/notes.md)
 
 ## How badQuester evolved
 
@@ -46,21 +46,21 @@ The screenshots below show the features in today's app. The [v3.0 gallery](docs/
 
 [1.0](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v1.0.0) introduced one-time quests, daily check-ins, XP, streaks and local saves. [1.1](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v1.1.0) added weekly activity, XP history, responsive layouts and Windows upgrades.
 
-![Dashboard showing the player's level, daily streak, active quests and daily check-ins](docs/releases/v3.2.0/dashboard.png)
+![Dashboard showing the player's level, daily streak, active quests and daily check-ins](docs/releases/v3.2.1/dashboard.png)
 
 ### 02 · From checklists to milestones
 
 [2.0](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v2.0.0) added split-XP subtasks, deadlines, archiving and 12 achievements. [2.1](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v2.1.0) brought sound effects and a unified quest list. [2.2](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v2.2.0) sped up navigation and added multiline subtasks and clipboard shortcuts.
 
-![Seven unlocked achievement badges with XP rewards](docs/releases/v3.2.0/achievements.png)
+![Seven unlocked achievement badges with XP rewards](docs/releases/v3.2.1/achievements.png)
 
 ### 03 · A new desktop interface
 
-[3.0](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v3.0.0) moved the desktop interface from Tkinter to PySide6, added single-instance launch and refreshed the Windows installer. [3.1](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v3.1.0) connected Month, Week, Day and Gantt views. [3.2](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v3.2.0) brings the schedule and daily review together so you can decide what to do next.
+[3.0](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v3.0.0) moved the desktop interface from Tkinter to PySide6, added single-instance launch and refreshed the Windows installer. [3.1](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v3.1.0) connected Month, Week, Day and Gantt views. [3.2](https://github.com/AbdulrhmanBadwy/badQuester/releases/tag/v3.2.1) brings the schedule and daily review together so you can decide what to do next.
 
 | The original Qt themes · 3.0 | Calendar planning · 3.1 | Daily review · 3.2 |
 | --- | --- | --- |
-| ![Cream and paper themes](docs/releases/v3.0.0/01_dashboard_themes.png) | ![Calendar](docs/releases/v3.2.0/timeline.png) | ![Daily review](docs/releases/v3.2.0/statistics.png) |
+| ![Cream and paper themes](docs/releases/v3.0.0/01_dashboard_themes.png) | ![Calendar](docs/releases/v3.2.1/timeline.png) | ![Daily review](docs/releases/v3.2.1/statistics.png) |
 
 ## Install and back up
 

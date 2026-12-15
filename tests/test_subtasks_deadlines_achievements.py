@@ -351,6 +351,8 @@ class TestAchievementsAndStitchUIScreens(unittest.TestCase):
             self.assertEqual(res_shift, "break")
             st0.insert("insert", "Second line")
             app.update()
+            # A responsive layout change can rebuild the rows during update().
+            st0 = form._subtask_inputs[0]
             self.assertEqual(len(form.subtask_vars), 2)
             self.assertEqual(form.subtask_vars[0].get(), "First line\nSecond line")
             self.assertEqual(int(st0.cget("height")), 2)

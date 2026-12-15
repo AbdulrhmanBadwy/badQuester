@@ -7,7 +7,7 @@ import hashlib
 import os
 
 APP_NAME: str = "badQuester"
-APP_VERSION: str = "3.2.0"
+APP_VERSION: str = "3.2.1"
 APP_PUBLISHER: str = "AbdulrhmanBadwy"
 APP_USER_MODEL_ID: str = "AbdulrhmanBadwy.badQuester"
 APP_MUTEX_NAME: str = "AbdulrhmanBadwy.badQuester.Mutex"
