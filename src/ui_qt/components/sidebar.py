@@ -1,4 +1,4 @@
-"""Sidebar — persistent left navigation shell driven by `ui_shared.screens.SIDEBAR_NAV_SPECS`."""
+"""Sidebar — persistent left navigation shell driven by `ui_qt.registry.SIDEBAR_NAV_SPECS`."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.app_identity import APP_NAME
 from src.ui_shared.formatting import format_xp
 from src.ui_shared.palette import ThemePalette
-from src.ui_shared.screens import SCREEN_TO_NAV_KEY, SIDEBAR_NAV_SPECS
+from src.ui_qt.registry import SCREEN_TO_NAV_KEY, SIDEBAR_NAV_SPECS
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
     BORDER_WIDTH,
@@ -205,7 +205,7 @@ class Sidebar(QWidget):
         divider.setStyleSheet(f"background-color: {INK};")
         root.addWidget(divider)
 
-        # 2. Navigation list generated from ui_shared.screens.SIDEBAR_NAV_SPECS
+        # 2. Navigation list generated from ui_qt.registry.SIDEBAR_NAV_SPECS
         nav_wrap = QWidget(self)
         nav_layout = QVBoxLayout(nav_wrap)
         nav_layout.setContentsMargins(14, 16, 14, 16)

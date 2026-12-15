@@ -1,4 +1,4 @@
-"""PySide6 screens package for badQuester (all 7 Stitch screens)."""
+"""PySide6 screens package for badQuester (all 8 Stitch screens)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ __all__ = [
     "QuestsScreen",
     "SettingsScreen",
     "StatisticsScreen",
+    "TimelineScreen",
 ]
 
 
@@ -40,5 +41,8 @@ def __getattr__(name: str) -> type[BaseScreen]:
         case "StatisticsScreen":
             from src.ui_qt.screens.statistics import StatisticsScreen
             return StatisticsScreen
+        case "TimelineScreen":
+            from src.ui_qt.screens.timeline import TimelineScreen
+            return TimelineScreen
         case _:
             raise AttributeError(name)

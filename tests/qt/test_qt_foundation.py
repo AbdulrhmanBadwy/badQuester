@@ -14,7 +14,7 @@ if HAS_PYSIDE6:
 class TestQtFoundation(QtAppTestCase):
     """Verifies QtBadQuesterApp shell routing, caching, live QSS theme, fonts, toast, and modal."""
 
-    def test_all_seven_screens_registered_lazy_and_single_visible(self) -> None:
+    def test_all_eight_screens_registered_lazy_and_single_visible(self) -> None:
         self.assertEqual(self.app.current_screen_name, "dashboard")
         # Lazy instantiation: only dashboard has been built so far
         self.assertEqual(set(self.app.screens.keys()), {"dashboard"})
@@ -31,7 +31,7 @@ class TestQtFoundation(QtAppTestCase):
             ]
             self.assertLessEqual(len(visible_pages), 1)
 
-        self.assertEqual(len(self.app.screens), 7)
+        self.assertEqual(len(self.app.screens), 8)
         with self.assertRaises(ValueError):
             self.app.navigate("non_existent_screen")
 

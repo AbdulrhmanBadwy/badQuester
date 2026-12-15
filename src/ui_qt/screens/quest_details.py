@@ -246,6 +246,7 @@ class QuestDetailsScreen(BaseScreen):
         back_label = (
             "<- BACK TO DASHBOARD"
             if self.return_to == "dashboard"
+            else "<- BACK TO TIMELINE" if self.return_to == "timeline"
             else "<- BACK TO QUEST MANAGEMENT"
         )
         layout.addWidget(
@@ -522,7 +523,7 @@ class QuestDetailsScreen(BaseScreen):
                         mode="edit",
                         quest_type="Normal",
                         quest_id=quest.id,
-                        return_to="quest_details",
+                        return_to="quest_details", details_origin=self.return_to,
                     ),
                     variant="secondary",
                     padx=14,
@@ -830,7 +831,7 @@ class QuestDetailsScreen(BaseScreen):
                     mode="edit",
                     quest_type="Daily",
                     quest_id=dq.id,
-                    return_to="quest_details",
+                    return_to="quest_details", details_origin=self.return_to,
                 ),
                 variant="secondary",
                 padx=14,
@@ -998,8 +999,8 @@ class QuestDetailsScreen(BaseScreen):
             self.app.show_toast(str(exc), kind="error")
 
     def _go_back(self) -> None:
-        if self.return_to == "dashboard":
-            self.app.navigate("dashboard")
+        if self.return_to in ("dashboard", "timeline"):
+            self.app.navigate(self.return_to)
         elif self.quest_type == "History":
             self.app.navigate("quests", tab="history")
         else:

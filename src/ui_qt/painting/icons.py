@@ -46,6 +46,12 @@ def draw_nav_icon(
         painter.drawLine(QPointF(6, 6), QPointF(12, 6))
         painter.drawLine(QPointF(6, 10), QPointF(12, 10))
         painter.drawLine(QPointF(6, 13), QPointF(10, 13))
+    elif kind == "calendar":
+        painter.drawRect(QRectF(2, 3, 14, 13))
+        painter.drawLine(2, 7, 16, 7)
+        for x in (6, 12):
+            painter.drawLine(x, 1, x, 5)
+        painter.fillRect(QRectF(5, 10, 3, 3), qstroke)
     elif kind == "statistics":
         painter.fillRect(QRectF(2, 10, 3, 6), qstroke)
         painter.fillRect(QRectF(7.5, 6, 3, 10), qstroke)

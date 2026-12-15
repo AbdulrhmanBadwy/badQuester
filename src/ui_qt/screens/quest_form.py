@@ -172,6 +172,7 @@ class QuestFormScreen(BaseScreen):
         q_id = context.get("quest_id")
         self.quest_id = str(q_id) if isinstance(q_id, str) and q_id else None
 
+        self.details_origin = context.get("details_origin", "quests")
         ret = context.get("return_to", "quests")
         self.return_to = str(ret) if isinstance(ret, str) and ret in self.app.SCREEN_NAMES else "quests"
 
@@ -906,8 +907,8 @@ class QuestFormScreen(BaseScreen):
                     )
                     target_tab = "normal"
 
-                if self.return_to == "dashboard":
-                    self.app.navigate("dashboard")
+                if self.return_to in ("dashboard", "timeline"):
+                    self.app.navigate(self.return_to)
                 else:
                     self.app.navigate("quests", tab=target_tab)
             else:
@@ -950,10 +951,10 @@ class QuestFormScreen(BaseScreen):
                 "quest_details",
                 quest_type=self.quest_type,
                 quest_id=self.quest_id,
-                return_to="quests",
+                return_to=self.details_origin,
             )
-        elif self.return_to == "dashboard":
-            self.app.navigate("dashboard")
+        elif self.return_to in ("dashboard", "timeline"):
+            self.app.navigate(self.return_to)
         else:
             tab = "daily" if self.quest_type == "Daily" else "normal"
             self.app.navigate("quests", tab=tab)

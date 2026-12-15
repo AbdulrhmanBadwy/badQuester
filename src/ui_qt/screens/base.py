@@ -15,12 +15,12 @@ if TYPE_CHECKING:
 
 
 class BaseScreen(QWidget):
-    """Base class for all 7 PySide6 screens with scroll viewport and theme/cache hooks."""
+    """Base class for all PySide6 screens with scroll viewport and theme/cache hooks."""
 
     SCREEN_KEY: str = ""
     CONTENT_WIDTHS = {
         "quest_form": 960, "settings": 960, "quest_details": 1040,
-        "dashboard": 1360, "statistics": 1360, "achievements": 1360,
+        "timeline": 1360, "dashboard": 1360, "statistics": 1360, "achievements": 1360,
     }
 
     def __init__(
