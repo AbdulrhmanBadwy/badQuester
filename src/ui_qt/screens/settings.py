@@ -37,7 +37,7 @@ from src.ui_qt.theme import QtFonts
 from src.ui_shared.app_identity import APP_NAME, APP_VERSION
 from src.ui_shared.formatting import format_editorial_date, format_xp
 from src.ui_shared.layout import is_compact_detail_layout
-from src.ui_shared.sound import SOUND_FILES, play_ui_sound
+from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
     BORDER_WIDTH,
     CARD_BG,
@@ -199,6 +199,7 @@ class SettingsScreen(BaseScreen):
         self.test_sound_combo: NeoComboBox | None = None
         self.test_sound_button: NeoButton | None = None
         self.sound_toggle: NeoToggle | None = None
+        self.monthly_archive_toggle: NeoToggle | None = None
         self.theme_cards: dict[str, _ThemeOptionPanel] = {}
         self.notification_toggles: dict[str, NeoToggle] = {}
 
@@ -525,8 +526,42 @@ class SettingsScreen(BaseScreen):
 
         layout.addWidget(notif_card)
 
+        monthly = self.app.quest_service.get_monthly_archive_settings()
+        archive_card = NeoCard(container, bg=CARD_BG, padding=22)
+        archive_layout = QVBoxLayout(archive_card)
+        archive_layout.setContentsMargins(0, 0, 0, 0)
+        archive_layout.setSpacing(12)
+        archive_layout.addWidget(NeoEyebrow("04 · Quest management", archive_card))
+        archive_layout.addWidget(_InkRule(archive_card))
+        archive_row = QHBoxLayout()
+        archive_title = QLabel("Auto-Archive Monthly Quests", archive_card)
+        archive_title.setFont(QtFonts.label_md())
+        archive_title.setWordWrap(True)
+        archive_row.addWidget(archive_title, 1)
+        self.monthly_archive_toggle = NeoToggle(
+            archive_card, value=monthly.enabled, on_change=self._handle_monthly_archive_toggle,
+        )
+        self.monthly_archive_toggle.setAccessibleName(archive_title.text())
+        archive_row.addWidget(self.monthly_archive_toggle)
+        archive_layout.addLayout(archive_row)
+        helper = QLabel(
+            "Each month, archive older normal quests. Daily quests and work scheduled "
+            "for this month or later stay active.",
+            archive_card,
+        )
+        helper.setFont(QtFonts.body_sm())
+        helper.setProperty("role", "muted")
+        helper.setWordWrap(True)
+        archive_layout.addWidget(helper)
+        processed = (date.fromisoformat(monthly.last_month + "-01").strftime("%B %Y")
+                     if monthly.last_month else "Never")
+        status = QLabel(f"LAST PROCESSED   {processed.upper()}", archive_card)
+        status.setFont(QtFonts.mono_sm())
+        archive_layout.addWidget(status)
+        layout.addWidget(archive_card)
+
         # ------------------------------------------------------------------
-        # Section 04: Data Management (Export JSON + NeoModal Reset)
+        # Section 05: Data Management (Export JSON + NeoModal Reset)
         # ------------------------------------------------------------------
         data_card = NeoCard(container, bg=CARD_BG, padding=22)
         data_layout = QVBoxLayout(data_card)
@@ -535,7 +570,7 @@ class SettingsScreen(BaseScreen):
 
         data_hdr = QHBoxLayout()
         data_hdr.setContentsMargins(0, 0, 0, 0)
-        data_hdr.addWidget(NeoEyebrow("04 · DATA MANAGEMENT", data_card, square_color=ERROR_RED))
+        data_hdr.addWidget(NeoEyebrow("05 · DATA MANAGEMENT", data_card, square_color=ERROR_RED))
         data_hdr.addStretch(1)
         data_hdr.addWidget(NeoBadge("JSON SCHEMA v2", data_card, variant="neutral"))
         data_layout.addLayout(data_hdr)
@@ -621,7 +656,7 @@ class SettingsScreen(BaseScreen):
         layout.addWidget(data_card)
 
         # ------------------------------------------------------------------
-        # Section 05: About badQuester
+        # Section 06: About badQuester
         # ------------------------------------------------------------------
         about_card = NeoCard(container, bg=CARD_BG, padding=22)
         about_layout = QVBoxLayout(about_card)
@@ -630,7 +665,7 @@ class SettingsScreen(BaseScreen):
 
         about_hdr = QHBoxLayout()
         about_hdr.setContentsMargins(0, 0, 0, 0)
-        about_hdr.addWidget(NeoEyebrow("05 · ABOUT APPLICATION", about_card))
+        about_hdr.addWidget(NeoEyebrow("06 · ABOUT APPLICATION", about_card))
         about_hdr.addStretch(1)
         about_hdr.addWidget(NeoBadge(f"VERSION {APP_VERSION}", about_card, variant="yellow"))
         about_layout.addLayout(about_hdr)
@@ -679,6 +714,9 @@ class SettingsScreen(BaseScreen):
 
         layout.addWidget(about_card)
         layout.addStretch(1)
+        # Publish the compact layout's size hint before the scroll area measures it.
+        layout.activate()
+        container.updateGeometry()
         self.app.mark_screen_clean(self.SCREEN_KEY)
 
     # ------------------------------------------------------------------
@@ -706,7 +744,7 @@ class SettingsScreen(BaseScreen):
             )
             self.app.refresh_shell_status()
             self.app.show_toast(
-                f"Operator profile updated for '{updated.name}'.",
+                updated.name, title="Profile saved",
                 kind="success",
             )
             self.refresh()
@@ -722,7 +760,7 @@ class SettingsScreen(BaseScreen):
             self.app.quest_service.update_preferences(theme_preference=mode)
             self.app.apply_theme_preference(mode)
             label = "High-Contrast Paper" if mode == "paper" else "Archival Cream"
-            self.app.show_toast(f"Theme switched to {label}.", kind="success")
+            self.app.show_toast(label, title="Theme applied")
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
 
@@ -732,9 +770,9 @@ class SettingsScreen(BaseScreen):
             self.app.sound_manager.set_enabled(value)
             if value:
                 self.app.sound_manager.play("subtask_complete")
-            state_txt = "ENABLED" if value else "MUTED"
+            state_txt = "On" if value else "Muted"
             self.app.show_toast(
-                f"Tactile sound effects {state_txt}.",
+                state_txt, title="Sound effects",
                 kind="success",
             )
         except QuestServiceError as exc:
@@ -754,8 +792,8 @@ class SettingsScreen(BaseScreen):
     def _handle_test_sound(self) -> None:
         if not self.app.sound_manager.enabled:
             self.app.show_toast(
-                "Sound effects are currently muted — enable the toggle to preview audio.",
-                kind="level_up",
+                "Turn on sound effects to hear a preview.",
+                kind="info", title="Sound is muted",
             )
             return
         slot_label, slot_key = self._selected_preview_sound()
@@ -765,10 +803,20 @@ class SettingsScreen(BaseScreen):
         ):
             self.app.sound_manager.reset_priority_lock()
             self.app.sound_manager.play(slot_key)
-        wav_name = SOUND_FILES.get(slot_key, f"{slot_key}.wav")
+        self.app.show_toast(slot_label, title="Sound preview", kind="info")
+
+    def _handle_monthly_archive_toggle(self, value: bool) -> None:
+        try:
+            self.app.quest_service.set_monthly_archive_enabled(value)
+        except QuestServiceError as exc:
+            if self.monthly_archive_toggle is not None:
+                self.monthly_archive_toggle.set_value(not value)
+            self.app.show_toast(str(exc), kind="error")
+            return
+        self.app.refresh_shell_status()
         self.app.show_toast(
-            f"Playing preview ({slot_label} · assets/sounds/{wav_name}).",
-            kind="success",
+            "Monthly archiving enabled." if value else "Monthly archiving disabled.",
+            title="Quest management",
         )
 
     def _handle_notification_toggle(self, field_key: str, value: bool) -> None:
@@ -776,9 +824,13 @@ class SettingsScreen(BaseScreen):
             kwargs = {field_key: value}
             self.app.quest_service.update_preferences(**kwargs)  # type: ignore[arg-type]
             self.app.refresh_shell_status()
-            state_txt = "ENABLED" if value else "DISABLED"
+            preference = {
+                "notify_daily_briefing": "Daily briefing",
+                "notify_streak_alert": "Streak reminders",
+                "notify_xp_milestone": "XP and level alerts",
+            }[field_key]
             self.app.show_toast(
-                f"Notification preference updated ({state_txt}).",
+                f"{preference} · {'On' if value else 'Off'}", title="Notifications updated",
                 kind="success",
             )
         except QuestServiceError as exc:
@@ -802,11 +854,11 @@ class SettingsScreen(BaseScreen):
         try:
             dest = self.app.quest_service.export_data(chosen)
             self.app.show_toast(
-                f"Data exported successfully to '{dest.name}'.",
+                dest.name, title="Data exported",
                 kind="success",
             )
         except QuestServiceError as exc:
-            self.app.show_toast(f"Export failed: {exc}", kind="error")
+            self.app.show_toast(str(exc), kind="error", title="Export failed")
 
     def _handle_reset_progress(self) -> None:
         summary = self.app.statistics_service.get_statistics_summary()
@@ -845,9 +897,9 @@ class SettingsScreen(BaseScreen):
             self.app.apply_theme_preference("cream")
             self.app.refresh_shell_status()
             self.app.show_toast(
-                "All progress reset. Initial application state restored.",
+                "Your data is back to its initial state.", title="Progress reset",
                 kind="success",
             )
             self.refresh()
         except QuestServiceError as exc:
-            self.app.show_toast(f"Reset failed: {exc}", kind="error")
+            self.app.show_toast(str(exc), kind="error", title="Reset failed")

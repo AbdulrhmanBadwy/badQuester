@@ -53,6 +53,7 @@ class AppData:
     daily_completions: list[DailyCompletionRecord] = field(default_factory=list)
     achievements: list[AchievementUnlockRecord] = field(default_factory=list)
     schema_version: int = SCHEMA_VERSION
+    settings: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def create_default(
@@ -81,6 +82,7 @@ class AppData:
             "daily_quests": [dq.to_dict() for dq in self.daily_quests],
             "daily_completions": [dc.to_dict() for dc in self.daily_completions],
             "achievements": [ach.to_dict() for ach in self.achievements],
+            **({"settings": copy.deepcopy(self.settings)} if self.settings else {}),
         }
 
 
@@ -353,8 +355,25 @@ class JsonManager:
             seen_achievement_ids.add(ach.achievement_id)
             achievements.append(ach)
 
+        settings = raw_data.get("settings", {})
+        if not isinstance(settings, dict):
+            raise DataValidationError("'settings' must be an object.")
+        if not isinstance(settings.get("auto_archive_monthly_quests", True), bool):
+            raise DataValidationError("'auto_archive_monthly_quests' must be a boolean.")
+        month = settings.get("last_monthly_archive_month")
+        if month is not None:
+            try:
+                if not isinstance(month, str) or len(month) != 7:
+                    raise ValueError
+                parsed = datetime.strptime(month, "%Y-%m")
+                if parsed.date().isoformat()[:7] != month:
+                    raise ValueError
+            except ValueError as exc:
+                raise DataValidationError("'last_monthly_archive_month' must be YYYY-MM.") from exc
+
         return AppData(
             schema_version=SCHEMA_VERSION,
+            settings=copy.deepcopy(settings),
             player=player,
             quests=quests,
             quest_history=quest_history,

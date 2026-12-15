@@ -109,6 +109,10 @@ class QtBadQuesterApp(QMainWindow):
 
         self.refresh_shell_status()
         self.navigate("dashboard")
+        self._interactive = False
+        self._briefing_timer = QTimer(self)
+        self._briefing_timer.setSingleShot(True)
+        self._briefing_timer.timeout.connect(self.check_startup_notifications)
         self._local_day = date.today()
         self._midnight = QTimer(self)
         self._midnight.setSingleShot(True)
@@ -121,11 +125,29 @@ class QtBadQuesterApp(QMainWindow):
         self._midnight.start(int((tomorrow - now).total_seconds() * 1000) + 50)
         if now.date() != self._local_day:
             self._local_day = now.date()
-            self.router.invalidate_all()
-            if self.current_screen_name == "quest_form":
-                self.refresh_shell_status()
-            else:
-                self.refresh_current_screen()
+            self._process_calendar_change(self._local_day, rollover=True)
+
+    def _process_calendar_change(self, today: date, *, rollover: bool = False) -> None:
+        """Refresh from the committed snapshot, leaving any open quest form intact."""
+        try:
+            archive = self.quest_service.run_monthly_archive(today) if self._interactive else None
+            if rollover or archive is not None:
+                self.router.invalidate_all()
+                if self.current_screen_name == "quest_form":
+                    self.refresh_shell_status()
+                else:
+                    self.refresh_current_screen()
+        except QuestServiceError as exc:
+            self.show_toast(str(exc), kind="error", title="Couldn’t update monthly quests")
+            return
+        if archive and archive.count:
+            noun = "quest" if archive.count == 1 else "quests"
+            self.show_toast(
+                f"{archive.count} {noun} archived · {len(archive.completed_ids)} completed, "
+                f"{len(archive.unfinished_ids)} unfinished. Daily quests unchanged.",
+                title=f"Monthly cleanup · {today:%B %Y}",
+                duration_ms=5000,
+            )
 
     def event(self, event: QEvent) -> bool:
         if event.type() == QEvent.Type.WindowActivate and hasattr(self, "_midnight"):
@@ -414,11 +436,14 @@ class QtBadQuesterApp(QMainWindow):
         self.activateWindow()
 
     def start_interactive_session(self) -> None:
-        """Enable audible WinMM warm-up and schedule startup daily mission briefing."""
+        """Run maintenance only on interactive launches, never during read-only smoke checks."""
+        self._interactive = True
         self.sound_manager.set_audible(True)
-        QTimer.singleShot(250, self.check_startup_notifications)
+        self._process_calendar_change(date.today())
+        self._briefing_timer.start(250 if self.toast.isHidden() else 5500)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        self._briefing_timer.stop()
         # Adjustment 3b: cancel any open NeoModal and exit its local QEventLoop cleanly first
         if self._modal is not None and self._modal.is_open:
             self.modal.cancel()

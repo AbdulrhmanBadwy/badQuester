@@ -26,6 +26,11 @@ from src.models.quest import (
     validate_non_empty_str,
     validate_optional_iso_date,
 )
+from src.services.monthly_archive_service import (
+    MonthlyArchive,
+    MonthlyArchiveSettings,
+    plan_monthly_archive,
+)
 from src.storage.json_manager import AppData, JsonManager, StorageError
 
 _UNSET = object()
@@ -538,6 +543,35 @@ class QuestService:
                     f"Subtask {subtask_id!r} was not found on quest {quest_id!r}."
                 )
         raise QuestNotFoundError(f"Active normal quest {quest_id!r} was not found.")
+
+    def get_monthly_archive_settings(self) -> MonthlyArchiveSettings:
+        return MonthlyArchiveSettings.from_data(self._load_data())
+
+    def set_monthly_archive_enabled(self, enabled: bool) -> None:
+        if not isinstance(enabled, bool):
+            raise QuestValidationError("Monthly archiving requires a boolean.")
+        data = self._load_data()
+        data.settings["auto_archive_monthly_quests"] = enabled
+        self._save_data(data)
+
+    def run_monthly_archive(self, today: date | None = None) -> MonthlyArchive | None:
+        """Commit flags and the month marker together, including for an empty month."""
+        data = self._load_data()
+        plan = plan_monthly_archive(data, today or date.today())
+        if plan is None:
+            return None
+        for quest in data.quests:
+            if quest.id in plan.unfinished_ids:
+                quest.is_archived = True
+        for record in data.quest_history:
+            if record.id in plan.completed_ids:
+                record.is_archived = True
+        data.settings.update(
+            auto_archive_monthly_quests=True,
+            last_monthly_archive_month=plan.month,
+        )
+        self._save_data(data)
+        return plan
 
     def archive_quest(self, quest_or_record_id: str) -> Quest | QuestHistoryRecord:
         """Archive an active normal quest or a completed history record."""
