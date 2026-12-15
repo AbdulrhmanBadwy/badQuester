@@ -61,12 +61,12 @@ class TestQtE2EAndRecovery(QtAppTestCase):
         form.title_edit.setText("")  # type: ignore[union-attr]
         save_btn.click()
         self.qapp.processEvents()
-        self.assertIn("VALIDATION ERROR", form.error_label.text())  # type: ignore[union-attr]
+        self.assertIn("Give your quest a title", form.field_errors[form.title_edit].text())
 
         form.title_edit.setText("    ")  # type: ignore[union-attr]
         save_btn.click()
         self.qapp.processEvents()
-        self.assertIn("VALIDATION ERROR", form.error_label.text())  # type: ignore[union-attr]
+        self.assertIn("Give your quest a title", form.field_errors[form.title_edit].text())
 
         # Simulate mid-session disk corruption: completing a quest shows ERROR toast & preserves bytes
         corrupted = "{broken_mid_session"
@@ -74,7 +74,7 @@ class TestQtE2EAndRecovery(QtAppTestCase):
         ok = self.app.complete_normal_quest_action(q.id)
         self.qapp.processEvents()
         self.assertFalse(ok)
-        self.assertIn("ERROR //", self.app.toast.text)
+        self.assertEqual(self.app.toast.kind, "error")
         self.assertEqual(self.data_path.read_text(encoding="utf-8"), corrupted)
 
     def test_default_main_uses_qt_and_recovers_from_corruption_via_backup(self) -> None:

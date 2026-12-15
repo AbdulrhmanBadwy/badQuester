@@ -83,7 +83,7 @@ class TestQtWidgetInteractions(QtAppTestCase):
         self.qapp.processEvents()
 
         self.assertTrue(self.quest_service.is_daily_quest_completed_on(dq_dash.id))
-        self.assertNotIn("ERROR //", self.app.toast.text)
+        self.assertNotEqual(self.app.toast.kind, "error")
         self.assertIn("Dash Habit", self.app.toast.text)
         # Button is replaced by DONE badge after refresh
         self.assertEqual(_find_buttons(dash, "COMPLETE +25"), [])
@@ -98,7 +98,7 @@ class TestQtWidgetInteractions(QtAppTestCase):
         self.qapp.processEvents()
 
         self.assertTrue(self.quest_service.is_daily_quest_completed_on(dq_all.id))
-        self.assertNotIn("ERROR //", self.app.toast.text)
+        self.assertNotEqual(self.app.toast.kind, "error")
         refreshed_all_card = next(
             c for c in qs.rendered_cards if c.title_label.text() == "All-Tab Habit"
         )
@@ -114,7 +114,7 @@ class TestQtWidgetInteractions(QtAppTestCase):
         self.qapp.processEvents()
 
         self.assertTrue(self.quest_service.is_daily_quest_completed_on(dq_daily.id))
-        self.assertNotIn("ERROR //", self.app.toast.text)
+        self.assertNotEqual(self.app.toast.kind, "error")
         refreshed_daily_card = next(
             c for c in qs.rendered_cards if c.title_label.text() == "Daily-Tab Habit"
         )
@@ -133,7 +133,7 @@ class TestQtWidgetInteractions(QtAppTestCase):
         self.qapp.processEvents()
 
         self.assertTrue(self.quest_service.is_daily_quest_completed_on(dq_det.id))
-        self.assertNotIn("ERROR //", self.app.toast.text)
+        self.assertNotEqual(self.app.toast.kind, "error")
         completed_today_btns = _find_buttons(details, "COMPLETED TODAY")
         self.assertEqual(len(completed_today_btns), 1)
         self.assertFalse(completed_today_btns[0].isEnabled())

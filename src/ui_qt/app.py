@@ -308,13 +308,13 @@ class QtBadQuesterApp(QMainWindow):
         try:
             self.refresh_shell_status()
         except QuestServiceError as exc:
-            self.show_toast(f"External data reload error: {exc}", kind="error")
+            self.show_toast(str(exc), kind="error", title="Couldn’t reload your data")
             return
 
         if self.current_screen_name == "quest_form":
             self.show_toast(
-                "External data update detected — your unsaved form inputs were preserved.",
-                kind="level_up",
+                "The save file changed elsewhere. Your unsaved edits are still here.",
+                kind="info", title="Data updated",
                 duration_ms=5500,
             )
             return
@@ -348,13 +348,15 @@ class QtBadQuesterApp(QMainWindow):
             eyebrow=eyebrow,
         )
 
-    def _apply_action_outcome(self, outcome: ActionOutcome) -> None:
+    def _apply_action_outcome(self, outcome: ActionOutcome, *, kind: str | None = None) -> None:
         if outcome.sound is not None:
             self.sound_manager.play(outcome.sound)
         if outcome.toast is not None:
+            title, message = outcome.banner or (None, outcome.toast)
             self.show_toast(
-                outcome.toast,
-                kind=outcome.toast_kind,
+                message,
+                title=title,
+                kind=kind or outcome.toast_kind,
                 duration_ms=outcome.toast_duration_ms,
             )
 
@@ -382,17 +384,19 @@ class QtBadQuesterApp(QMainWindow):
     def check_startup_notifications(self) -> None:
         outcome = self._actions.startup_briefing()
         if outcome is not None:
-            self._apply_action_outcome(outcome)
+            self._apply_action_outcome(outcome, kind="info" if outcome.toast_kind == "level_up" else None)
 
     def show_toast(
         self,
         message: str,
         kind: str = "success",
         duration_ms: int = 4500,
+        *,
+        title: str | None = None,
     ) -> None:
         if kind == "error":
             self.sound_manager.play("error")
-        self.toast.show_toast(message, kind=kind, duration_ms=duration_ms)
+        self.toast.show_toast(message, kind=kind, duration_ms=duration_ms, title=title)
 
     def hide_toast(self) -> None:
         self.toast.hide_toast()

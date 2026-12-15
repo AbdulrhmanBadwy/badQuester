@@ -27,6 +27,8 @@ class ActionOutcome:
     toast_kind: str = "success"  # "success" | "level_up" | "error"
     sound: str | None = None
     toast_duration_ms: int = 4500
+    # Two-part copy for shells that support a separate heading and detail.
+    banner: tuple[str, str] | None = None
 
 
 class QuestActions:
@@ -47,6 +49,7 @@ class QuestActions:
     def _build_completion_outcome(
         self,
         base_msg: str,
+        banner: tuple[str, str],
         prev_xp: int,
         new_unlock_ids: list[str],
         default_sound: str = "quest_complete",
@@ -64,6 +67,7 @@ class QuestActions:
             sound = default_sound
 
         unlock_suffix = ""
+        heading, detail = banner
         if new_unlock_ids and player.notify_xp_milestone:
             titles = [
                 ACHIEVEMENT_BY_ID[aid].title
@@ -72,11 +76,13 @@ class QuestActions:
             ]
             if titles:
                 unlock_suffix = f" · BADGE UNLOCKED: {', '.join(titles)}!"
+                detail += f"\n{'Badge' if len(titles) == 1 else 'Badges'} unlocked · {', '.join(titles)}"
 
         if transition.leveled_up and player.notify_xp_milestone:
             return ActionOutcome(
                 ok=True,
                 toast=f"{base_msg} — Reached LEVEL {transition.new_level}!{unlock_suffix}",
+                banner=(f"Level {transition.new_level} reached", f"{heading} · {detail}"),
                 toast_kind="level_up",
                 sound=sound,
             )
@@ -84,12 +90,14 @@ class QuestActions:
             return ActionOutcome(
                 ok=True,
                 toast=f"{base_msg}{unlock_suffix}",
+                banner=(heading, detail),
                 toast_kind="level_up",
                 sound=sound,
             )
         return ActionOutcome(
             ok=True,
             toast=base_msg,
+            banner=banner,
             toast_kind="success",
             sound=sound,
         )
@@ -105,6 +113,7 @@ class QuestActions:
             xp_display = net_quest_xp if quest_before.subtasks else record.xp_awarded
             return self._build_completion_outcome(
                 base_msg=f"Quest '{record.title}' completed! +{xp_display} XP awarded",
+                banner=("Quest completed", f"{record.title} · +{xp_display} XP"),
                 prev_xp=prev_xp,
                 new_unlock_ids=[u.achievement_id for u in new_unlocks],
             )
@@ -127,6 +136,7 @@ class QuestActions:
             if delta >= 0 and st.is_completed:
                 if auto_completed:
                     return self._build_completion_outcome(
+                        banner=("All subtasks complete", f"{quest.title} · +{delta} XP · {quest.xp_reward} XP total"),
                         base_msg=(
                             f"All subtasks complete — Quest '{quest.title}' completed! "
                             f"+{delta} XP (+{quest.xp_reward} XP total)"
@@ -137,6 +147,7 @@ class QuestActions:
                     )
                 return self._build_completion_outcome(
                     base_msg=f"Subtask '{st_toast_title}' checked off! +{delta} XP",
+                    banner=("Subtask completed", f"{st_toast_title} · +{delta} XP"),
                     prev_xp=prev_xp,
                     new_unlock_ids=[u.achievement_id for u in new_unlocks],
                     default_sound="subtask_complete",
@@ -144,6 +155,7 @@ class QuestActions:
             return ActionOutcome(
                 ok=True,
                 toast=f"Subtask '{st_toast_title}' marked pending ({delta} XP).",
+                banner=("Subtask reopened", f"{st_toast_title} · {delta} XP"),
                 toast_kind="success",
                 sound="click",
             )
@@ -162,6 +174,7 @@ class QuestActions:
                     f"Daily quest '{dq.title}' completed for today! "
                     f"+{record.xp_awarded} XP awarded"
                 ),
+                banner=("Daily quest completed", f"{dq.title} · +{record.xp_awarded} XP today"),
                 prev_xp=prev_xp,
                 new_unlock_ids=[u.achievement_id for u in new_unlocks],
             )
@@ -178,6 +191,7 @@ class QuestActions:
             active_total = summary.active_normal_quests_count
             overdue = summary.overdue_quests_count
             due_soon = summary.due_soon_quests_count
+            active = f"{active_total} active quest{'s' if active_total != 1 else ''}"
             if overdue > 0:
                 return ActionOutcome(
                     ok=True,
@@ -187,6 +201,7 @@ class QuestActions:
                     ),
                     toast_kind="error",
                     toast_duration_ms=6500,
+                    banner=("Daily briefing", f"{active} · {overdue} overdue"),
                 )
             if due_soon > 0:
                 return ActionOutcome(
@@ -197,6 +212,7 @@ class QuestActions:
                     ),
                     toast_kind="level_up",
                     toast_duration_ms=6000,
+                    banner=("Daily briefing", f"{active} · {due_soon} due within 24 hours"),
                 )
         except QuestServiceError:
             return None
