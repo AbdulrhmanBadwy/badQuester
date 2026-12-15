@@ -42,72 +42,25 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $imgBase = "https://raw.githubusercontent.com/${{ github.repository }}/$tag/docs/releases/v3.0.0"
           $installer = Get-ChildItem "dist\installer\badQuester-setup-*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $installer) {
             throw "Installer artifact not found in dist\installer."
           }
 
           $notes = @"
-          # badQuester $tag — PySide6 Desktop UI, Performance & Neo-Brutalist Installer
+          # badQuester $tag — Interactive Timeline & Calendar
 
-          **badQuester $tag** migrates the desktop frontend from Tkinter to **PySide6 (Qt 6)** while keeping ``data.json`` schema v2, all backend services, and the zero-lag persistent WinMM audio engine **100% untouched**.
-
-          ---
-
-          ## Visual Highlights — What Changed
-
-          ### 1. Live Archival Cream & High-Contrast Paper Themes (Bundled Stitch Fonts)
-          Direct ``QPainter`` 2px ``#0A0A0A`` borders, crisp 4px/2px hard offset shadows, bundled OFL typography (``Space Grotesk``, ``Plus Jakarta Sans``, ``JetBrains Mono``), and instant live QSS theme switching with **0 screen rebuilds**.
-
-          ![Archival Cream & High-Contrast Paper Themes]($imgBase/01_dashboard_themes.png)
-
-          ### 2. Zero-Overflow Responsive My Quests (Grid & List Down to ``820x600``)
-          Redesigned stacked List cards (``<= 14`` child widgets), height-for-width wrapping badge strips, and zero-widget ``NeoFlowLayout`` keep every control crisp with zero right-edge clipping from desktop down to ``820x600``.
-
-          ![Responsive My Quests LIST & Narrow View]($imgBase/02_quests_responsive_list.png)
-
-          ### 3. Full 7-Screen Google Stitch Parity — Statistics & Achievements
-          Direct ``QPainter`` ``NeoBarChart`` telemetry (24px grid, 2px ink bars), 6 KPI tiles, and the 12-badge Achievements archive with live progress bars.
-
-          ![Statistics & Achievements Screens]($imgBase/03_statistics_and_achievements.png)
-
-          ### 4. Neo-Brutalist High-DPI Windows Setup Wizard & Taskbar Polish
-          14 deterministic 24-bpp BMP banners across 100%–250% DPI, Archival Cream Inno Setup theme (zero third-party skin DLLs), explicit Windows ``AppUserModelID`` (``AbdulrhmanBadwy.badQuester``) on both Start Menu and Desktop shortcuts, and ``QLocalServer`` single-instance focus restoration.
-
-          ![Neo-Brutalist Inno Setup Installer Showcase]($imgBase/04_themed_installer_showcase.png)
+          **badQuester $tag** adds an interactive timeline and calendar for planning and managing quest schedules.
 
           ---
 
-          ## Performance Benchmarks (Tkinter v2.2 vs PySide6 $tag)
-
-          Measured head-to-head on Windows 11 with an identical 200-quest fixture:
-
-          ![Latency Benchmarks — Tkinter v2.2 vs PySide6 v3.0.0]($imgBase/05_perf_latency_chart.png)
-
-          ![Architecture, Widget/HWND & Packaging Efficiency]($imgBase/06_perf_architecture_chart.png)
-
-          | Benchmark | Tkinter v2.2 | PySide6 $tag | Improvement |
-          |---|---:|---:|---|
-          | **200-Quest Roster First Paint** | ``121.2 ms`` | **``51.0 ms``** | **2.4x faster** (progressive streaming) |
-          | **Live Cream -> Paper Theme Switch** | ``306.2 ms`` | **``148.4 ms``** | **2.1x faster** (**0** screen rebuilds) |
-          | **Repeat Cached Screen Switch** | ``0.27 ms`` | **``0.07 ms``** | **3.9x faster** (O(1) storage token) |
-          | **Widgets per ``QuestCard``** | ``35`` widgets | **``12`` widgets** | **-66%** widget overhead |
-          | **Child Win32 HWNDs per ``QuestCard``** | ``36`` HWNDs | **``0`` child HWNDs** | **100% eliminated** |
-          | **Frozen Warm Launch (all 7 screens)** | ``--onefile`` extract | **``468 ms``** (``--onedir``) | Instant startup |
-          | **Bundle / Setup Installer Size** | — | **``85.22 MB`` / ``28.69 MB``** | **0** leaked unused Qt DLLs |
-          | **Automated Test Suite** | ``57`` tests | **``111`` tests** | **+95%** coverage |
-
-          ---
-
-          ## Architectural Flexibility & Upgrade Safety
-          - **Framework-Agnostic Core (``src/ui_shared/``):** Design tokens, formatting, layout breakpoints, cache tokens, ``QuestActions``, chart specs, and WinMM audio are decoupled from Qt/Tk and guarded by ``test_strict_architecture_layer_isolation``.
-          - **MCP-Ready Live Reload:** ``QFileSystemWatcher`` monitors ``data.json`` and its directory (surviving atomic ``os.replace`` writes) to live-refresh external edits without wiping unsaved Quest Form inputs.
-          - **Seamless In-Place Upgrades (``v1.x / v2.x -> $tag``):** Installing ``$($installer.Name)`` automatically closes any running instance via ``AppMutex``, migrates cleanly to ``--onedir``, and preserves ``%APPDATA%\badQuester\data.json`` with zero data loss. (``--ui tk`` remains temporarily available as a fallback during v3.0.0.)
-
-          ## Next on the Roadmap
-          - **Timeline & Calendar View:** Interactive calendar and visual timeline for multi-day quests, deadlines, and daily check-in history.
-          - **Local MCP Server:** File-locked local MCP server for AI assistants with instant desktop live reload.
+          ## What’s New
+          - **Month, Week, Day, and Gantt views** for scheduled quests and completed quest history, with date navigation and category filters.
+          - **Quick scheduling and quest previews** from the calendar, including direct navigation to quest details.
+          - **Drag to reschedule and resize Gantt bars** to adjust quest dates and durations.
+          - **Saturday-start calendar weeks** and improved responsive behavior across the desktop UI.
+          - **Archive inactive daily quests** without removing their saved completion history.
+          - **No data-schema migration required:** existing saves remain compatible.
 
           ## Upgrade Instructions
           Download and run ``$($installer.Name)`` below. Your existing quests, XP, achievements, history, and streaks are preserved automatically.
