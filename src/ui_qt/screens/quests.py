@@ -401,13 +401,18 @@ class QuestsScreen(BaseScreen):
         self.app.mark_screen_clean(self.SCREEN_KEY)
 
     def _on_tab_selected(self, key: str) -> None:
+        if key == self.active_tab:
+            return
         self.active_tab = key
         self._sync_filter_controls()
         self._render_list()
         self.app.mark_screen_clean(self.SCREEN_KEY)
 
     def _on_view_mode_selected(self, mode: str) -> None:
-        self.view_mode = "list" if mode == "list" else "grid"
+        target = "list" if mode == "list" else "grid"
+        if target == self.view_mode:
+            return
+        self.view_mode = target
         self._grid_columns = quests_grid_columns(self.scroll.viewport_width(), self.view_mode)
         self._render_list()
         self.app.mark_screen_clean(self.SCREEN_KEY)

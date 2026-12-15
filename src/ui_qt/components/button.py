@@ -58,7 +58,10 @@ class NeoButton(QAbstractButton):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
 
         if command is not None:
-            self.clicked.connect(command)
+            # QAbstractButton.clicked emits a bool (`checked=False`); swallow it so
+            # lambdas with default-arg captures (e.g. `lambda q_id=qid: ...`) never
+            # have their first parameter overwritten with False.
+            self.clicked.connect(lambda _checked=False, cb=command: cb())
 
     @property
     def variant(self) -> str:

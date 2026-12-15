@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
@@ -37,6 +37,8 @@ class _DismissLabel(QLabel):
 
 class NeoToast(QWidget):
     """Inline 2px-bordered Neo-Brutalist toast bar matching Tk's notification banner."""
+
+    dismissed = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -94,7 +96,10 @@ class NeoToast(QWidget):
 
     def hide_toast(self) -> None:
         self._timer.stop()
+        was_visible = self.isVisible()
         self.setVisible(False)
+        if was_visible:
+            self.dismissed.emit()
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event

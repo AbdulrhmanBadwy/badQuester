@@ -153,6 +153,7 @@ class QtBadQuesterApp(QMainWindow):
         toast_wrap_layout.setContentsMargins(24, 14, 24, 0)
         toast_wrap_layout.setSpacing(0)
         self.toast = NeoToast(toast_wrap)
+        self.toast.dismissed.connect(lambda: self._toast_wrap.setVisible(False))
         toast_wrap_layout.addWidget(self.toast)
         toast_wrap.setVisible(False)
         self._toast_wrap = toast_wrap

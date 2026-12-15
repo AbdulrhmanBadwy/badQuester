@@ -385,7 +385,7 @@ class QuestFormScreen(BaseScreen):
         cat_idx = self.category_combo.findText(self._category_value)
         if cat_idx >= 0:
             self.category_combo.setCurrentIndex(cat_idx)
-        self.category_combo.currentTextChanged.connect(lambda _t: play_ui_sound("click"))
+        self.category_combo.currentTextChanged.connect(self._on_category_changed)
         cat_col.addWidget(cat_lbl)
         cat_col.addWidget(self.category_combo)
 
@@ -521,9 +521,7 @@ class QuestFormScreen(BaseScreen):
             NeoButton(
                 "TODAY",
                 sec3,
-                command=lambda: self.start_date_edit.setText(date.today().isoformat())
-                if self.start_date_edit
-                else None,
+                command=lambda: self._set_start_date(date.today().isoformat()),
                 variant="secondary",
                 padx=8,
                 pady=3,
@@ -533,7 +531,7 @@ class QuestFormScreen(BaseScreen):
             NeoButton(
                 "CLEAR",
                 sec3,
-                command=lambda: self.start_date_edit.setText("") if self.start_date_edit else None,
+                command=lambda: self._set_start_date(""),
                 variant="secondary",
                 padx=8,
                 pady=3,
@@ -560,11 +558,9 @@ class QuestFormScreen(BaseScreen):
                 NeoButton(
                     lbl,
                     sec3,
-                    command=lambda dd=delta_days: self.deadline_edit.setText(
+                    command=lambda dd=delta_days: self._set_deadline(
                         (date.today() + timedelta(days=dd)).isoformat()
-                    )
-                    if self.deadline_edit
-                    else None,
+                    ),
                     variant="secondary",
                     padx=8,
                     pady=3,
@@ -574,7 +570,7 @@ class QuestFormScreen(BaseScreen):
             NeoButton(
                 "CLEAR",
                 sec3,
-                command=lambda: self.deadline_edit.setText("") if self.deadline_edit else None,
+                command=lambda: self._set_deadline(""),
                 variant="secondary",
                 padx=8,
                 pady=3,
@@ -769,9 +765,26 @@ class QuestFormScreen(BaseScreen):
         self._sync_subtask_values_from_widgets()
         self._update_xp_preview()
 
+    def _set_start_date(self, value: str) -> None:
+        self._start_date_value = value
+        if self.start_date_edit is not None:
+            self.start_date_edit.setText(value)
+
+    def _set_deadline(self, value: str) -> None:
+        self._deadline_value = value
+        if self.deadline_edit is not None:
+            self.deadline_edit.setText(value)
+
+    def _on_category_changed(self, new_cat: str) -> None:
+        self._category_value = new_cat
+        play_ui_sound("click")
+
     def _on_type_changed(self, new_type: str) -> None:
+        resolved = "Daily" if new_type == "Daily" else "Normal"
+        if resolved == self.quest_type:
+            return
         self._snapshot_form_values()
-        self.quest_type = "Daily" if new_type == "Daily" else "Normal"
+        self.quest_type = resolved
         self._render_form()
 
     def _on_difficulty_changed(self, new_diff: str) -> None:
@@ -827,11 +840,15 @@ class QuestFormScreen(BaseScreen):
         if self.description_edit is not None:
             self.description_edit.setPlainText("")
         if self.category_combo is not None:
+            self.category_combo.blockSignals(True)
             self.category_combo.setCurrentIndex(0)
+            self.category_combo.blockSignals(False)
         if self.difficulty_combo is not None:
             idx = self.difficulty_combo.findText("Medium")
             if idx >= 0:
+                self.difficulty_combo.blockSignals(True)
                 self.difficulty_combo.setCurrentIndex(idx)
+                self.difficulty_combo.blockSignals(False)
         if self.start_date_edit is not None:
             self.start_date_edit.setText("")
         if self.deadline_edit is not None:

@@ -37,15 +37,15 @@ def _neo_standard_menu(widget: QLineEdit | QPlainTextEdit) -> QMenu:
 
     cut_act = menu.addAction("CUT")
     cut_act.setEnabled(editable and has_sel)
-    cut_act.triggered.connect(widget.cut)
+    cut_act.triggered.connect(lambda _checked=False, w=widget: w.cut())
 
     copy_act = menu.addAction("COPY")
     copy_act.setEnabled(has_sel)
-    copy_act.triggered.connect(widget.copy)
+    copy_act.triggered.connect(lambda _checked=False, w=widget: w.copy())
 
     paste_act = menu.addAction("PASTE")
     paste_act.setEnabled(editable)
-    paste_act.triggered.connect(widget.paste)
+    paste_act.triggered.connect(lambda _checked=False, w=widget: w.paste())
 
     menu.addSeparator()
 
@@ -56,7 +56,7 @@ def _neo_standard_menu(widget: QLineEdit | QPlainTextEdit) -> QMenu:
         else len(widget.toPlainText())
     )
     select_all_act.setEnabled(text_len > 0)
-    select_all_act.triggered.connect(widget.selectAll)
+    select_all_act.triggered.connect(lambda _checked=False, w=widget: w.selectAll())
     return menu
 
 
