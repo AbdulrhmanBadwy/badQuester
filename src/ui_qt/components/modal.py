@@ -7,13 +7,14 @@ from PySide6.QtGui import QColor, QKeySequence, QPainter, QPaintEvent, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from src.ui_qt.components.button import NeoButton
+from src.ui_qt.components.card_dialog import FocusOverlay
 from src.ui_qt.components.eyebrow import NeoEyebrow
 from src.ui_qt.components.neo_card import NeoCard
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.tokens import BORDER_WIDTH, CARD_BG, CARD_SHADOW_OFFSET, ERROR_RED, INK
 
 
-class NeoModal(QWidget):
+class NeoModal(FocusOverlay):
     """In-window Neo-Brutalist confirmation modal matching Stitch Delete/Reset overlays."""
 
     def __init__(self, parent: QWidget) -> None:
@@ -86,6 +87,7 @@ class NeoModal(QWidget):
             "CONFIRM",
             self.card,
             command=self.confirm,
+            click_sound=None,
             variant="destructive",
             padx=18,
             pady=8,
@@ -159,10 +161,13 @@ class NeoModal(QWidget):
         )
         loop = QEventLoop(self)
         self._loop = loop
-        loop.exec()
-        if self._loop is loop:
-            self._loop = None
-        return self._result
+        try:
+            loop.exec()
+            return self._result
+        finally:
+            if self._loop is loop:
+                self._loop = None
+            loop.deleteLater()
 
     def confirm(self) -> None:
         self._resolve(True)

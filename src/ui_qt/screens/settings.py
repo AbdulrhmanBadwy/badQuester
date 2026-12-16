@@ -330,6 +330,7 @@ class SettingsScreen(BaseScreen):
             "SAVE PROFILE ->",
             prof_card,
             command=self._handle_save_profile,
+            click_sound=None,
             variant="primary",
             padx=16,
             pady=8,
@@ -449,6 +450,7 @@ class SettingsScreen(BaseScreen):
             "TEST SOUND",
             snd_row,
             command=self._handle_test_sound,
+            click_sound=None,
             variant="yellow_hover",
             padx=10,
             pady=4,
@@ -597,6 +599,7 @@ class SettingsScreen(BaseScreen):
             "EXPORT DATA",
             export_box,
             command=self._handle_export_data,
+            click_sound=None,
             variant="yellow_hover",
             padx=16,
             pady=8,
@@ -635,6 +638,7 @@ class SettingsScreen(BaseScreen):
             "RESET PROGRESS",
             reset_box,
             command=self._handle_reset_progress,
+            click_sound=None,
             variant="destructive",
             padx=16,
             pady=8,
@@ -755,9 +759,9 @@ class SettingsScreen(BaseScreen):
         self._handle_save_profile()
 
     def _handle_theme_change(self, mode: str) -> None:
-        play_ui_sound("click")
         try:
             self.app.quest_service.update_preferences(theme_preference=mode)
+            play_ui_sound("click")
             self.app.apply_theme_preference(mode)
             label = "High-Contrast Paper" if mode == "paper" else "Archival Cream"
             self.app.show_toast(label, title="Theme applied")
@@ -797,12 +801,8 @@ class SettingsScreen(BaseScreen):
             )
             return
         slot_label, slot_key = self._selected_preview_sound()
-        if not (
-            slot_key == "click"
-            and self.app.sound_manager.was_just_played("click", within_seconds=0.05)
-        ):
-            self.app.sound_manager.reset_priority_lock()
-            self.app.sound_manager.play(slot_key)
+        self.app.sound_manager.reset_priority_lock()
+        self.app.sound_manager.play(slot_key)
         self.app.show_toast(slot_label, title="Sound preview", kind="info")
 
     def _handle_monthly_archive_toggle(self, value: bool) -> None:

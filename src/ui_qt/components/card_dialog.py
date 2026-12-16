@@ -9,7 +9,24 @@ from src.ui_qt.components.neo_card import NeoCard
 from src.ui_shared.tokens import BORDER_WIDTH, GUTTER_MD, INK
 
 
-class CardDialog(QWidget):
+class FocusOverlay(QWidget):
+    def focusNextPrevChild(self, next: bool) -> bool:
+        # The overlay shares a window with the sidebar. Keep Tab inside the card.
+        current = self.focusWidget() or QApplication.focusWidget()
+        if current and self.isAncestorOf(current):
+            target = current
+            while True:
+                target = target.nextInFocusChain() if next else target.previousInFocusChain()
+                if target is current:
+                    return True
+                if (self.isAncestorOf(target) and target.isVisible() and target.isEnabled()
+                        and target.focusPolicy() & Qt.FocusPolicy.TabFocus):
+                    target.setFocus(Qt.FocusReason.TabFocusReason)
+                    return True
+        return super().focusNextPrevChild(next)
+
+
+class CardDialog(FocusOverlay):
     finished = Signal()
 
     def __init__(self, parent: QWidget, heading: str) -> None:
@@ -52,21 +69,6 @@ class CardDialog(QWidget):
         self.show()
         self.raise_()
         self.initial_focus.setFocus()
-
-    def focusNextPrevChild(self, next: bool) -> bool:
-        # The overlay shares a window with the sidebar. Keep Tab inside the card.
-        current = QApplication.focusWidget()
-        if current and self.isAncestorOf(current):
-            target = current
-            while True:
-                target = target.nextInFocusChain() if next else target.previousInFocusChain()
-                if target is current:
-                    return True
-                if (self.isAncestorOf(target) and target.isVisible() and target.isEnabled()
-                        and target.focusPolicy() & Qt.FocusPolicy.TabFocus):
-                    target.setFocus(Qt.FocusReason.TabFocusReason)
-                    return True
-        return super().focusNextPrevChild(next)
 
     def reject(self) -> None:
         self.close()

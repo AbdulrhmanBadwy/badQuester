@@ -481,6 +481,7 @@ class QtBadQuesterApp(QMainWindow):
         self._briefing_timer.start(250 if self.toast.isHidden() else 8000)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        self._midnight.stop()
         self._briefing_timer.stop()
         # Adjustment 3b: cancel any open NeoModal and exit its local QEventLoop cleanly first
         if self._modal is not None and self._modal.is_open:

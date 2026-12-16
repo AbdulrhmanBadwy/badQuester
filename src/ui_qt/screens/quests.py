@@ -702,11 +702,12 @@ class QuestsScreen(BaseScreen):
                     "destructive",
                     lambda q_id=qid, q_title=quest.title: self._handle_delete_normal(q_id, q_title),
                     True,
+                    None,
                 ),
             ]
         else:
             actions = [
-                ("COMPLETE", "primary", lambda q_id=qid: self._handle_complete_normal(q_id), True),
+                ("COMPLETE", "primary", lambda q_id=qid: self._handle_complete_normal(q_id), True, None),
                 (
                     "OPEN ->",
                     "secondary",
@@ -733,6 +734,7 @@ class QuestsScreen(BaseScreen):
                     "destructive",
                     lambda q_id=qid, q_title=quest.title: self._handle_delete_normal(q_id, q_title),
                     True,
+                    None,
                 ),
             ]
 
@@ -817,6 +819,7 @@ class QuestsScreen(BaseScreen):
                     "destructive",
                     lambda d_id=dq_id, d_title=dq.title: self._handle_deactivate_daily(d_id, d_title),
                     True,
+                    None,
                 ),
             ]
         else:
@@ -825,7 +828,7 @@ class QuestsScreen(BaseScreen):
             prog_pct = 0.0
             prog_lbl = "0% TODAY"
             actions = [
-                ("COMPLETE", "primary", lambda d_id=dq_id: self._handle_complete_daily(d_id), True),
+                ("COMPLETE", "primary", lambda d_id=dq_id: self._handle_complete_daily(d_id), True, None),
                 (
                     "OPEN ->",
                     "secondary",
@@ -851,6 +854,7 @@ class QuestsScreen(BaseScreen):
                     "destructive",
                     lambda d_id=dq_id, d_title=dq.title: self._handle_deactivate_daily(d_id, d_title),
                     True,
+                    None,
                 ),
             ]
 

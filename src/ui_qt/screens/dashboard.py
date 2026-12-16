@@ -570,7 +570,7 @@ class DashboardScreen(BaseScreen):
                         return_to="dashboard",
                     ),
                     actions=[
-                        ("COMPLETE", "success", lambda q_id=qid: self._complete_normal(q_id), True),
+                        ("COMPLETE", "success", lambda q_id=qid: self._complete_normal(q_id), True, None),
                         (
                             "INSPECT ->",
                             "primary",
@@ -699,6 +699,7 @@ class DashboardScreen(BaseScreen):
                             f"COMPLETE +{dq.xp_reward}",
                             row,
                             command=lambda d_id=dq_id: self._complete_daily(d_id),
+                            click_sound=None,
                             variant="primary",
                             shadow_offset=4,
                             padx=8,

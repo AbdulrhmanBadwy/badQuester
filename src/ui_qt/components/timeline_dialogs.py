@@ -194,7 +194,10 @@ class QuestPreview(ScheduleDialog):
         if not entry.completed:
             row = QHBoxLayout()
             for name, variant in (("Edit", "secondary"), ("Complete", "success"), ("Delete", "destructive")):
-                row.addWidget(NeoButton(name, command=lambda n=name: self.choose(n), variant=variant))
+                row.addWidget(NeoButton(
+                    name, command=lambda n=name: self.choose(n), variant=variant,
+                    click_sound="click" if name == "Edit" else None,
+                ))
             self.body.addLayout(row)
         self.actions.addWidget(NeoButton("Close", command=self.reject, variant="secondary"))
         self.actions.addStretch()
