@@ -8,6 +8,23 @@ from tests.qt.harness import QtAppTestCase
 
 
 class TestQtSnapshotSafety(QtAppTestCase):
+    def test_duplicate_titles_keep_row_identity_after_insert_and_rename(self) -> None:
+        q = self.quest_service.create_quest("Read", "Reading", "Easy", subtask_titles=["A", "A"])
+        self.app.navigate("quest_form", mode="edit", quest_id=q.id)
+        form = self.app.screens["quest_form"]
+        form.add_subtask_row("A", index=0)
+        form.remove_subtask_row(1)
+        form.subtask_inputs[1].setPlainText("Renamed")
+        other = QuestService(JsonManager(self.data_path))
+        _, done, xp = other.toggle_subtask(q.id, q.subtasks[1].id)
+        form._handle_save()
+        new, renamed = other.get_quest(q.id).subtasks
+        self.assertNotIn(new.id, [s.id for s in q.subtasks])
+        self.assertFalse(new.is_completed)
+        self.assertEqual((renamed.title, renamed.id), ("Renamed", done.id))
+        self.assertTrue(renamed.is_completed)
+        self.assertEqual((renamed.completed_at, renamed.xp_share), (done.completed_at, xp))
+
     def test_normal_edit_merges_and_keeps_conflicting_draft(self) -> None:
         q = self.quest_service.create_quest("Read", "Reading", "Easy")
         other = QuestService(JsonManager(self.data_path))

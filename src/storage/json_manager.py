@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from hashlib import blake2b
@@ -10,7 +11,13 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import Any
+from tempfile import NamedTemporaryFile
+from typing import Any, Iterator
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 from src.models.achievement import AchievementUnlockRecord
 from src.models.daily_quest import DailyCompletionRecord, DailyQuest
@@ -89,6 +96,28 @@ class AppData:
         }
 
 
+@contextmanager
+def _writer_lock(target: Path) -> Iterator[None]:
+    # Keep the sidecar in place so waiters always lock the same file across replaces.
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.with_name(f".{target.name}.lock").open("a+b") as lock:
+            if os.name == "nt":
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                if os.name == "nt":
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    fcntl.flock(lock, fcntl.LOCK_UN)
+    except OSError as exc:
+        raise StorageError(f"Unable to lock '{target}': {exc}") from exc
+
+
 class JsonManager:
     """Sole storage manager responsible for loading, validating, and saving data.json."""
 
@@ -146,8 +175,11 @@ class JsonManager:
         if self.file_path.exists():
             return False
         default_data = AppData.create_default(player_name=player_name, now=now)
-        self.save(default_data)
-        return True
+        with _writer_lock(self.file_path):
+            if self.file_path.exists():
+                return False
+            self._save_locked(default_data)
+            return True
 
     def load(self) -> AppData:
         """Load and validate data.json, creating an initial file if missing.
@@ -155,9 +187,7 @@ class JsonManager:
         Never overwrites an existing corrupted or invalid file.
         """
         if not self.file_path.exists():
-            default_data = AppData.create_default()
-            self.save(default_data)
-            return default_data
+            self.initialize_if_missing()
 
         raw_text, digest = self._read_snapshot()
         if digest == self._cached_digest and self._cached_data is not None:
@@ -188,6 +218,10 @@ class JsonManager:
 
     def save(self, data: AppData | dict[str, Any]) -> None:
         """Validate data and atomically persist it to data.json in UTF-8."""
+        with _writer_lock(self.file_path):
+            self._save_locked(data)
+
+    def _save_locked(self, data: AppData | dict[str, Any]) -> None:
         payload = data.to_dict() if isinstance(data, AppData) else data
         validated = self.validate_dict(payload)
         serialized = json.dumps(validated.to_dict(), indent=2, ensure_ascii=False) + "\n"
@@ -207,7 +241,8 @@ class JsonManager:
         current_data = self.load()
         dest_path = Path(destination)
         serialized = json.dumps(current_data.to_dict(), indent=2, ensure_ascii=False) + "\n"
-        self._atomic_write(dest_path, serialized)
+        with _writer_lock(dest_path):
+            self._atomic_write(dest_path, serialized)
         return dest_path
 
     def reset(
@@ -397,15 +432,19 @@ class JsonManager:
                 f"Unable to create directory '{target_path.parent}': {exc}"
             ) from exc
 
-        tmp_path = target_path.with_name(f".{target_path.name}.tmp")
+        tmp_path = None
         try:
-            with tmp_path.open("w", encoding="utf-8", newline="\n") as handle:
+            with NamedTemporaryFile(
+                mode="w", encoding="utf-8", newline="\n", delete=False,
+                dir=target_path.parent, prefix=f".{target_path.name}.", suffix=".tmp",
+            ) as handle:
+                tmp_path = Path(handle.name)
                 handle.write(content)
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(tmp_path, target_path)
         except OSError as exc:
-            if tmp_path.exists():
+            if tmp_path is not None:
                 try:
                     tmp_path.unlink()
                 except OSError:

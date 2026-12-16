@@ -58,6 +58,7 @@ class QuestFormScreen(tk.Frame):
         self.start_date_var = tk.StringVar(value="")
         self.deadline_var = tk.StringVar(value="")
         self.subtask_vars: list[tk.StringVar] = []
+        self._subtask_ids: list[str | None] = []
 
         self.scroll = ScrollableFrame(self, bg=bg, padding=28)
         self.scroll.pack(fill="both", expand=True)
@@ -103,6 +104,8 @@ class QuestFormScreen(tk.Frame):
         self.start_date_var.set("")
         self.deadline_var.set("")
         self.subtask_vars = []
+        self._subtask_ids = []
+        self._original = None
 
         if self.mode == "edit" and self.quest_id is not None:
             try:
@@ -114,6 +117,8 @@ class QuestFormScreen(tk.Frame):
                     self.start_date_var.set(quest.start_date or "")
                     self.deadline_var.set(quest.deadline or "")
                     self.subtask_vars = [tk.StringVar(value=st.title) for st in quest.subtasks]
+                    self._subtask_ids = [st.id for st in quest.subtasks]
+                    self._original = quest
                     initial_description = quest.description
                 else:
                     dq = self.app.quest_service.get_daily_quest(self.quest_id)
@@ -677,6 +682,7 @@ class QuestFormScreen(tk.Frame):
         else:
             target_idx = max(0, index)
             self.subtask_vars.insert(target_idx, var)
+        self._subtask_ids.insert(target_idx, None)
         self._rebuild_subtask_rows()
         self._update_xp_preview()
         if focus and 0 <= target_idx < len(self._subtask_inputs):
@@ -689,6 +695,7 @@ class QuestFormScreen(tk.Frame):
         self._sync_all_subtask_inputs()
         if 0 <= index < len(self.subtask_vars):
             del self.subtask_vars[index]
+            del self._subtask_ids[index]
             self._rebuild_subtask_rows()
             self._update_xp_preview()
 
@@ -978,6 +985,7 @@ class QuestFormScreen(tk.Frame):
         self.start_date_var.set("")
         self.deadline_var.set("")
         self.subtask_vars = []
+        self._subtask_ids = []
         if self.description_text is not None:
             self.description_text.delete("1.0", "end")
         if self.error_frame is not None:
@@ -1051,6 +1059,11 @@ class QuestFormScreen(tk.Frame):
                     )
                 else:
                     quest = self.app.quest_service.edit_quest(
+                        original=self._original,
+                        subtask_ids=[
+                            key for key, value in zip(self._subtask_ids, self.subtask_vars)
+                            if value.get().strip()
+                        ],
                         quest_id=self.quest_id,
                         title=title,
                         category=category,

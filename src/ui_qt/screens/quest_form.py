@@ -118,6 +118,7 @@ class QuestFormScreen(BaseScreen):
         self._start_date_value: str = ""
         self._deadline_value: str = ""
         self._subtask_values: list[str] = []
+        self._subtask_ids: list[str | None] = []
         self._compact_cls: bool = False
 
         self.error_panel: _BorderedBox | None = None
@@ -187,6 +188,7 @@ class QuestFormScreen(BaseScreen):
         self._start_date_value = ""
         self._deadline_value = ""
         self._subtask_values = []
+        self._subtask_ids = []
 
         if self.mode == "edit" and self.quest_id is not None:
             try:
@@ -199,6 +201,7 @@ class QuestFormScreen(BaseScreen):
                     self._start_date_value = quest.start_date or ""
                     self._deadline_value = quest.deadline or ""
                     self._subtask_values = [st.title for st in quest.subtasks]
+                    self._subtask_ids = [st.id for st in quest.subtasks]
                     self._description_value = quest.description
                 else:
                     dq = self.app.quest_service.get_daily_quest(self.quest_id)
@@ -676,6 +679,7 @@ class QuestFormScreen(BaseScreen):
         else:
             target_idx = max(0, index)
             self._subtask_values.insert(target_idx, title)
+        self._subtask_ids.insert(target_idx, None)
 
         self._rebuild_subtask_rows()
         self._update_xp_preview()
@@ -692,6 +696,7 @@ class QuestFormScreen(BaseScreen):
         self._sync_subtask_values_from_widgets()
         if 0 <= index < len(self._subtask_values):
             del self._subtask_values[index]
+            del self._subtask_ids[index]
             play_ui_sound("delete")
             self._rebuild_subtask_rows()
             self._update_xp_preview()
@@ -888,6 +893,7 @@ class QuestFormScreen(BaseScreen):
         self._start_date_value = ""
         self._deadline_value = ""
         self._subtask_values = []
+        self._subtask_ids = []
         if self.title_edit is not None:
             self.title_edit.setText("")
         if self.description_edit is not None:
@@ -975,6 +981,10 @@ class QuestFormScreen(BaseScreen):
                     )
                 else:
                     quest = self.app.quest_service.edit_quest(
+                        subtask_ids=[
+                            key for key, value in zip(self._subtask_ids, self._subtask_values)
+                            if value.strip()
+                        ],
                         original=self._original,
                         quest_id=self.quest_id,
                         title=title,
