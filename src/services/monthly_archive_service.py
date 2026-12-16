@@ -34,11 +34,13 @@ class MonthlyArchive:
 
 
 def _belongs_to_prior_month(quest: Quest, first: date) -> bool:
+    if datetime.fromisoformat(quest.created_at).date() >= first:
+        return False
     if quest.start_date and date.fromisoformat(quest.start_date) >= first:
         return False
     if quest.deadline:
         return date.fromisoformat(quest.deadline) < first
-    return datetime.fromisoformat(quest.created_at).date() < first
+    return True
 
 
 def plan_monthly_archive(data: AppData, today: date) -> MonthlyArchive | None:

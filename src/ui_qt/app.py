@@ -18,6 +18,7 @@ from src.services import (
     StreakService,
     XPService,
 )
+from src.services.statistics_service import DashboardSnapshot
 from src.ui_qt import screens
 from src.ui_qt.assets import load_icon
 from src.ui_qt.components import NeoModal, NeoToast, Sidebar, TopHeader
@@ -69,14 +70,10 @@ class QtBadQuesterApp(QMainWindow):
             statistics_service=self.statistics_service,
         )
 
-        sound_pref = True
-        initial_theme = "cream"
-        try:
-            initial_player = self.quest_service.get_player()
-            initial_theme = initial_player.theme_preference
-            sound_pref = initial_player.sound_enabled
-        except QuestServiceError:
-            initial_theme = "cream"
+        self._dashboard_key: tuple[tuple[int, int, int], date] | None = None
+        initial_player = self.dashboard_snapshot().player
+        initial_theme = initial_player.theme_preference
+        sound_pref = initial_player.sound_enabled
 
         self.sound_manager = SoundManager(enabled=sound_pref, audible=False)
         set_active_sound_manager(self.sound_manager)
@@ -129,7 +126,9 @@ class QtBadQuesterApp(QMainWindow):
             self._local_day = now.date()
             self._process_calendar_change(self._local_day, rollover=rollover)
 
-    def _process_calendar_change(self, today: date, *, rollover: bool = False) -> None:
+    def _process_calendar_change(
+        self, today: date, *, rollover: bool = False, defer_refresh: bool = False,
+    ) -> bool:
         """Refresh from the committed snapshot, leaving any open quest form intact."""
         archive = None
         if self._interactive:
@@ -141,7 +140,7 @@ class QtBadQuesterApp(QMainWindow):
             else:
                 self._archive_retry_pending = False
 
-        if rollover or archive is not None:
+        if not defer_refresh and (rollover or archive is not None):
             self.router.invalidate_all()
             try:
                 if self.current_screen_name == "quest_form":
@@ -150,7 +149,7 @@ class QtBadQuesterApp(QMainWindow):
                     self.refresh_current_screen()
             except QuestServiceError as exc:
                 self.show_toast(str(exc), kind="error", title="Couldn’t refresh your data")
-                return
+                return False
         if archive and archive.count:
             noun = "quest" if archive.count == 1 else "quests"
             self.show_toast(
@@ -159,6 +158,8 @@ class QtBadQuesterApp(QMainWindow):
                 title=f"Monthly cleanup · {today:%B %Y}",
                 duration_ms=5000,
             )
+
+        return archive is not None
 
     def event(self, event: QEvent) -> bool:
         if event.type() == QEvent.Type.WindowActivate and hasattr(self, "_midnight"):
@@ -301,10 +302,18 @@ class QtBadQuesterApp(QMainWindow):
             current.refresh()
             self.router.mark_clean(current_name)
 
+    def dashboard_snapshot(self) -> DashboardSnapshot:
+        key = (self.quest_service.get_state_token(), date.today())
+        if key != self._dashboard_key:
+            self._dashboard = self.statistics_service.dashboard_snapshot(key[1])
+            self._dashboard_key = key
+        return self._dashboard
+
     def refresh_shell_status(self) -> None:
-        player = self.quest_service.get_player()
-        progress = self.xp_service.get_level_progress()
-        streak = self.streak_service.get_streak_info()
+        snapshot = self.dashboard_snapshot()
+        player = snapshot.player
+        progress = snapshot.summary.level_progress
+        streak = snapshot.summary.streak
 
         now_hour = datetime.now().hour
         streak_at_risk = (
@@ -325,7 +334,8 @@ class QtBadQuesterApp(QMainWindow):
             total_xp=progress.total_xp,
             current_streak=streak.current_streak,
         )
-        state_tok = self.quest_service.get_state_token()
+        assert self._dashboard_key is not None
+        state_tok = self._dashboard_key[0]
         if state_tok != self._last_state_token:
             self.router.invalidate_all()
         self._last_state_token = state_tok
@@ -452,18 +462,22 @@ class QtBadQuesterApp(QMainWindow):
         """Run maintenance only on interactive launches, never during read-only smoke checks."""
         self._interactive = True
         self.sound_manager.set_audible(True)
-        self._process_calendar_change(date.today())
+        changed = self._process_calendar_change(date.today(), defer_refresh=True)
+        awards = []
         try:
             awards = self.achievement_service.evaluate_and_unlock()
-            if awards:
-                self.refresh_current_screen()
-                if self.quest_service.get_player().notify_xp_milestone and self.toast.kind != "error":
-                    if self.toast.isHidden():
-                        self.show_toast("", title="Achievements unlocked", kind="level_up")
-                    self.toast.show_medals(tuple(award.achievement_id for award in awards))
-                    self.sound_manager.play("achievement_unlock")
         except QuestServiceError as exc:
             self.show_toast(str(exc), kind="error", title="Couldn’t update achievements")
+        try:
+            if changed or awards:
+                self.refresh_current_screen()
+            if awards and self._dashboard.player.notify_xp_milestone and self.toast.kind != "error":
+                if self.toast.isHidden():
+                    self.show_toast("", title="Achievements unlocked", kind="level_up")
+                self.toast.show_medals(tuple(award.achievement_id for award in awards))
+                self.sound_manager.play("achievement_unlock")
+        except QuestServiceError as exc:
+            self.show_toast(str(exc), kind="error", title="Couldn’t refresh your data")
         self._briefing_timer.start(250 if self.toast.isHidden() else 8000)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802

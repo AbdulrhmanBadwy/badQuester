@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Callable, Sequence
 
 from src.models import (
     DIFFICULTY_XP,
@@ -59,7 +59,7 @@ class QuestService:
         self._storage: JsonManager = storage if storage is not None else JsonManager()
 
     def get_state_token(self) -> tuple[int, int, int]:
-        """Return an O(1) storage revision token so UI screens can skip redundant rebuilds."""
+        """Return the storage revision token so UI screens can skip redundant rebuilds."""
         return self._storage.get_state_token()
 
     def _load_data(self) -> AppData:
@@ -429,6 +429,28 @@ class QuestService:
             return updated
         raise QuestNotFoundError(f"Active normal quest {quest_id!r} was not found.")
 
+    @staticmethod
+    def _merge_edits(
+        original: Quest | DailyQuest, current: Quest | DailyQuest, edits: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Three-way merge the fields the editor actually owns."""
+        if original.id != current.id or original.created_at != current.created_at:
+            raise InvalidQuestOperationError("This quest was replaced. Reopen it before editing.")
+        for name, proposed in edits.items():
+            if name == "subtasks" and isinstance(original, Quest) and isinstance(current, Quest):
+                before = [item.title for item in original.subtasks]
+                latest = [item.title for item in current.subtasks]
+            else:
+                before, latest = getattr(original, name), getattr(current, name)
+            if proposed is _UNSET or proposed == before:
+                edits[name] = latest
+            elif latest != before and proposed != latest:
+                raise InvalidQuestOperationError(
+                    f"The {name.replace('_', ' ')} changed elsewhere. "
+                    "Copy your draft and reopen the quest to review the latest version."
+                )
+        return edits
+
     def edit_quest(
         self,
         quest_id: str,
@@ -439,6 +461,8 @@ class QuestService:
         start_date: str | None | object = _UNSET,
         deadline: str | None | object = _UNSET,
         subtask_titles: Sequence[str] | None | object = _UNSET,
+        *,
+        original: Quest | None = None,
     ) -> Quest:
         """Edit an active normal quest and recalculate XP (and subtask split XP) if changed."""
         data = self._load_data()
@@ -448,6 +472,18 @@ class QuestService:
 
         for index, existing in enumerate(data.quests):
             if existing.id == quest_id:
+                if original is not None:
+                    if existing.is_archived != original.is_archived:
+                        raise InvalidQuestOperationError("Archive status changed. Reopen the quest.")
+                    merged = self._merge_edits(original, existing, {
+                        "title": title, "category": category, "difficulty": difficulty,
+                        "description": description, "start_date": start_date,
+                        "deadline": deadline, "subtasks": subtask_titles,
+                    })
+                    title, category = merged["title"], merged["category"]
+                    difficulty, description = merged["difficulty"], merged["description"]
+                    start_date, deadline = merged["start_date"], merged["deadline"]
+                    subtask_titles = merged["subtasks"]
                 resolved_start = (
                     existing.start_date if start_date is _UNSET else start_date  # type: ignore[assignment]
                 )
@@ -510,6 +546,8 @@ class QuestService:
         quest_id: str,
         subtask_id: str,
         now: datetime | None = None,
+        *,
+        before_save: Callable[[AppData], None] | None = None,
     ) -> tuple[Quest, Subtask, int]:
         """Toggle a subtask's completion state and return (quest, subtask, signed_xp_delta)."""
         data = self._load_data()
@@ -537,6 +575,8 @@ class QuestService:
                                 )
                                 del data.quests[index]
                                 data.quest_history.append(snapshot)
+                        if before_save is not None and st.is_completed:
+                            before_save(data)
                         self._save_data(data)
                         return quest, st, delta
                 raise QuestNotFoundError(
@@ -598,14 +638,14 @@ class QuestService:
         for quest in data.quests:
             if quest.id == quest_or_record_id:
                 if not quest.is_archived:
-                    raise InvalidQuestOperationError(f"Quest {quest.id!r} is not archived.")
+                    return quest
                 quest.is_archived = False
                 self._save_data(data)
                 return quest
         for record in data.quest_history:
             if record.id == quest_or_record_id or record.quest_id == quest_or_record_id:
                 if not record.is_archived:
-                    raise InvalidQuestOperationError(f"Record {record.id!r} is not archived.")
+                    return record
                 record.is_archived = False
                 self._save_data(data)
                 return record
@@ -632,6 +672,8 @@ class QuestService:
         self,
         quest_id: str,
         now: datetime | None = None,
+        *,
+        before_save: Callable[[AppData], None] | None = None,
     ) -> QuestHistoryRecord:
         """Complete an active normal quest once, moving a snapshot into quest_history."""
         data = self._load_data()
@@ -654,6 +696,8 @@ class QuestService:
                 )
                 del data.quests[index]
                 data.quest_history.append(snapshot)
+                if before_save is not None:
+                    before_save(data)
                 self._save_data(data)
                 return snapshot
 
@@ -811,14 +855,10 @@ class QuestService:
         category: str,
         difficulty: str,
         description: str = "",
+        *,
+        original: DailyQuest | None = None,
     ) -> DailyQuest:
         """Edit an active daily quest without altering past completion records."""
-        clean_title, clean_cat, clean_diff, clean_desc, _, _ = self._validate_quest_fields(
-            title=title,
-            category=category,
-            difficulty=difficulty,
-            description=description,
-        )
         data = self._load_data()
 
         for index, existing in enumerate(data.daily_quests):
@@ -827,6 +867,10 @@ class QuestService:
                     raise InvalidQuestOperationError(
                         "Deactivated daily quests cannot be edited unless reactivated."
                     )
+                fields = dict(title=title, category=category, difficulty=difficulty, description=description)
+                if original is not None:
+                    fields = self._merge_edits(original, existing, fields)
+                clean_title, clean_cat, clean_diff, clean_desc, _, _ = self._validate_quest_fields(**fields)
                 updated = DailyQuest(
                     id=existing.id,
                     title=clean_title,
@@ -875,6 +919,8 @@ class QuestService:
         self,
         daily_quest_id: str,
         now: datetime | None = None,
+        *,
+        before_save: Callable[[AppData], None] | None = None,
     ) -> DailyCompletionRecord:
         """Complete an active daily quest once for the local calendar date of `now`."""
         data = self._load_data()
@@ -909,6 +955,8 @@ class QuestService:
             now=completion_dt,
         )
         data.daily_completions.append(record)
+        if before_save is not None:
+            before_save(data)
         self._save_data(data)
         return record
 

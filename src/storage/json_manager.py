@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass, field
 from datetime import datetime
+from hashlib import blake2b
 import json
 import os
 from pathlib import Path
@@ -54,6 +55,8 @@ class AppData:
     achievements: list[AchievementUnlockRecord] = field(default_factory=list)
     schema_version: int = SCHEMA_VERSION
     settings: dict[str, Any] = field(default_factory=dict)
+    # Local optimistic concurrency metadata, deliberately outside the JSON schema.
+    _origin: tuple[Path, bytes] | None = field(default=None, init=False, compare=False, repr=False)
 
     @classmethod
     def create_default(
@@ -92,25 +95,40 @@ class JsonManager:
     def __init__(self, file_path: Path | str | None = None) -> None:
         self.file_path: Path = Path(file_path) if file_path is not None else _default_data_file()
         self._write_revision: int = 0
-        self._cached_stat: tuple[int, int] | None = None
+        self._cached_digest: bytes | None = None
         self._cached_data: AppData | None = None
 
-    def _stat_signature(self) -> tuple[int, int] | None:
-        """Return (st_mtime_ns, st_size) if file_path is a regular file, else None."""
-        try:
-            st = self.file_path.stat()
-        except OSError:
-            return None
-        if self.file_path.is_dir():
-            return None
-        return (st.st_mtime_ns, st.st_size)
+    def _stat_signature(self) -> tuple[int, int, int]:
+        st = self.file_path.stat()
+        return st.st_ino, st.st_mtime_ns, st.st_size
+
+    @staticmethod
+    def _digest(text: str) -> bytes:
+        return blake2b(text.encode("utf-8"), digest_size=16).digest()
+
+    def _read_snapshot(self) -> tuple[str, bytes]:
+        """Bind a revision to the bytes read, even for timestamp-preserving edits."""
+        for _ in range(3):
+            try:
+                before = self._stat_signature()
+                text = self.file_path.read_text(encoding="utf-8")
+                if before == self._stat_signature():
+                    return text, self._digest(text)
+            except UnicodeDecodeError as exc:
+                raise CorruptedDataError(
+                    f"Data file '{self.file_path.name}' is not valid UTF-8 text."
+                ) from exc
+            except OSError as exc:
+                raise StorageError(f"Unable to read data file '{self.file_path}': {exc}") from exc
+        raise StorageError("The save file keeps changing. Please try again.")
 
     def get_state_token(self) -> tuple[int, int, int]:
-        """Return a fast O(1) revision token reflecting both internal saves and disk state."""
-        sig = self._stat_signature()
-        if sig is None:
-            return (self._write_revision, 0, 0)
-        return (self._write_revision, sig[0], sig[1])
+        """Include content identity so a preserved timestamp cannot mask an edit."""
+        try:
+            text, digest = self._read_snapshot()
+        except StorageError:
+            return self._write_revision, 0, 0
+        return self._write_revision, int.from_bytes(digest, "big"), len(text)
 
     def exists(self) -> bool:
         """Return True if the target JSON data file exists on disk."""
@@ -141,32 +159,12 @@ class JsonManager:
             self.save(default_data)
             return default_data
 
-        if self.file_path.is_dir():
-            self._cached_stat = None
-            self._cached_data = None
-            raise StorageError(f"Expected a JSON file but found a directory: {self.file_path}")
-
-        sig = self._stat_signature()
-        if sig is not None and sig == self._cached_stat and self._cached_data is not None:
+        raw_text, digest = self._read_snapshot()
+        if digest == self._cached_digest and self._cached_data is not None:
             return copy.deepcopy(self._cached_data)
 
-        try:
-            raw_text = self.file_path.read_text(encoding="utf-8")
-        except UnicodeDecodeError as exc:
-            self._cached_stat = None
-            self._cached_data = None
-            raise CorruptedDataError(
-                f"Data file '{self.file_path.name}' is not valid UTF-8 text."
-            ) from exc
-        except OSError as exc:
-            self._cached_stat = None
-            self._cached_data = None
-            raise StorageError(
-                f"Unable to read data file '{self.file_path}': {exc}"
-            ) from exc
-
         if not raw_text.strip():
-            self._cached_stat = None
+            self._cached_digest = None
             self._cached_data = None
             raise CorruptedDataError(
                 f"Data file '{self.file_path.name}' is empty or corrupted."
@@ -175,7 +173,7 @@ class JsonManager:
         try:
             raw_data = json.loads(raw_text)
         except json.JSONDecodeError as exc:
-            self._cached_stat = None
+            self._cached_digest = None
             self._cached_data = None
             raise CorruptedDataError(
                 f"Data file '{self.file_path.name}' contains invalid JSON "
@@ -183,7 +181,8 @@ class JsonManager:
             ) from exc
 
         validated = self.validate_dict(raw_data)
-        self._cached_stat = self._stat_signature()
+        validated._origin = (self.file_path, digest)
+        self._cached_digest = digest
         self._cached_data = copy.deepcopy(validated)
         return validated
 
@@ -192,9 +191,15 @@ class JsonManager:
         payload = data.to_dict() if isinstance(data, AppData) else data
         validated = self.validate_dict(payload)
         serialized = json.dumps(validated.to_dict(), indent=2, ensure_ascii=False) + "\n"
+        if isinstance(data, AppData) and data._origin and data._origin[0] == self.file_path:
+            if self._read_snapshot()[1] != data._origin[1]:
+                raise StorageError("The save file changed elsewhere. Reload and retry.")
         self._atomic_write(self.file_path, serialized)
         self._write_revision += 1
-        self._cached_stat = self._stat_signature()
+        self._cached_digest = self._digest(serialized)
+        validated._origin = (self.file_path, self._cached_digest)
+        if isinstance(data, AppData):
+            data._origin = validated._origin
         self._cached_data = copy.deepcopy(validated)
 
     def export(self, destination: Path | str) -> Path:

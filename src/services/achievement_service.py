@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Callable
 
 from src.models.achievement import (
     ACHIEVEMENT_CATALOG,
@@ -228,12 +229,34 @@ class AchievementService:
         now: datetime | None = None,
     ) -> list[AchievementUnlockRecord]:
         """Check all catalog achievements, persist newly met badges, and return new unlocks."""
-        from src.services.quest_service import QuestService, QuestServiceError
+        from src.services.quest_service import QuestServiceError
 
         try:
             data = self._storage.load()
         except StorageError as exc:
             raise QuestServiceError(str(exc)) from exc
+
+        newly_unlocked = self.unlock_in_snapshot(data, now)
+        if newly_unlocked:
+            try:
+                self._storage.save(data)
+            except StorageError as exc:
+                raise QuestServiceError(str(exc)) from exc
+
+        return newly_unlocked
+
+    def collect_awards(self, ids: list[str]) -> Callable[[AppData], None]:
+        """Join a quest mutation's single save and return its new IDs to the caller."""
+        def collect(data: AppData) -> None:
+            ids.extend(record.achievement_id for record in self.unlock_in_snapshot(data))
+
+        return collect
+
+    def unlock_in_snapshot(
+        self, data: AppData, now: datetime | None = None,
+    ) -> list[AchievementUnlockRecord]:
+        """Stage awards on the caller's snapshot without writing to disk."""
+        from src.services.quest_service import QuestService
 
         existing_ach_ids = {rec.achievement_id for rec in data.achievements}
         used_entity_ids = QuestService._collect_all_ids(data)
@@ -264,12 +287,6 @@ class AchievementService:
             if not unlocked_in_pass:
                 break
             metrics["level"] = XPService.calculate_progress_from_data(data).current_level
-
-        if newly_unlocked:
-            try:
-                self._storage.save(data)
-            except StorageError as exc:
-                raise QuestServiceError(str(exc)) from exc
 
         return newly_unlocked
 

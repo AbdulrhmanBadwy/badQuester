@@ -251,20 +251,15 @@ class DashboardScreen(BaseScreen):
         self._layout_mode = (prog_cols, ws_cols, aq_cols)
 
         today_date = date.today()
-        player = self.app.quest_service.get_player()
-        summary = self.app.statistics_service.get_statistics_summary(recent_limit=5)
-        ach_summary = (
-            summary.achievement_summary
-            if summary.achievement_summary is not None
-            else self.app.achievement_service.get_achievement_summary()
-        )
+        snapshot = self.app.dashboard_snapshot()
+        player, summary = snapshot.player, snapshot.summary
+        ach_summary = summary.achievement_summary
         active_quests = sorted(
-            self.app.quest_service.get_active_quests(),
-            key=lambda q: self._quest_urgency_sort_key(q, today_date),
+            snapshot.active, key=lambda q: self._quest_urgency_sort_key(q, today_date),
         )
-        active_daily_quests = self.app.quest_service.get_daily_quests(include_inactive=False)
-        completed_daily_ids = self.app.quest_service.get_completed_daily_quest_ids()
-        completion_dates_set = set(self.app.streak_service.get_unique_completion_dates())
+        active_daily_quests = snapshot.daily
+        completed_daily_ids = snapshot.checked_in
+        completion_dates_set = {point.day for point in summary.review.days if point.active}
 
         lp = summary.level_progress
         st = summary.streak

@@ -166,6 +166,7 @@ class QuestFormScreen(BaseScreen):
 
     def on_show(self, **context: object) -> None:
         self._show_errors = False
+        self._original = None
         mode = context.get("mode", "create")
         self.mode = mode if mode in ("create", "edit") else "create"
 
@@ -191,6 +192,7 @@ class QuestFormScreen(BaseScreen):
             try:
                 if self.quest_type == "Normal":
                     quest = self.app.quest_service.get_quest(self.quest_id)
+                    self._original = quest
                     self._title_value = quest.title
                     self._category_value = quest.category
                     self._difficulty_value = quest.difficulty
@@ -207,6 +209,7 @@ class QuestFormScreen(BaseScreen):
                         )
                         self._navigate_back()
                         return
+                    self._original = dq
                     self._title_value = dq.title
                     self._category_value = dq.category
                     self._difficulty_value = dq.difficulty
@@ -960,6 +963,7 @@ class QuestFormScreen(BaseScreen):
                 assert self.quest_id is not None
                 if self.quest_type == "Daily":
                     dq = self.app.quest_service.edit_daily_quest(
+                        original=self._original,
                         daily_quest_id=self.quest_id,
                         title=title,
                         category=category,
@@ -971,6 +975,7 @@ class QuestFormScreen(BaseScreen):
                     )
                 else:
                     quest = self.app.quest_service.edit_quest(
+                        original=self._original,
                         quest_id=self.quest_id,
                         title=title,
                         category=category,

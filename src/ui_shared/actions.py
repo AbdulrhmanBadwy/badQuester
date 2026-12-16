@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 
 from src.models import ACHIEVEMENT_BY_ID
 from src.services import (
@@ -110,14 +111,16 @@ class QuestActions:
             prev_xp = self.xp_service.get_total_xp()
             quest_before = self.quest_service.get_quest(quest_id)
             net_quest_xp = quest_before.remaining_xp
-            record = self.quest_service.complete_quest(quest_id)
-            new_unlocks = self.achievement_service.evaluate_and_unlock()
+            award_ids: list[str] = []
+            record = self.quest_service.complete_quest(
+                quest_id, before_save=self.achievement_service.collect_awards(award_ids),
+            )
             xp_display = net_quest_xp if quest_before.subtasks else record.xp_awarded
             return self._build_completion_outcome(
                 base_msg=f"Quest '{record.title}' completed! +{xp_display} XP awarded",
                 banner=("Quest completed", f"{record.title} · +{xp_display} XP"),
                 prev_xp=prev_xp,
-                new_unlock_ids=[u.achievement_id for u in new_unlocks],
+                new_unlock_ids=award_ids,
             )
         except QuestServiceError as exc:
             return ActionOutcome(ok=False, toast=str(exc), toast_kind="error")
@@ -126,11 +129,13 @@ class QuestActions:
         """Toggle a subtask on an active quest, award/revoke split XP, and evaluate badges."""
         try:
             prev_xp = self.xp_service.get_total_xp()
-            quest, st, delta = self.quest_service.toggle_subtask(quest_id, subtask_id)
+            award_ids: list[str] = []
+            quest, st, delta = self.quest_service.toggle_subtask(
+                quest_id, subtask_id, before_save=self.achievement_service.collect_awards(award_ids),
+            )
             auto_completed = bool(quest.subtasks) and all(
                 item.is_completed for item in quest.subtasks
             )
-            new_unlocks = self.achievement_service.evaluate_and_unlock() if st.is_completed else []
             st_toast_title = (
                 " / ".join(part.strip() for part in st.title.splitlines() if part.strip())
                 or st.title.strip()
@@ -144,14 +149,14 @@ class QuestActions:
                             f"+{delta} XP (+{quest.xp_reward} XP total)"
                         ),
                         prev_xp=prev_xp,
-                        new_unlock_ids=[u.achievement_id for u in new_unlocks],
+                        new_unlock_ids=award_ids,
                         default_sound="quest_complete",
                     )
                 return self._build_completion_outcome(
                     base_msg=f"Subtask '{st_toast_title}' checked off! +{delta} XP",
                     banner=("Subtask completed", f"{st_toast_title} · +{delta} XP"),
                     prev_xp=prev_xp,
-                    new_unlock_ids=[u.achievement_id for u in new_unlocks],
+                    new_unlock_ids=award_ids,
                     default_sound="subtask_complete",
                 )
             return ActionOutcome(
@@ -169,8 +174,10 @@ class QuestActions:
         try:
             prev_xp = self.xp_service.get_total_xp()
             dq = self.quest_service.get_daily_quest(daily_quest_id)
-            record = self.quest_service.complete_daily_quest(daily_quest_id)
-            new_unlocks = self.achievement_service.evaluate_and_unlock()
+            award_ids: list[str] = []
+            record = self.quest_service.complete_daily_quest(
+                daily_quest_id, before_save=self.achievement_service.collect_awards(award_ids),
+            )
             return self._build_completion_outcome(
                 base_msg=(
                     f"Daily quest '{dq.title}' completed for today! "
@@ -178,7 +185,7 @@ class QuestActions:
                 ),
                 banner=("Daily quest completed", f"{dq.title} · +{record.xp_awarded} XP today"),
                 prev_xp=prev_xp,
-                new_unlock_ids=[u.achievement_id for u in new_unlocks],
+                new_unlock_ids=award_ids,
             )
         except QuestServiceError as exc:
             return ActionOutcome(ok=False, toast=str(exc), toast_kind="error")
@@ -186,10 +193,10 @@ class QuestActions:
     def startup_briefing(self) -> ActionOutcome | None:
         """Build optional Daily Mission Briefing banner outcome on interactive app launch."""
         try:
-            player = self.quest_service.get_player()
-            if not player.notify_daily_briefing:
+            snapshot = self.statistics_service.dashboard_snapshot(date.today())
+            if not snapshot.player.notify_daily_briefing:
                 return None
-            summary = self.statistics_service.get_statistics_summary(recent_limit=1)
+            summary = snapshot.summary
             active_total = summary.active_normal_quests_count
             overdue = summary.overdue_quests_count
             due_soon = summary.due_soon_quests_count
