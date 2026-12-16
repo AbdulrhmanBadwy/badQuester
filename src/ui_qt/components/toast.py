@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field, replace
 from html import escape
 import re
 
@@ -20,9 +21,27 @@ from src.ui_shared.tokens import (
 )
 
 
+@dataclass(frozen=True)
+class _Notice:
+    message: str
+    kind: str
+    title: str
+    medals: tuple[str, ...]
+    duration_ms: int = field(compare=False)
+
+    @property
+    def priority(self) -> int:
+        if self.kind == "error":
+            return 3
+        if self.medals:
+            return 2
+        return 1 if self.kind == "level_up" else 0
+
+
 class NeoToast(QWidget):
     """Floating action summary with a keyboard-accessible dismiss button."""
 
+    MAX_PENDING = 8
     dismissed = Signal()
     STYLES = {
         "success": ("Done", SUCCESS_BG, SUCCESS_GREEN),
@@ -33,6 +52,8 @@ class NeoToast(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._current: _Notice | None = None
+        self._pending: list[_Notice] = []
         self.kind = "success"
         self._message = ""
         self._timer = QTimer(self)
@@ -124,11 +145,8 @@ class NeoToast(QWidget):
 
     def show_medals(self, ids: tuple[str, ...]) -> None:
         """Turn the current completion message into a single browsable award toast."""
-        self._unlocks = ids
-        self._index = -1
-        self._base = self._message
-        self.next_button.setVisible(len(ids) > 1)
-        self._advance()
+        if self._current and ids:
+            self._display(replace(self._current, medals=ids))
 
     def _advance(self) -> None:
         if not self._unlocks:
@@ -151,28 +169,64 @@ class NeoToast(QWidget):
         kind: str = "success",
         duration_ms: int = 4500,
         title: str | None = None,
-    ) -> None:
+        medals: tuple[str, ...] = (),
+    ) -> bool:
+        """Protect errors and celebrations while allowing fresh routine status updates."""
+        kind = kind if kind in self.STYLES else "success"
+        notice = _Notice(message, kind, (title or self.STYLES[kind][0]).upper(), medals, duration_ms)
+        current = self._current
+        if notice == current or notice in self._pending:
+            return False
+        if current and current.priority:
+            if notice.priority <= current.priority:
+                return self._enqueue(notice)
+            self._enqueue(current, resume=True)
+        self._display(notice)
+        return True
+
+    def _enqueue(self, notice: _Notice, *, resume: bool = False) -> bool:
+        # Stable order within each priority. Resume interrupted awards first.
+        self._pending.insert(0 if resume else len(self._pending), notice)
+        self._pending.sort(key=lambda item: -item.priority)
+        if len(self._pending) > self.MAX_PENDING:
+            return self._pending.pop() is not notice
+        return True
+
+    def _display(self, notice: _Notice) -> None:
+        self._current = notice
         self._timer.stop()
         self._pop.stop()
-        self._unlocks = ()
-        self.next_button.hide()
-        self.kind = kind if kind in self.STYLES else "success"
-        self.title_label.setText((title or self.STYLES[self.kind][0]).upper())
-        self._message = message
+        self._unlocks = notice.medals
+        self._index = -1
+        self.next_button.setVisible(len(notice.medals) > 1)
+        self.kind = notice.kind
+        self.title_label.setText(notice.title)
+        self._base = self._message = notice.message
         self.setAccessibleName(self.text)
         self.show()
-        self.position_overlay()
+        if self._unlocks:
+            self._advance()
+        else:
+            self.position_overlay()
+            if notice.duration_ms > 0:
+                self._timer.start(notice.duration_ms)
         self.raise_()
         self.update()
-        if duration_ms > 0:
-            self._timer.start(int(duration_ms))
+
+    def clear(self) -> None:
+        self._pending.clear()
+        self.hide_toast()
 
     def hide_toast(self) -> None:
         self._timer.stop()
+        self._pop.stop()
+        self._current = None
         was_visible = self.isVisible()
         self.setVisible(False)
         if was_visible:
             self.dismissed.emit()
+        if self._pending and self._current is None:
+            self._display(self._pending.pop(0))
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         _, background, accent = self.STYLES[self.kind]

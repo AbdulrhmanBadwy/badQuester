@@ -110,16 +110,28 @@ class TestQtMonthlyArchive(QtAppTestCase):
                                   (1600, 900), (1920, 1080)):
                 with self.subTest(theme=theme, width=width):
                     self.app.resize(width, height)
-                    self.assertTrue(pump_until(lambda: not screen.scroll._resize_timer.isActive()))
+                    def settled() -> bool:
+                        scroll = screen.scroll
+                        return (not scroll._resize_timer.isActive()
+                                and scroll._last_emitted_width == scroll.viewport_width()
+                                and screen.monthly_archive_toggle.isVisible())
+
+                    self.assertTrue(pump_until(settled))
                     self.qapp.processEvents()
                     view = screen.scroll.viewport()
                     content = screen.scroll.content
                     self.assertLessEqual(content.minimumSizeHint().width(), view.width())
                     self.assertLessEqual(content.width(), view.width())
                     self.assertEqual(screen.scroll.horizontalScrollBar().maximum(), 0)
+                    def toggle_in_view() -> bool:
+                        if not settled():
+                            return False
+                        current = screen.monthly_archive_toggle
+                        screen.scroll.ensureWidgetVisible(current)
+                        return view.rect().contains(current.mapTo(view, current.rect().center()))
+
+                    self.assertTrue(pump_until(toggle_in_view))
                     toggle = screen.monthly_archive_toggle
-                    screen.scroll.ensureWidgetVisible(toggle)
-                    self.qapp.processEvents()
                     self.assertTrue(toggle.isVisible())
                     self.assertTrue(view.rect().contains(toggle.mapTo(view, toggle.rect().center())))
                     self.assertTrue(toggle.parentWidget().contentsRect().contains(toggle.geometry()))

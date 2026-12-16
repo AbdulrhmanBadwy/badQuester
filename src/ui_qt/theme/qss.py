@@ -65,6 +65,7 @@ QPlainTextEdit {
     border: ${border}px solid ${ink};
     border-radius: ${radius}px;
     padding: 7px 10px;
+    placeholder-text-color: ${muted_ink};
     selection-background-color: ${primary_yellow};
     selection-color: ${on_primary_yellow};
     font-family: "${body_family}";
@@ -407,6 +408,7 @@ QPlainTextEdit {
     border: ${border}px solid ${ink};
     border-radius: ${radius}px;
     padding: 7px 10px;
+    placeholder-text-color: ${muted_ink};
     selection-background-color: ${primary_yellow};
     selection-color: ${on_primary_yellow};
     font-family: "${body_family}";

@@ -350,6 +350,11 @@ class QtBadQuesterApp(QMainWindow):
         self.router.invalidate_all()
         try:
             self.refresh_shell_status()
+            player = self._dashboard.player
+            if self.sound_manager.enabled != player.sound_enabled:
+                self.sound_manager.set_enabled(player.sound_enabled)
+            if self.theme_manager.mode != player.theme_preference:
+                self.apply_theme_preference(player.theme_preference)
         except QuestServiceError as exc:
             self.show_toast(str(exc), kind="error", title="Couldn’t reload your data")
             return
@@ -401,9 +406,8 @@ class QtBadQuesterApp(QMainWindow):
                 title=title,
                 kind=kind or outcome.toast_kind,
                 duration_ms=outcome.toast_duration_ms,
+                medals=outcome.unlock_ids,
             )
-            if outcome.unlock_ids:
-                self.toast.show_medals(outcome.unlock_ids)
 
     def complete_normal_quest_action(self, quest_id: str) -> bool:
         outcome = self._actions.complete_normal(quest_id)
@@ -438,13 +442,16 @@ class QtBadQuesterApp(QMainWindow):
         duration_ms: int = 4500,
         *,
         title: str | None = None,
+        medals: tuple[str, ...] = (),
     ) -> None:
-        if kind == "error":
+        accepted = self.toast.show_toast(
+            message, kind=kind, duration_ms=duration_ms, title=title, medals=medals,
+        )
+        if accepted and kind == "error":
             self.sound_manager.play("error")
-        self.toast.show_toast(message, kind=kind, duration_ms=duration_ms, title=title)
 
     def hide_toast(self) -> None:
-        self.toast.hide_toast()
+        self.toast.clear()
 
     # ------------------------------------------------------------------
     # Window Lifecycle & Single-Instance Focus Helper
@@ -471,10 +478,12 @@ class QtBadQuesterApp(QMainWindow):
         try:
             if changed or awards:
                 self.refresh_current_screen()
-            if awards and self._dashboard.player.notify_xp_milestone and self.toast.kind != "error":
-                if self.toast.isHidden():
-                    self.show_toast("", title="Achievements unlocked", kind="level_up")
-                self.toast.show_medals(tuple(award.achievement_id for award in awards))
+            if awards and self._dashboard.player.notify_xp_milestone:
+                ids = tuple(award.achievement_id for award in awards)
+                if self.toast.isHidden() or self.toast.kind == "error":
+                    self.show_toast("", title="Achievements unlocked", kind="level_up", medals=ids)
+                else:
+                    self.toast.show_medals(ids)
                 self.sound_manager.play("achievement_unlock")
         except QuestServiceError as exc:
             self.show_toast(str(exc), kind="error", title="Couldn’t refresh your data")
@@ -488,7 +497,7 @@ class QtBadQuesterApp(QMainWindow):
             self.modal.cancel()
         if self._file_watcher is not None:
             self._file_watcher.stop()
-        self.toast.hide_toast()
+        self.toast.clear()
         self.sound_manager.close()
         release_app_mutex()
         event.accept()

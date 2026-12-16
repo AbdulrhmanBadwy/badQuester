@@ -192,6 +192,7 @@ class SettingsScreen(BaseScreen):
         self._selected_preview_label: str = self.PREVIEW_SOUND_OPTIONS[0][0]
         self.export_path_provider: Callable[[], str | Path | None] | None = None
 
+        self._profile_values: dict[str, str] = {}
         self.name_edit: NeoLineEdit | None = None
         self.handle_edit: NeoLineEdit | None = None
         self.role_title_edit: NeoLineEdit | None = None
@@ -223,7 +224,15 @@ class SettingsScreen(BaseScreen):
         self.refresh()
         self.scroll.scroll_to_top()
 
-    def refresh(self, *, viewport_width: int | None = None) -> None:
+    def refresh(
+        self, *, viewport_width: int | None = None, discard_draft: bool = False,
+    ) -> None:
+        draft = {}
+        if not discard_draft:
+            for field, saved in self._profile_values.items():
+                current = getattr(self, f"{field}_edit").text()
+                if current != saved:
+                    draft[field] = current
         self.scroll.clear_content()
         self.theme_cards.clear()
         self.notification_toggles.clear()
@@ -278,10 +287,11 @@ class SettingsScreen(BaseScreen):
         prof_grid.setHorizontalSpacing(18)
         prof_grid.setVerticalSpacing(12)
 
-        self.name_edit = NeoLineEdit(player.name, prof_card)
-        self.handle_edit = NeoLineEdit(player.handle, prof_card)
-        self.role_title_edit = NeoLineEdit(player.role_title, prof_card)
-        self.email_edit = NeoLineEdit(player.email, prof_card)
+        self._profile_values = {
+            field: getattr(player, field) for field in ("name", "handle", "role_title", "email")
+        }
+        for field, value in self._profile_values.items():
+            setattr(self, f"{field}_edit", NeoLineEdit(draft.get(field, value), prof_card))
 
         profile_fields = [
             ("DISPLAY NAME *", self.name_edit),
@@ -751,7 +761,7 @@ class SettingsScreen(BaseScreen):
                 updated.name, title="Profile saved",
                 kind="success",
             )
-            self.refresh()
+            self.refresh(discard_draft=True)
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error")
 
@@ -900,6 +910,6 @@ class SettingsScreen(BaseScreen):
                 "Your data is back to its initial state.", title="Progress reset",
                 kind="success",
             )
-            self.refresh()
+            self.refresh(discard_draft=True)
         except QuestServiceError as exc:
             self.app.show_toast(str(exc), kind="error", title="Reset failed")

@@ -27,6 +27,7 @@ from src.ui_qt.components import (
     QuestCard,
 )
 from src.ui_qt.components.achievement_cards import MedalIcon, TrackCard
+from src.ui_qt.components.quest_card import ClickableTitle, QuestTitle
 from src.ui_qt.painting import paint_neo_box
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts
@@ -674,16 +675,10 @@ class DashboardScreen(BaseScreen):
                 rl.setContentsMargins(0, 0, 0, 0)
                 rl.setSpacing(8)
 
-                t_lbl = _ClickableLabel(
+                t_lbl = ClickableTitle(
                     dq.title,
-                    lambda d_id=dq_id: (
-                        play_ui_sound("click"),
-                        self.app.navigate(
-                            "quest_details",
-                            quest_type="Daily",
-                            quest_id=d_id,
-                            return_to="dashboard",
-                        ),
+                    lambda d_id=dq_id: self.app.navigate(
+                        "quest_details", quest_type="Daily", quest_id=d_id, return_to="dashboard",
                     ),
                     row,
                 )
@@ -810,7 +805,7 @@ class DashboardScreen(BaseScreen):
                     info = QVBoxLayout()
                     info.setContentsMargins(0, 0, 0, 0)
                     info.setSpacing(1)
-                    it = QLabel(item.title, item_row)
+                    it = QuestTitle(item.title, item_row)
                     it.setFont(QtFonts.label_md())
                     it.setWordWrap(True)
                     im = QLabel(
