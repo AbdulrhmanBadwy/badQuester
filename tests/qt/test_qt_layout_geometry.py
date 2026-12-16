@@ -501,7 +501,7 @@ class TestQtLayoutGeometry(QtAppTestCase):
             self.app.navigate(name)
             screen = self.app.screens[name]
             self.assertTrue(pump_until(lambda: not screen.scroll._resize_timer.isActive()))
-            cards = screen.locked_cards if name == "achievements" else [screen.timeline_card]
+            cards = screen.track_cards if name == "achievements" else [screen.timeline_card]
             before = [card.size() for card in cards]
             self.assertTrue(before)
             self.app.resize(1920, 2100)

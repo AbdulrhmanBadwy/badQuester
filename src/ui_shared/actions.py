@@ -29,6 +29,7 @@ class ActionOutcome:
     toast_duration_ms: int = 4500
     # Two-part copy for shells that support a separate heading and detail.
     banner: tuple[str, str] | None = None
+    unlock_ids: tuple[str, ...] = ()
 
 
 class QuestActions:
@@ -59,9 +60,9 @@ class QuestActions:
         added_xp = max(0, new_total_xp - prev_xp)
         transition = self.xp_service.calculate_level_transition(prev_xp, added_xp)
 
-        if new_unlock_ids:
+        if new_unlock_ids and player.notify_xp_milestone:
             sound = "achievement_unlock"
-        elif transition.leveled_up:
+        elif transition.leveled_up and player.notify_xp_milestone:
             sound = "level_up"
         else:
             sound = default_sound
@@ -76,7 +77,6 @@ class QuestActions:
             ]
             if titles:
                 unlock_suffix = f" · BADGE UNLOCKED: {', '.join(titles)}!"
-                detail += f"\n{'Badge' if len(titles) == 1 else 'Badges'} unlocked · {', '.join(titles)}"
 
         if transition.leveled_up and player.notify_xp_milestone:
             return ActionOutcome(
@@ -84,6 +84,7 @@ class QuestActions:
                 toast=f"{base_msg} — Reached LEVEL {transition.new_level}!{unlock_suffix}",
                 banner=(f"Level {transition.new_level} reached", f"{heading} · {detail}"),
                 toast_kind="level_up",
+                unlock_ids=tuple(new_unlock_ids),
                 sound=sound,
             )
         if unlock_suffix:
@@ -92,6 +93,7 @@ class QuestActions:
                 toast=f"{base_msg}{unlock_suffix}",
                 banner=(heading, detail),
                 toast_kind="level_up",
+                unlock_ids=tuple(new_unlock_ids),
                 sound=sound,
             )
         return ActionOutcome(
@@ -128,7 +130,7 @@ class QuestActions:
             auto_completed = bool(quest.subtasks) and all(
                 item.is_completed for item in quest.subtasks
             )
-            new_unlocks = self.achievement_service.evaluate_and_unlock() if delta > 0 else []
+            new_unlocks = self.achievement_service.evaluate_and_unlock() if st.is_completed else []
             st_toast_title = (
                 " / ".join(part.strip() for part in st.title.splitlines() if part.strip())
                 or st.title.strip()

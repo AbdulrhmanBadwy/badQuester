@@ -392,6 +392,8 @@ class QtBadQuesterApp(QMainWindow):
                 kind=kind or outcome.toast_kind,
                 duration_ms=outcome.toast_duration_ms,
             )
+            if outcome.unlock_ids:
+                self.toast.show_medals(outcome.unlock_ids)
 
     def complete_normal_quest_action(self, quest_id: str) -> bool:
         outcome = self._actions.complete_normal(quest_id)
@@ -451,7 +453,18 @@ class QtBadQuesterApp(QMainWindow):
         self._interactive = True
         self.sound_manager.set_audible(True)
         self._process_calendar_change(date.today())
-        self._briefing_timer.start(250 if self.toast.isHidden() else 5500)
+        try:
+            awards = self.achievement_service.evaluate_and_unlock()
+            if awards:
+                self.refresh_current_screen()
+                if self.quest_service.get_player().notify_xp_milestone and self.toast.kind != "error":
+                    if self.toast.isHidden():
+                        self.show_toast("", title="Achievements unlocked", kind="level_up")
+                    self.toast.show_medals(tuple(award.achievement_id for award in awards))
+                    self.sound_manager.play("achievement_unlock")
+        except QuestServiceError as exc:
+            self.show_toast(str(exc), kind="error", title="Couldn’t update achievements")
+        self._briefing_timer.start(250 if self.toast.isHidden() else 8000)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         self._briefing_timer.stop()

@@ -157,6 +157,43 @@ class TestTimelineScreen(QtAppTestCase):
         self.assertEqual(s.entries[0].status, "Completed")
         self.assertIn("50", self.app.sidebar.xp_label.text())
 
+    def test_preview_text_stays_readable_across_palettes(self) -> None:
+        from dataclasses import replace
+        from PySide6.QtGui import QColor, QPalette
+        from PySide6.QtWidgets import QTextEdit
+        from src.ui_shared.tokens import INK, ON_SECONDARY_BLUE, SECONDARY_BLUE
+
+        self.quest_service.create_quest("مراجعة <Qt>", "Programming", "Hard", deadline=str(self.day))
+        self.screen.refresh()
+        original = self.qapp.palette()
+        self.addCleanup(self.qapp.setPalette, original)
+        for view, foreground, status, description in (
+            ("Week", "white", "Active", ""),
+            ("Gantt", "white", "Completed", "وصف طويل " * 60),
+            ("Month", "black", "Overdue", "Read & review"),
+        ):
+            with self.subTest(view=view, status=status):
+                palette = QPalette(original)
+                palette.setColor(QPalette.ColorRole.Text, QColor(foreground))
+                self.qapp.setPalette(palette)
+                self.screen.select(view, self.day)
+                entry = replace(self.screen.entries[0], status=status, description=description,
+                                completed=self.day if status == "Completed" else None)
+                canvas = self.screen.chart if view == "Gantt" else self.screen.grid
+                canvas.preview.emit(entry)
+                self.qapp.processEvents()
+                dialog = self.screen.dialog
+                summary = dialog.findChild(QTextEdit)
+                self.assertTrue(summary.isReadOnly())
+                self.assertFalse(summary.textCursor().hasSelection())
+                self.assertIn(entry.title, summary.toPlainText())
+                self.assertIn(description or "No description.", summary.toPlainText())
+                colors = summary.viewport().palette()
+                self.assertEqual(colors.text().color(), QColor(INK))
+                self.assertEqual(colors.highlight().color(), QColor(SECONDARY_BLUE))
+                self.assertEqual(colors.highlightedText().color(), QColor(ON_SECONDARY_BLUE))
+                dialog.reject()
+
     def test_form_across_views_preview_and_return(self) -> None:
         self.app.navigate("quest_form", mode="create", quest_type="Normal")
         f = self.app.screens["quest_form"]

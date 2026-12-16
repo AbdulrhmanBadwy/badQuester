@@ -5,10 +5,12 @@ from __future__ import annotations
 from html import escape
 import re
 
-from PySide6.QtCore import QPoint, QRect, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QPoint, QRect, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen, QPolygon
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
+from src.models.achievement import ACHIEVEMENT_BY_ID
+from src.ui_qt.painting.medals import METALS, draw_medal
 from src.ui_qt.painting.neo import paint_neo_box
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.sound import play_ui_sound
@@ -47,6 +49,7 @@ class NeoToast(QWidget):
         self.message_label = QLabel(self)
         self.message_label.setFont(QtFonts.body_md())
         for label in (self.title_label, self.message_label):
+            label.setStyleSheet(f"color: {INK}; background: transparent")
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
             policy = label.sizePolicy()
@@ -55,6 +58,21 @@ class NeoToast(QWidget):
             self.copy_layout.addWidget(label)
         layout.addLayout(self.copy_layout, 1)
 
+        self._unlocks: tuple[str, ...] = ()
+        self._index = 0
+        self._pop = QVariantAnimation(self)
+        self._pop.setStartValue(0.5)
+        self._pop.setEndValue(1.0)
+        self._pop.setDuration(480)
+        self._pop.setEasingCurve(QEasingCurve.Type.OutBack)
+        self._pop.valueChanged.connect(lambda _: self.update())
+        self.next_button = QPushButton(">", self)
+        self.next_button.setAccessibleName("Next medal")
+        self.next_button.setFixedSize(28, 28)
+        self.next_button.setStyleSheet(f"background: {CARD_BG}; color: {INK}; border: 2px solid {INK}")
+        self.next_button.clicked.connect(self._advance)
+        self.next_button.hide()
+        layout.addWidget(self.next_button)
         self.dismiss_label = QPushButton("×", self)
         self.dismiss_label.setAccessibleName("Dismiss notification")
         self.dismiss_label.setToolTip("Dismiss notification")
@@ -86,6 +104,8 @@ class NeoToast(QWidget):
         layout = self.layout()
         margins = layout.contentsMargins()
         available = width - margins.left() - margins.right() - layout.spacing() - self.dismiss_label.width()
+        if not self.next_button.isHidden():
+            available -= self.next_button.width() + layout.spacing()
         # QLabel wraps at spaces. Keep long filenames and unbroken titles inside the card.
         metrics = self.message_label.fontMetrics()
         detail = re.sub(
@@ -102,6 +122,28 @@ class NeoToast(QWidget):
         height = max(68, height)
         self.setGeometry(parent.width() - width - margin, parent.height() - height - margin, width, height)
 
+    def show_medals(self, ids: tuple[str, ...]) -> None:
+        """Turn the current completion message into a single browsable award toast."""
+        self._unlocks = ids
+        self._index = -1
+        self._base = self._message
+        self.next_button.setVisible(len(ids) > 1)
+        self._advance()
+
+    def _advance(self) -> None:
+        if not self._unlocks:
+            return
+        self._index = (self._index + 1) % len(self._unlocks)
+        medal = ACHIEVEMENT_BY_ID[self._unlocks[self._index]]
+        counter = f" · {self._index + 1}/{len(self._unlocks)}" if len(self._unlocks) > 1 else ""
+        self._message = (f"{self._base}\nBadge unlocked · {medal.title}\n"
+                         f"{medal.rank} · +{medal.xp_reward} XP{counter}").strip()
+        self.setAccessibleName(self.text)
+        self.position_overlay()
+        self._pop.stop()
+        self._pop.start()
+        self._timer.start(7500 if len(self._unlocks) > 1 else 5000)
+
     def show_toast(
         self,
         message: str,
@@ -111,6 +153,9 @@ class NeoToast(QWidget):
         title: str | None = None,
     ) -> None:
         self._timer.stop()
+        self._pop.stop()
+        self._unlocks = ()
+        self.next_button.hide()
         self.kind = kind if kind in self.STYLES else "success"
         self.title_label.setText((title or self.STYLES[self.kind][0]).upper())
         self._message = message
@@ -134,6 +179,24 @@ class NeoToast(QWidget):
         with QPainter(self) as painter:
             paint_neo_box(painter, self.rect(), background, shadow=CARD_SHADOW_OFFSET)
             icon = QRect(14, 14, 38, 38)
+            if self._unlocks:
+                medal = ACHIEVEMENT_BY_ID[self._unlocks[self._index]]
+                size = round(43 * self._pop.currentValue())
+                rect = QRect(0, 0, size, size)
+                rect.moveCenter(icon.center())
+                draw_medal(painter, rect, medal.tier, medal.icon_kind)
+                painter.setPen(QPen(QColor(INK), 1))
+                painter.setBrush(QColor(METALS[medal.tier]))
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                for x, y in ((10, 16), (54, 10), (55, 52)):
+                    painter.save()
+                    painter.translate(x, y)
+                    painter.scale(self._pop.currentValue(), self._pop.currentValue())
+                    painter.drawPolygon(QPolygon([QPoint(a, b) for a, b in (
+                        (0, -6), (2, -2), (6, 0), (2, 2), (0, 6), (-2, 2), (-6, 0), (-2, -2),
+                    )]))
+                    painter.restore()
+                return
             paint_neo_box(painter, icon, accent, border_width=BORDER_WIDTH)
             painter.translate(icon.center())
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)

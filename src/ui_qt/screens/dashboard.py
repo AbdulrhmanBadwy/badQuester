@@ -26,7 +26,8 @@ from src.ui_qt.components import (
     NeoProgressBar,
     QuestCard,
 )
-from src.ui_qt.painting import draw_achievement_icon, paint_neo_box
+from src.ui_qt.components.achievement_cards import MedalIcon, TrackCard
+from src.ui_qt.painting import paint_neo_box
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.formatting import (
@@ -194,21 +195,6 @@ class _SevenDayStrip(QWidget):
         painter.end()
 
 
-class _MiniAchievementIcon(QWidget):
-    def __init__(self, icon_kind: str, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._kind = icon_kind
-        self.setFixedSize(36, 36)
-
-    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
-        del event
-        painter = QPainter(self)
-        inner = paint_neo_box(painter, self.rect(), PRIMARY_YELLOW, shadow=0, border_width=BORDER_WIDTH)
-        icon_rect = QRect(inner.x() + 2, inner.y() + 2, max(12, inner.width() - 4), max(12, inner.height() - 4))
-        draw_achievement_icon(painter, icon_rect, self._kind, INK)
-        painter.end()
-
-
 class DashboardScreen(BaseScreen):
     """Main Dashboard displaying progress, rank, streaks, active/daily quests, and achievements."""
 
@@ -216,6 +202,7 @@ class DashboardScreen(BaseScreen):
 
     def __init__(self, app: QtBadQuesterApp, parent: QWidget | None = None) -> None:
         super().__init__(app, parent, padding=28)
+        self._achievement_progress: dict[str, float] = {}
         self._layout_mode: tuple[int, int, int] = (3, 2, 2)
         self._feed_mode: str = "achievements"  # "achievements" | "activity"
         self.active_quest_cards: list[QuestCard] = []
@@ -740,6 +727,17 @@ class DashboardScreen(BaseScreen):
 
         right_col.addWidget(daily_card)
 
+        closest = ach_summary.closest
+        if closest:
+            def view_track() -> None:
+                self.app.navigate("achievements")
+                self.app.screens["achievements"].open_track(closest)
+
+            right_col.addWidget(TrackCard(
+                closest, view_track, self._achievement_progress,
+                parent=container, featured="NEXT ACHIEVEMENT", action="VIEW TRACK",
+            ))
+
         # F. Recent Achievements / Activity Card
         ach_card = NeoCard(container, bg=CARD_BG, padding=18)
         al = QVBoxLayout(ach_card)
@@ -779,13 +777,14 @@ class DashboardScreen(BaseScreen):
                     bl = QHBoxLayout(b_row)
                     bl.setContentsMargins(0, 0, 0, 0)
                     bl.setSpacing(8)
-                    bl.addWidget(_MiniAchievementIcon(defn.icon_kind, b_row))
+                    bl.addWidget(MedalIcon(defn, 36))
 
                     info = QVBoxLayout()
                     info.setContentsMargins(0, 0, 0, 0)
                     info.setSpacing(1)
                     bt = QLabel(defn.title, b_row)
                     bt.setFont(QtFonts.label_md())
+                    bt.setWordWrap(True)
                     bd = QLabel(format_editorial_date(badge.unlocked_at), b_row)
                     bd.setFont(QtFonts.mono_sm())
                     bd.setProperty("role", "muted")
@@ -796,37 +795,10 @@ class DashboardScreen(BaseScreen):
                     bl.addWidget(NeoBadge(format_xp(badge.xp_awarded, signed=True), b_row, variant="yellow"))
                     al.addWidget(b_row)
             else:
-                next_lbl = QLabel("NEXT MILESTONE TARGETS", ach_card)
-                next_lbl.setFont(QtFonts.mono_sm())
-                next_lbl.setProperty("role", "muted")
-                al.addWidget(next_lbl)
-                for target in ach_summary.locked_targets[:3]:
-                    defn = target.definition
-                    t_row = _BorderedRow(SECONDARY_BG, ach_card, padx=10, pady=7, border_width=1)
-                    tl_row = QVBoxLayout(t_row)
-                    tl_row.setContentsMargins(0, 0, 0, 0)
-                    tl_row.setSpacing(4)
-                    top_t = QHBoxLayout()
-                    top_t.setContentsMargins(0, 0, 0, 0)
-                    tt = QLabel(defn.title, t_row)
-                    tt.setFont(QtFonts.label_md())
-                    tv = QLabel(f"{target.current_value}/{target.target_value} {defn.unit_label}", t_row)
-                    tv.setFont(QtFonts.mono_sm())
-                    tv.setProperty("role", "muted")
-                    top_t.addWidget(tt)
-                    top_t.addStretch(1)
-                    top_t.addWidget(tv)
-                    tl_row.addLayout(top_t)
-                    tl_row.addWidget(
-                        NeoProgressBar(
-                            t_row,
-                            percentage=target.progress_percentage,
-                            height=8,
-                            fill_color=PRIMARY_YELLOW,
-                            track_color=CARD_BG,
-                        )
-                    )
-                    al.addWidget(t_row)
+                hint = QLabel("Your latest medals will appear here.", ach_card)
+                hint.setWordWrap(True)
+                hint.setProperty("role", "muted")
+                al.addWidget(hint)
         else:
             if not summary.recent_activity:
                 empty_act = QLabel("No quests have been completed yet.", ach_card)
@@ -867,6 +839,9 @@ class DashboardScreen(BaseScreen):
         layout.addLayout(ws_grid)
         layout.addStretch(1)
 
+        # Settle the new card heights before the scroll area measures a compact layout.
+        layout.activate()
+        container.updateGeometry()
         self.app.mark_screen_clean(self.SCREEN_KEY)
 
     def _toggle_feed_mode(self) -> None:

@@ -23,6 +23,43 @@ class AchievementDefinition:
     target_value: int
     unit_label: str
     icon_kind: str
+    tier: int
+
+    @property
+    def track(self) -> str:
+        return TRACK_NAMES[self.metric_key]
+
+    @property
+    def rank(self) -> str:
+        return RANKS[self.tier]
+
+
+RANKS = ("Bronze", "Silver", "Gold", "Diamond", "Legendary")
+RANK_REWARDS = (25, 50, 100, 200, 400)
+TRACK_NAMES = {
+    "best_streak": "Iron Streak",
+    "total_completions": "Quest Hunter",
+    "hard_completions": "Deep Worker",
+    "on_time_deadlines": "Deadline Master",
+    "completed_subtasks": "Tactical Breakdown",
+    "mission_xp": "XP Collector",
+    "level": "System Architect",
+    "daily_discipline": "Daily Discipline",
+}
+
+
+def _advanced(
+    metric: str, icon: str, unit: str, requirement: str, milestones: tuple[tuple[int, str], ...],
+) -> tuple[AchievementDefinition, ...]:
+    """Generate the upper ranks of a track, preserving the original lower ranks."""
+    return tuple(
+        AchievementDefinition(
+            id=f"{metric}_{target}", title=title, description=requirement.format(target),
+            requirement_text=requirement.format(target), xp_reward=RANK_REWARDS[tier],
+            metric_key=metric, target_value=target, unit_label=unit, icon_kind=icon, tier=tier,
+        )
+        for tier, (target, title) in enumerate(milestones, start=len(RANKS) - len(milestones))
+    )
 
 
 ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
@@ -36,6 +73,7 @@ ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
         target_value=3,
         unit_label="DAYS",
         icon_kind="flame",
+        tier=0,
     ),
     AchievementDefinition(
         id="iron_streak_2",
@@ -47,6 +85,7 @@ ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
         target_value=7,
         unit_label="DAYS",
         icon_kind="flame",
+        tier=1,
     ),
     AchievementDefinition(
         id="iron_streak_3",
@@ -58,6 +97,7 @@ ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
         target_value=14,
         unit_label="DAYS",
         icon_kind="flame",
+        tier=2,
     ),
     AchievementDefinition(
         id="unstoppable_30",
@@ -69,6 +109,7 @@ ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
         target_value=30,
         unit_label="DAYS",
         icon_kind="shield",
+        tier=3,
     ),
     AchievementDefinition(
         id="field_operative",
@@ -80,6 +121,7 @@ ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
         target_value=5,
         unit_label="QUESTS",
         icon_kind="target",
+        tier=0,
     ),
     AchievementDefinition(
         id="vanguard_25",
@@ -91,6 +133,7 @@ ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
         target_value=25,
         unit_label="QUESTS",
         icon_kind="target",
+        tier=1,
     ),
     AchievementDefinition(
         id="centurion",
@@ -102,6 +145,7 @@ ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
         target_value=100,
         unit_label="QUESTS",
         icon_kind="crown",
+        tier=2,
     ),
     AchievementDefinition(
         id="deep_worker",
@@ -113,6 +157,7 @@ ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
         target_value=10,
         unit_label="HARD QUESTS",
         icon_kind="zap",
+        tier=0,
     ),
     AchievementDefinition(
         id="zero_overdue",
@@ -124,6 +169,7 @@ ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
         target_value=3,
         unit_label="ON-TIME",
         icon_kind="clock",
+        tier=0,
     ),
     AchievementDefinition(
         id="subtask_tactician",
@@ -135,6 +181,7 @@ ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
         target_value=10,
         unit_label="SUBTASKS",
         icon_kind="check",
+        tier=0,
     ),
     AchievementDefinition(
         id="first_500_xp",
@@ -146,6 +193,7 @@ ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
         target_value=500,
         unit_label="XP",
         icon_kind="star",
+        tier=0,
     ),
     AchievementDefinition(
         id="system_architect",
@@ -157,7 +205,32 @@ ACHIEVEMENT_CATALOG: tuple[AchievementDefinition, ...] = (
         target_value=20,
         unit_label="LEVEL",
         icon_kind="cpu",
+        tier=0,
     ),
+    *_advanced("best_streak", "flame", "DAYS", "Stay active for {:,} consecutive days.", (
+        (100, "ETERNAL FLAME"),
+    )),
+    *_advanced("total_completions", "target", "QUESTS", "Complete {:,} normal or daily quests.", (
+        (500, "PATHFINDER"), (1000, "QUEST LEGEND"),
+    )),
+    *_advanced("hard_completions", "zap", "HARD QUESTS", "Complete {:,} Hard quests.", (
+        (30, "FOCUS MODE"), (75, "LIMIT BREAKER"), (150, "TITAN"), (300, "APEX HUNTER"),
+    )),
+    *_advanced("on_time_deadlines", "clock", "ON-TIME", "Finish {:,} quests by their deadlines.", (
+        (15, "RIGHT ON TIME"), (50, "PACESETTER"), (150, "CLOCKWORK"), (300, "TIME LORD"),
+    )),
+    *_advanced("completed_subtasks", "check", "SUBTASKS", "Complete {:,} subtasks.", (
+        (50, "STEP BY STEP"), (150, "STRATEGIST"), (500, "MASTERMIND"), (1000, "GRANDMASTER"),
+    )),
+    *_advanced("mission_xp", "star", "XP", "Earn {:,} mission XP, excluding badge bonuses.", (
+        (2500, "RISING STAR"), (10000, "SUPERNOVA"), (25000, "PULSAR"), (50000, "COSMIC FORCE"),
+    )),
+    *_advanced("level", "cpu", "LEVEL", "Reach Operator Level {:,}.", (
+        (50, "COMMANDER"), (100, "CENTURION PRIME"), (250, "OVERLORD"), (500, "TRANSCENDENT"),
+    )),
+    *_advanced("daily_discipline", "shield", "DAYS", "Finish 3+ normal or daily quests each day for {} consecutive days.", (
+        (3, "HAT TRICK"), (7, "STEADY RHYTHM"), (14, "FULL STRIDE"), (30, "IRON WILL"), (90, "RELENTLESS"),
+    )),
 )
 
 ACHIEVEMENT_BY_ID: dict[str, AchievementDefinition] = {
