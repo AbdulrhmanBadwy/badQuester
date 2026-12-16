@@ -167,6 +167,7 @@ cython_debug/
 #.idea/
 
 # OS-generated folder metadata
+.*.json.lock
 desktop.ini
 Thumbs.db
 .DS_Store

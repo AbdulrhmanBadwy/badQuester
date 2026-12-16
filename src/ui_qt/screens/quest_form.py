@@ -118,6 +118,7 @@ class QuestFormScreen(BaseScreen):
         self._start_date_value: str = ""
         self._deadline_value: str = ""
         self._subtask_values: list[str] = []
+        self._subtask_ids: list[str | None] = []
         self._compact_cls: bool = False
 
         self.error_panel: _BorderedBox | None = None
@@ -166,6 +167,7 @@ class QuestFormScreen(BaseScreen):
 
     def on_show(self, **context: object) -> None:
         self._show_errors = False
+        self._original = None
         mode = context.get("mode", "create")
         self.mode = mode if mode in ("create", "edit") else "create"
 
@@ -186,17 +188,20 @@ class QuestFormScreen(BaseScreen):
         self._start_date_value = ""
         self._deadline_value = ""
         self._subtask_values = []
+        self._subtask_ids = []
 
         if self.mode == "edit" and self.quest_id is not None:
             try:
                 if self.quest_type == "Normal":
                     quest = self.app.quest_service.get_quest(self.quest_id)
+                    self._original = quest
                     self._title_value = quest.title
                     self._category_value = quest.category
                     self._difficulty_value = quest.difficulty
                     self._start_date_value = quest.start_date or ""
                     self._deadline_value = quest.deadline or ""
                     self._subtask_values = [st.title for st in quest.subtasks]
+                    self._subtask_ids = [st.id for st in quest.subtasks]
                     self._description_value = quest.description
                 else:
                     dq = self.app.quest_service.get_daily_quest(self.quest_id)
@@ -207,6 +212,7 @@ class QuestFormScreen(BaseScreen):
                         )
                         self._navigate_back()
                         return
+                    self._original = dq
                     self._title_value = dq.title
                     self._category_value = dq.category
                     self._difficulty_value = dq.difficulty
@@ -673,6 +679,7 @@ class QuestFormScreen(BaseScreen):
         else:
             target_idx = max(0, index)
             self._subtask_values.insert(target_idx, title)
+        self._subtask_ids.insert(target_idx, None)
 
         self._rebuild_subtask_rows()
         self._update_xp_preview()
@@ -689,6 +696,7 @@ class QuestFormScreen(BaseScreen):
         self._sync_subtask_values_from_widgets()
         if 0 <= index < len(self._subtask_values):
             del self._subtask_values[index]
+            del self._subtask_ids[index]
             play_ui_sound("delete")
             self._rebuild_subtask_rows()
             self._update_xp_preview()
@@ -885,6 +893,7 @@ class QuestFormScreen(BaseScreen):
         self._start_date_value = ""
         self._deadline_value = ""
         self._subtask_values = []
+        self._subtask_ids = []
         if self.title_edit is not None:
             self.title_edit.setText("")
         if self.description_edit is not None:
@@ -960,6 +969,7 @@ class QuestFormScreen(BaseScreen):
                 assert self.quest_id is not None
                 if self.quest_type == "Daily":
                     dq = self.app.quest_service.edit_daily_quest(
+                        original=self._original,
                         daily_quest_id=self.quest_id,
                         title=title,
                         category=category,
@@ -971,6 +981,11 @@ class QuestFormScreen(BaseScreen):
                     )
                 else:
                     quest = self.app.quest_service.edit_quest(
+                        subtask_ids=[
+                            key for key, value in zip(self._subtask_ids, self._subtask_values)
+                            if value.strip()
+                        ],
+                        original=self._original,
                         quest_id=self.quest_id,
                         title=title,
                         category=category,

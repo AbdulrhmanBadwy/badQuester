@@ -160,7 +160,19 @@ def draw_achievement_icon(
         painter.drawRect(QRectF(4, 4, 16, 16))
         painter.drawLine(QPointF(12, 8), QPointF(12, 12))
         painter.drawLine(QPointF(12, 12), QPointF(16, 14))
-    elif icon_kind == "bolt":
+    elif icon_kind == "check":
+        path.moveTo(3, 12)
+        path.lineTo(9, 18)
+        path.lineTo(21, 5)
+        painter.drawPath(path)
+    elif icon_kind == "cpu":
+        painter.drawRect(QRectF(5, 5, 14, 14))
+        painter.drawRect(QRectF(9, 9, 6, 6))
+        for pin in (8, 12, 16):
+            for start, end in ((2, 5), (19, 22)):
+                painter.drawLine(pin, start, pin, end)
+                painter.drawLine(start, pin, end, pin)
+    elif icon_kind in ("bolt", "zap"):
         path.moveTo(13, 3)
         path.lineTo(6, 13)
         path.lineTo(12, 13)

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from html import escape
+import re
 from typing import Callable
 
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
-from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPaintEvent
+from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from src.ui_qt.components.badge import NeoBadge
@@ -229,7 +231,31 @@ class _InkRule(QWidget):
         painter.end()
 
 
-class _ClickableTitle(QLabel):
+class QuestTitle(QLabel):
+    """Wrap normal text and elide only tokens that cannot fit the available width."""
+
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self._full_title = text
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setAccessibleName(text)
+        self.setWordWrap(True)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        width = max(1, self.contentsRect().width() - 2)
+        metrics = self.fontMetrics()
+        text = re.sub(
+            r"\S+", lambda m: metrics.elidedText(m[0], Qt.TextElideMode.ElideMiddle, width),
+            self._full_title,
+        )
+        if text != self.text():
+            self.setText(text)
+            self.setToolTip(f"<p>{escape(self._full_title)}</p>" if text != self._full_title else "")
+
+
+class ClickableTitle(QuestTitle):
     def __init__(
         self,
         text: str,
@@ -383,7 +409,7 @@ class QuestCard(NeoCard):
         root.addLayout(top_row)
 
         # 2. Title & Optional Description
-        self.title_label = _ClickableTitle(title, on_open, self)
+        self.title_label = ClickableTitle(title, on_open, self)
         root.addWidget(self.title_label)
 
         desc_copy = description.strip() if description and description.strip() else ""
@@ -525,7 +551,7 @@ class QuestCard(NeoCard):
         root.addLayout(top_row)
 
         # Row 2: Title + optional metadata caption
-        self.title_label = _ClickableTitle(title, on_open, self)
+        self.title_label = ClickableTitle(title, on_open, self)
         root.addWidget(self.title_label)
 
         meta_parts: list[str] = []

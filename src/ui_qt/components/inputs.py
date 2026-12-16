@@ -105,7 +105,10 @@ class NeoLineEdit(_ThemedInput, QLineEdit):
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802
         menu = _neo_standard_menu(self)
-        menu.exec(event.globalPos())
+        try:
+            menu.exec(event.globalPos())
+        finally:
+            menu.deleteLater()
 
 
 class NeoPlainTextEdit(_ThemedInput, QPlainTextEdit):
@@ -126,7 +129,10 @@ class NeoPlainTextEdit(_ThemedInput, QPlainTextEdit):
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802
         menu = _neo_standard_menu(self)
-        menu.exec(event.globalPos())
+        try:
+            menu.exec(event.globalPos())
+        finally:
+            menu.deleteLater()
 
 
 class AutoGrowPlainTextEdit(NeoPlainTextEdit):

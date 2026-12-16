@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import copy
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
+from hashlib import blake2b
 import json
 import os
 from pathlib import Path
 import sys
-from typing import Any
+from tempfile import NamedTemporaryFile
+from typing import Any, Iterator
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 from src.models.achievement import AchievementUnlockRecord
 from src.models.daily_quest import DailyCompletionRecord, DailyQuest
@@ -54,6 +62,8 @@ class AppData:
     achievements: list[AchievementUnlockRecord] = field(default_factory=list)
     schema_version: int = SCHEMA_VERSION
     settings: dict[str, Any] = field(default_factory=dict)
+    # Local optimistic concurrency metadata, deliberately outside the JSON schema.
+    _origin: tuple[Path, bytes] | None = field(default=None, init=False, compare=False, repr=False)
 
     @classmethod
     def create_default(
@@ -86,31 +96,68 @@ class AppData:
         }
 
 
+@contextmanager
+def _writer_lock(target: Path) -> Iterator[None]:
+    # Keep the sidecar in place so waiters always lock the same file across replaces.
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.with_name(f".{target.name}.lock").open("a+b") as lock:
+            if os.name == "nt":
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                if os.name == "nt":
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    fcntl.flock(lock, fcntl.LOCK_UN)
+    except OSError as exc:
+        raise StorageError(f"Unable to lock '{target}': {exc}") from exc
+
+
 class JsonManager:
     """Sole storage manager responsible for loading, validating, and saving data.json."""
 
     def __init__(self, file_path: Path | str | None = None) -> None:
         self.file_path: Path = Path(file_path) if file_path is not None else _default_data_file()
         self._write_revision: int = 0
-        self._cached_stat: tuple[int, int] | None = None
+        self._cached_digest: bytes | None = None
         self._cached_data: AppData | None = None
 
-    def _stat_signature(self) -> tuple[int, int] | None:
-        """Return (st_mtime_ns, st_size) if file_path is a regular file, else None."""
-        try:
-            st = self.file_path.stat()
-        except OSError:
-            return None
-        if self.file_path.is_dir():
-            return None
-        return (st.st_mtime_ns, st.st_size)
+    def _stat_signature(self) -> tuple[int, int, int]:
+        st = self.file_path.stat()
+        return st.st_ino, st.st_mtime_ns, st.st_size
+
+    @staticmethod
+    def _digest(text: str) -> bytes:
+        return blake2b(text.encode("utf-8"), digest_size=16).digest()
+
+    def _read_snapshot(self) -> tuple[str, bytes]:
+        """Bind a revision to the bytes read, even for timestamp-preserving edits."""
+        for _ in range(3):
+            try:
+                before = self._stat_signature()
+                text = self.file_path.read_text(encoding="utf-8")
+                if before == self._stat_signature():
+                    return text, self._digest(text)
+            except UnicodeDecodeError as exc:
+                raise CorruptedDataError(
+                    f"Data file '{self.file_path.name}' is not valid UTF-8 text."
+                ) from exc
+            except OSError as exc:
+                raise StorageError(f"Unable to read data file '{self.file_path}': {exc}") from exc
+        raise StorageError("The save file keeps changing. Please try again.")
 
     def get_state_token(self) -> tuple[int, int, int]:
-        """Return a fast O(1) revision token reflecting both internal saves and disk state."""
-        sig = self._stat_signature()
-        if sig is None:
-            return (self._write_revision, 0, 0)
-        return (self._write_revision, sig[0], sig[1])
+        """Include content identity so a preserved timestamp cannot mask an edit."""
+        try:
+            text, digest = self._read_snapshot()
+        except StorageError:
+            return self._write_revision, 0, 0
+        return self._write_revision, int.from_bytes(digest, "big"), len(text)
 
     def exists(self) -> bool:
         """Return True if the target JSON data file exists on disk."""
@@ -128,8 +175,11 @@ class JsonManager:
         if self.file_path.exists():
             return False
         default_data = AppData.create_default(player_name=player_name, now=now)
-        self.save(default_data)
-        return True
+        with _writer_lock(self.file_path):
+            if self.file_path.exists():
+                return False
+            self._save_locked(default_data)
+            return True
 
     def load(self) -> AppData:
         """Load and validate data.json, creating an initial file if missing.
@@ -137,36 +187,14 @@ class JsonManager:
         Never overwrites an existing corrupted or invalid file.
         """
         if not self.file_path.exists():
-            default_data = AppData.create_default()
-            self.save(default_data)
-            return default_data
+            self.initialize_if_missing()
 
-        if self.file_path.is_dir():
-            self._cached_stat = None
-            self._cached_data = None
-            raise StorageError(f"Expected a JSON file but found a directory: {self.file_path}")
-
-        sig = self._stat_signature()
-        if sig is not None and sig == self._cached_stat and self._cached_data is not None:
+        raw_text, digest = self._read_snapshot()
+        if digest == self._cached_digest and self._cached_data is not None:
             return copy.deepcopy(self._cached_data)
 
-        try:
-            raw_text = self.file_path.read_text(encoding="utf-8")
-        except UnicodeDecodeError as exc:
-            self._cached_stat = None
-            self._cached_data = None
-            raise CorruptedDataError(
-                f"Data file '{self.file_path.name}' is not valid UTF-8 text."
-            ) from exc
-        except OSError as exc:
-            self._cached_stat = None
-            self._cached_data = None
-            raise StorageError(
-                f"Unable to read data file '{self.file_path}': {exc}"
-            ) from exc
-
         if not raw_text.strip():
-            self._cached_stat = None
+            self._cached_digest = None
             self._cached_data = None
             raise CorruptedDataError(
                 f"Data file '{self.file_path.name}' is empty or corrupted."
@@ -175,7 +203,7 @@ class JsonManager:
         try:
             raw_data = json.loads(raw_text)
         except json.JSONDecodeError as exc:
-            self._cached_stat = None
+            self._cached_digest = None
             self._cached_data = None
             raise CorruptedDataError(
                 f"Data file '{self.file_path.name}' contains invalid JSON "
@@ -183,18 +211,29 @@ class JsonManager:
             ) from exc
 
         validated = self.validate_dict(raw_data)
-        self._cached_stat = self._stat_signature()
+        validated._origin = (self.file_path, digest)
+        self._cached_digest = digest
         self._cached_data = copy.deepcopy(validated)
         return validated
 
     def save(self, data: AppData | dict[str, Any]) -> None:
         """Validate data and atomically persist it to data.json in UTF-8."""
+        with _writer_lock(self.file_path):
+            self._save_locked(data)
+
+    def _save_locked(self, data: AppData | dict[str, Any]) -> None:
         payload = data.to_dict() if isinstance(data, AppData) else data
         validated = self.validate_dict(payload)
         serialized = json.dumps(validated.to_dict(), indent=2, ensure_ascii=False) + "\n"
+        if isinstance(data, AppData) and data._origin and data._origin[0] == self.file_path:
+            if self._read_snapshot()[1] != data._origin[1]:
+                raise StorageError("The save file changed elsewhere. Reload and retry.")
         self._atomic_write(self.file_path, serialized)
         self._write_revision += 1
-        self._cached_stat = self._stat_signature()
+        self._cached_digest = self._digest(serialized)
+        validated._origin = (self.file_path, self._cached_digest)
+        if isinstance(data, AppData):
+            data._origin = validated._origin
         self._cached_data = copy.deepcopy(validated)
 
     def export(self, destination: Path | str) -> Path:
@@ -202,7 +241,8 @@ class JsonManager:
         current_data = self.load()
         dest_path = Path(destination)
         serialized = json.dumps(current_data.to_dict(), indent=2, ensure_ascii=False) + "\n"
-        self._atomic_write(dest_path, serialized)
+        with _writer_lock(dest_path):
+            self._atomic_write(dest_path, serialized)
         return dest_path
 
     def reset(
@@ -392,15 +432,19 @@ class JsonManager:
                 f"Unable to create directory '{target_path.parent}': {exc}"
             ) from exc
 
-        tmp_path = target_path.with_name(f".{target_path.name}.tmp")
+        tmp_path = None
         try:
-            with tmp_path.open("w", encoding="utf-8", newline="\n") as handle:
+            with NamedTemporaryFile(
+                mode="w", encoding="utf-8", newline="\n", delete=False,
+                dir=target_path.parent, prefix=f".{target_path.name}.", suffix=".tmp",
+            ) as handle:
+                tmp_path = Path(handle.name)
                 handle.write(content)
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(tmp_path, target_path)
         except OSError as exc:
-            if tmp_path.exists():
+            if tmp_path is not None:
                 try:
                     tmp_path.unlink()
                 except OSError:

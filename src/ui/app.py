@@ -689,5 +689,10 @@ class BadQuesterApp(tk.Tk):
 
     def run(self) -> None:
         self.sound_manager.set_audible(True)
+        try:
+            if self.achievement_service.evaluate_and_unlock():
+                self.refresh_current_screen()
+        except QuestServiceError as exc:
+            self.show_toast(str(exc), kind="error")
         self.after(250, self.check_startup_notifications)
         self.mainloop()

@@ -274,7 +274,10 @@ class TimelineScreen(BaseScreen):
         actions = QHBoxLayout()
         actions.addWidget(NeoButton("Open", command=lambda: self.act("Open", entry), variant="secondary"))
         if not entry.completed:
-            actions.addWidget(NeoButton("Complete", command=lambda: self.act("Complete", entry), variant="success"))
+            actions.addWidget(NeoButton(
+                "Complete", command=lambda: self.act("Complete", entry), variant="success",
+                click_sound=None,
+            ))
         actions.addStretch()
         body.addLayout(actions)
         self.scroll.content_layout.addWidget(card)

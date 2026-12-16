@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 import ctypes
 from pathlib import Path
 import shutil
@@ -140,7 +141,6 @@ class _WinMMPersistentPlayer:
         self._winmm = None
         self._hwo = None
         self._closed = False
-        self._warming = False
         # resolved_path -> ((mtime_ns, size), pinned_char_array, _WAVEHDR)
         self._buffers: dict[Path, tuple[tuple[int, int], ctypes.Array[ctypes.c_char], object]] = {}
         self._silence_entry: tuple[ctypes.Array[ctypes.c_char], object] | None = None
@@ -187,20 +187,9 @@ class _WinMMPersistentPlayer:
     def is_supported(self) -> bool:
         return self._winmm is not None and not self._closed
 
-    def start_async_warmup(self, sounds_dir: Path) -> None:
-        """Open HWAVEOUT and preload WAV buffers on a background daemon thread."""
-        if not self.is_supported or self._warming or self._hwo is not None:
+    def warmup(self, sounds_dir: Path) -> None:
+        if not self.is_supported:
             return
-        self._warming = True
-        worker = threading.Thread(
-            target=self._warmup_worker,
-            args=(sounds_dir,),
-            name="badQuester-AudioWarmup",
-            daemon=True,
-        )
-        worker.start()
-
-    def _warmup_worker(self, sounds_dir: Path) -> None:
         # Decode & trim PCM buffers before taking the device lock
         decoded: list[tuple[Path, tuple[int, int], bytes]] = []
         for filename in SOUND_FILES.values():
@@ -309,7 +298,6 @@ class _WinMMPersistentPlayer:
         """Play `wav_path` immediately from pinned RAM on the persistent HWAVEOUT stream."""
         if not self.is_supported or self._winmm is None:
             return False
-        # Never block the UI thread if background warm-up is still opening HWAVEOUT
         if not self._lock.acquire(blocking=False):
             return False
         try:
@@ -413,6 +401,63 @@ def _default_audio_backend(wav_path: Path) -> None:
         )
 
 
+class _AudioWorker:
+    """Serialize device access off the GUI thread. Never hold the queue lock during I/O."""
+
+    CAPACITY = 8
+
+    def __init__(self, sounds_dir: Path) -> None:
+        self._condition = threading.Condition()
+        self._pending: deque[Path] = deque(maxlen=self.CAPACITY)
+        self._purging = False
+        self._closed = False
+        self.thread = threading.Thread(
+            target=self._run, args=(sounds_dir,), name="badQuester-Audio", daemon=True,
+        )
+        self.thread.start()
+
+    def submit(self, path: Path) -> None:
+        with self._condition:
+            if not self._closed:
+                # Discard the oldest stale effect when the device falls behind.
+                self._pending.append(path)
+                self._condition.notify()
+
+    def purge(self, *, close: bool = False) -> None:
+        with self._condition:
+            self._closed |= close
+            self._pending.clear()
+            self._purging = True
+            self._condition.notify()
+
+    def _run(self, sounds_dir: Path) -> None:
+        player = _WinMMPersistentPlayer()
+        try:
+            try:
+                player.warmup(sounds_dir)
+            except Exception:
+                pass  # Device unavailable. Individual sounds can still use the fallback.
+            while True:
+                with self._condition:
+                    self._condition.wait_for(lambda: self._purging or self._pending)
+                    stop = self._closed
+                    path = None if self._purging else self._pending.popleft()
+                    self._purging = False
+                try:
+                    if path is None:
+                        player.purge()
+                        if _winsound is not None:
+                            _winsound.PlaySound(None, _winsound.SND_PURGE)
+                    elif not player.play(path):
+                        _default_audio_backend(path)
+                except Exception:
+                    pass  # An audio error must not disable subsequent submissions.
+                if stop:
+                    break
+        finally:
+            player.close()
+
+
 class SoundManager:
     """Manages Neo-Brutalist UI sound playback, mute state, and priority protection."""
 
@@ -440,11 +485,18 @@ class SoundManager:
         self._last_kind: str | None = None
         self._last_played_at: float = 0.0
         self.history: list[str] = []
-        self._persistent_player: _WinMMPersistentPlayer | None = (
-            _WinMMPersistentPlayer() if (backend is None and sys.platform == "win32") else None
-        )
-        if self._audible and self._persistent_player is not None:
-            self._persistent_player.start_async_warmup(self._sounds_dir)
+        self._worker: _AudioWorker | None = None
+        self._closed = False
+        self._sync_worker()
+
+    def _sync_worker(self) -> None:
+        if self._closed or self._backend is not None or sys.platform != "win32":
+            return
+        if self._enabled and self._audible:
+            if self._worker is None:
+                self._worker = _AudioWorker(self._sounds_dir)
+        elif self._worker is not None:
+            self._worker.purge()
 
     @property
     def enabled(self) -> bool:
@@ -457,14 +509,7 @@ class SoundManager:
             self._lock_until = 0.0
             self._last_kind = None
             self._last_played_at = 0.0
-            if self._audible:
-                if self._persistent_player is not None:
-                    self._persistent_player.purge()
-                if _winsound is not None:
-                    try:
-                        _winsound.PlaySound(None, _winsound.SND_PURGE)
-                    except Exception:
-                        pass
+        self._sync_worker()
 
     @property
     def audible(self) -> bool:
@@ -472,20 +517,14 @@ class SoundManager:
 
     def set_audible(self, audible: bool) -> None:
         self._audible = bool(audible)
-        if self._audible and self._persistent_player is not None:
-            self._persistent_player.start_async_warmup(self._sounds_dir)
-        elif not self._audible and self._persistent_player is not None:
-            self._persistent_player.purge()
+        self._sync_worker()
 
     def close(self) -> None:
-        """Stop active playback and release persistent OS audio resources."""
-        if self._persistent_player is not None:
-            self._persistent_player.close()
-        if self._audible and _winsound is not None:
-            try:
-                _winsound.PlaySound(None, _winsound.SND_PURGE)
-            except Exception:
-                pass
+        """Discard pending playback and request asynchronous device teardown."""
+        self._closed = True
+        if self._worker is not None:
+            self._worker.purge(close=True)
+            self._worker = None
 
     @property
     def sounds_dir(self) -> Path:
@@ -520,7 +559,7 @@ class SoundManager:
 
         Returns True if the sound was accepted for playback, or False if muted/missing/suppressed.
         """
-        if not self._enabled:
+        if self._closed or not self._enabled:
             return False
 
         canonical = SOUND_ALIASES.get(kind, kind)
@@ -530,7 +569,7 @@ class SoundManager:
 
         filename, priority, lock_duration = spec
         wav_path = self._sounds_dir / filename
-        if not wav_path.is_file():
+        if self._worker is None and not wav_path.is_file():
             return False
 
         now = self._clock()
@@ -554,10 +593,9 @@ class SoundManager:
             if self._backend is not None:
                 self._backend(wav_path)
             elif self._audible:
-                played = False
-                if self._persistent_player is not None:
-                    played = self._persistent_player.play(wav_path)
-                if not played:
+                if self._worker is not None:
+                    self._worker.submit(wav_path)
+                else:
                     _default_audio_backend(wav_path)
         except Exception:
             # Hardware or OS audio issues must never interrupt application execution

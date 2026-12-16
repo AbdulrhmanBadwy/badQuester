@@ -191,7 +191,7 @@ class TestAchievementsAndStitchUIScreens(unittest.TestCase):
         self._tmp_dir.cleanup()
 
     def test_achievement_unlocking_and_bonus_xp(self) -> None:
-        self.assertEqual(len(ACHIEVEMENT_CATALOG), 12)
+        self.assertEqual(len(ACHIEVEMENT_CATALOG), 40)
         # Complete 5 deadline quests on time across 3 consecutive days -> unlocks:
         # - iron_streak_1 (3-day streak, +25 XP)
         # - field_operative (5 total quests, +25 XP)

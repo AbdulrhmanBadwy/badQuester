@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from src.models.daily_quest import DailyQuest
-from src.models.quest import DIFFICULTY_XP, QUEST_CATEGORIES
+from src.models.player import Player
+from src.models.quest import Quest, DIFFICULTY_XP, QUEST_CATEGORIES
 from src.services.achievement_service import AchievementService, AchievementSummary
 from src.services.progress_review import ProgressReview, build_review
 from src.services.quest_service import QuestServiceError
@@ -81,6 +82,15 @@ class StatisticsSummary:
     achievement_summary: AchievementSummary | None = None
     overdue_quests_count: int = 0
     due_soon_quests_count: int = 0
+
+
+@dataclass(frozen=True)
+class DashboardSnapshot:
+    player: Player
+    summary: StatisticsSummary
+    active: tuple[Quest, ...]
+    daily: tuple[DailyQuest, ...]
+    checked_in: frozenset[str]
 
 
 class StatisticsService:
@@ -428,6 +438,18 @@ class StatisticsService:
             return self._storage.load()
         except StorageError as exc:
             raise QuestServiceError(str(exc)) from exc
+
+    def dashboard_snapshot(self, today: date) -> DashboardSnapshot:
+        """Project the shell and Dashboard from the same validated revision."""
+        data = self._load_data()
+        stamp = today.isoformat()
+        return DashboardSnapshot(
+            data.player,
+            self.calculate_summary_from_data(data, today=today, recent_limit=5),
+            tuple(q for q in data.quests if not q.is_archived),
+            tuple(q for q in data.daily_quests if q.is_active),
+            frozenset(r.daily_quest_id for r in data.daily_completions if r.completed_date == stamp),
+        )
 
     def get_statistics_summary(
         self,

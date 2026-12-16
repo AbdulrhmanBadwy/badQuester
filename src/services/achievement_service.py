@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Callable
 
 from src.models.achievement import (
     ACHIEVEMENT_CATALOG,
+    TRACK_NAMES,
     AchievementDefinition,
     AchievementUnlockRecord,
 )
@@ -30,6 +33,37 @@ class AchievementStatus:
 
 
 @dataclass(frozen=True)
+class AchievementTrackStatus:
+    metric: str
+    ranks: tuple[AchievementStatus, ...]
+    current: int
+    best: int
+    today_remaining: int | None
+
+    @property
+    def name(self) -> str:
+        return TRACK_NAMES[self.metric]
+
+    @property
+    def next_rank(self) -> AchievementStatus | None:
+        return next((rank for rank in self.ranks if not rank.is_unlocked), None)
+
+    @property
+    def remaining(self) -> int:
+        target = self.next_rank
+        return max(0, target.target_value - self.current) if target else 0
+
+    @property
+    def percentage(self) -> float:
+        target = self.next_rank
+        if not target:
+            return 100.0
+        # Level 1 is the starting point, not progress earned by a new player.
+        baseline = 1 if self.metric == "level" else 0
+        return min(100.0, 100 * (self.current - baseline) / (target.target_value - baseline))
+
+
+@dataclass(frozen=True)
 class AchievementSummary:
     """Complete snapshot of unlocked badges, bonus XP, and locked target progress."""
 
@@ -39,6 +73,15 @@ class AchievementSummary:
     unlocked_badges: list[AchievementStatus]
     locked_targets: list[AchievementStatus]
     all_statuses: list[AchievementStatus]
+    tracks: tuple[AchievementTrackStatus, ...]
+
+    @property
+    def closest(self) -> AchievementTrackStatus | None:
+        return max(
+            (track for track in self.tracks if track.next_rank),
+            key=lambda track: (track.percentage, track.today_remaining is not None),
+            default=None,
+        )
 
 
 class AchievementService:
@@ -53,8 +96,16 @@ class AchievementService:
         today: date | datetime | str | None = None,
     ) -> dict[str, int]:
         """Compute raw milestone counters from an already-loaded AppData snapshot."""
-        streak_info = StreakService.calculate_streak_from_data(data, today=today)
-        best_streak = max(streak_info.current_streak, streak_info.longest_streak)
+        day = StreakService._resolve_today(today)
+        activity = StreakService.collect_unique_completion_dates(
+            data.quest_history, data.daily_completions, data.quests,
+        )
+        streak = StreakService.calculate_streak_from_dates((d for d in activity if d <= day), day)
+        counts = Counter(datetime.fromisoformat(r.completed_at).date() for r in data.quest_history)
+        counts.update(date.fromisoformat(r.completed_date) for r in data.daily_completions)
+        discipline = StreakService.calculate_streak_from_dates(
+            (d for d, count in counts.items() if count >= 3 and d <= day), day,
+        )
 
         total_completions = len(data.quest_history) + len(data.daily_completions)
         hard_xp = DIFFICULTY_XP["Hard"]
@@ -77,7 +128,12 @@ class AchievementService:
         level_progress = XPService.calculate_progress_from_data(data)
 
         return {
-            "best_streak": best_streak,
+            "best_streak": streak.longest_streak,
+            "best_streak_current": streak.current_streak,
+            "best_streak_today": int(not streak.completed_today),
+            "daily_discipline": discipline.longest_streak,
+            "daily_discipline_current": discipline.current_streak,
+            "daily_discipline_today": max(0, 3 - counts[day]),
             "total_completions": total_completions,
             "hard_completions": hard_completions,
             "on_time_deadlines": on_time_deadlines,
@@ -153,6 +209,19 @@ class AchievementService:
             unlocked_badges=unlocked_badges,
             locked_targets=locked_targets,
             all_statuses=all_statuses,
+            tracks=tuple(
+                AchievementTrackStatus(
+                    metric=key,
+                    ranks=tuple(sorted(
+                        (s for s in all_statuses if s.definition.metric_key == key),
+                        key=lambda s: s.definition.tier,
+                    )),
+                    current=metrics.get(f"{key}_current", metrics[key]),
+                    best=metrics[key],
+                    today_remaining=metrics.get(f"{key}_today"),
+                )
+                for key in TRACK_NAMES
+            ),
         )
 
     def evaluate_and_unlock(
@@ -160,20 +229,42 @@ class AchievementService:
         now: datetime | None = None,
     ) -> list[AchievementUnlockRecord]:
         """Check all catalog achievements, persist newly met badges, and return new unlocks."""
-        from src.services.quest_service import QuestService, QuestServiceError
+        from src.services.quest_service import QuestServiceError
 
         try:
             data = self._storage.load()
         except StorageError as exc:
             raise QuestServiceError(str(exc)) from exc
 
+        newly_unlocked = self.unlock_in_snapshot(data, now)
+        if newly_unlocked:
+            try:
+                self._storage.save(data)
+            except StorageError as exc:
+                raise QuestServiceError(str(exc)) from exc
+
+        return newly_unlocked
+
+    def collect_awards(self, ids: list[str]) -> Callable[[AppData], None]:
+        """Join a quest mutation's single save and return its new IDs to the caller."""
+        def collect(data: AppData) -> None:
+            ids.extend(record.achievement_id for record in self.unlock_in_snapshot(data))
+
+        return collect
+
+    def unlock_in_snapshot(
+        self, data: AppData, now: datetime | None = None,
+    ) -> list[AchievementUnlockRecord]:
+        """Stage awards on the caller's snapshot without writing to disk."""
+        from src.services.quest_service import QuestService
+
         existing_ach_ids = {rec.achievement_id for rec in data.achievements}
         used_entity_ids = QuestService._collect_all_ids(data)
         newly_unlocked: list[AchievementUnlockRecord] = []
 
-        # Run up to 2 passes so bonus XP from unlocked achievements can trigger level milestones.
-        for _pass in range(2):
-            metrics = self.compute_metrics(data, today=now)
+        # Only the level depends on bonus XP. Each productive pass consumes a new ID.
+        metrics = self.compute_metrics(data, today=now)
+        while True:
             unlocked_in_pass = False
             for defn in ACHIEVEMENT_CATALOG:
                 if defn.id in existing_ach_ids:
@@ -195,12 +286,7 @@ class AchievementService:
                     unlocked_in_pass = True
             if not unlocked_in_pass:
                 break
-
-        if newly_unlocked:
-            try:
-                self._storage.save(data)
-            except StorageError as exc:
-                raise QuestServiceError(str(exc)) from exc
+            metrics["level"] = XPService.calculate_progress_from_data(data).current_level
 
         return newly_unlocked
 

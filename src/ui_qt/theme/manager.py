@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication
 
 from src.ui_qt.theme.qss import build_static_shell_qss
 from src.ui_shared.palette import ThemePalette
+from src.ui_shared.tokens import MUTED_INK
 
 
 class ThemeManager(QObject):
@@ -57,6 +58,7 @@ class ThemeManager(QObject):
                 QPalette.ColorGroup.Disabled,
             ):
                 pal.setColor(grp, QPalette.ColorRole.Window, main_color)
+                pal.setColor(grp, QPalette.ColorRole.PlaceholderText, QColor(MUTED_INK))
             for grp in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
                 pal.setColor(grp, QPalette.ColorRole.Base, input_color)
             app.setPalette(pal)

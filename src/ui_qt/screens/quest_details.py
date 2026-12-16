@@ -28,6 +28,7 @@ from src.ui_qt.components import (
     NeoPageHeader,
     NeoProgressBar,
 )
+from src.ui_qt.components.quest_card import QuestTitle
 from src.ui_qt.painting import paint_neo_box
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts
@@ -375,7 +376,7 @@ class QuestDetailsScreen(BaseScreen):
         top.addWidget(reward, 0, Qt.AlignmentFlag.AlignTop)
         dl.addLayout(top)
 
-        title_lbl = QLabel(quest.title.upper(), dossier)
+        title_lbl = QuestTitle(quest.title.upper(), dossier)
         title_lbl.setFont(QtFonts.display_lg())
         title_lbl.setWordWrap(True)
         dl.addWidget(title_lbl)
@@ -507,6 +508,7 @@ class QuestDetailsScreen(BaseScreen):
                     "COMPLETE QUEST ->",
                     actions_card,
                     command=lambda: self._complete_normal(quest.id),
+                    click_sound=None,
                     variant="primary",
                     shadow_offset=4,
                     padx=18,
@@ -548,6 +550,7 @@ class QuestDetailsScreen(BaseScreen):
                 "DELETE QUEST",
                 actions_card,
                 command=lambda: self._delete_normal(quest.id, quest.title),
+                click_sound=None,
                 variant="destructive",
                 padx=14,
                 pady=9,
@@ -611,7 +614,7 @@ class QuestDetailsScreen(BaseScreen):
         )
         dl.addLayout(badges_row)
 
-        t_lbl = QLabel(rec.title.upper(), dossier)
+        t_lbl = QuestTitle(rec.title.upper(), dossier)
         t_lbl.setFont(QtFonts.display_lg())
         t_lbl.setWordWrap(True)
         dl.addWidget(t_lbl)
@@ -750,7 +753,7 @@ class QuestDetailsScreen(BaseScreen):
         )
         dl.addLayout(badges_row)
 
-        t_lbl = QLabel(dq.title.upper(), dossier)
+        t_lbl = QuestTitle(dq.title.upper(), dossier)
         t_lbl.setFont(QtFonts.display_lg())
         t_lbl.setWordWrap(True)
         dl.addWidget(t_lbl)
@@ -815,6 +818,7 @@ class QuestDetailsScreen(BaseScreen):
                 complete_text,
                 actions_card,
                 command=lambda: self._complete_daily(dq.id),
+                click_sound=None,
                 variant="primary",
                 shadow_offset=4,
                 padx=18,
@@ -848,6 +852,7 @@ class QuestDetailsScreen(BaseScreen):
                     "DEACTIVATE QUEST",
                     actions_card,
                     command=lambda: self._deactivate_daily(dq.id, dq.title),
+                    click_sound=None,
                     variant="destructive",
                     padx=14,
                     pady=9,
