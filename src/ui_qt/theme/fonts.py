@@ -208,6 +208,13 @@ class QtFonts:
         return QFont(font)
 
     @classmethod
+    def content(cls, role_name: str) -> QFont:
+        """Keep joining and original case intact even before the first Arabic keystroke."""
+        font = cls.get(role_name)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
+        return font
+
+    @classmethod
     def display_lg(cls) -> QFont:
         return cls.get("display_lg")
 

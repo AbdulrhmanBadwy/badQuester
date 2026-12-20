@@ -33,7 +33,7 @@ class QuickSchedule(ScheduleDialog):
         self.close_button.setAccessibleName(i18n.timeline.text("close"))
         self.quests = quests
         heading = NeoEyebrow(i18n.timeline.text("new"))
-        heading.setFont(QtFonts.headline_md())
+        heading.setFont(QtFonts.content("headline_md"))
         self.header.insertWidget(0, heading)
         self.title = NeoLineEdit(placeholder=i18n.timeline.text("title_hint"))
         self.initial_focus = self.title
@@ -69,7 +69,7 @@ class QuickSchedule(ScheduleDialog):
             group = QVBoxLayout()
             group.setSpacing(GUTTER_SM)
             field_label = QLabel(name)
-            field_label.setFont(QtFonts.label_md())
+            field_label.setFont(QtFonts.content("label_md"))
             field_label.setBuddy(field)
             group.addWidget(field_label)
             group.addWidget(field)
@@ -79,7 +79,7 @@ class QuickSchedule(ScheduleDialog):
                 options = ("TODAY", "CLEAR") if field is self.start else ("TODAY", "+3D", "+7D", "CLEAR")
                 for option in options:
                     button = NeoButton(
-                        i18n.timeline.text(option), variant="yellow_hover", padx=5, pady=4, font=QtFonts.mono_sm(),
+                        i18n.timeline.text(option), variant="yellow_hover", padx=5, pady=4, font=QtFonts.content("mono_sm"),
                         command=lambda f=field, key=option: self._preset(f, key),
                     )
                     button.setAccessibleName(f"{name} {i18n.timeline.text(option)}")
@@ -179,21 +179,23 @@ class QuestPreview(ScheduleDialog):
         )
         summary.document().setDocumentMargin(0)
         summary.setFont(QtFonts.body_md())
-        heading = QtFonts.headline_md()
+        heading = QtFonts.content("headline_md")
         heading_families = escape("'" + "', '".join(heading.families()) + "'")
         description = escape(entry.description or i18n.timeline.text("empty_description")).replace("\n", "<br>")
-        direction = "rtl" if self.isRightToLeft() else "ltr"
+        from src.ui_shared.formatting import paragraph_direction
+        direction = paragraph_direction(entry.title, self.isRightToLeft())
+        body_direction = paragraph_direction(entry.description or "", self.isRightToLeft())
         summary.setHtml(
             f'<div dir="{direction}" style="font-family: {heading_families}; font-size: {heading.pixelSize()}px; '
             f'font-weight: {int(heading.weight())}; letter-spacing: {heading.letterSpacing()}px">{escape(entry.title)}</div>'
-            f'<p dir="{direction}">{description}</p>'
+            f'<p dir="{body_direction}" style="letter-spacing: 0px">{description}</p>'
         )
         summary.setFixedHeight(84)
         self.body.addWidget(summary)
         info = QHBoxLayout()
         dates = QLabel(i18n.timeline.dates(entry.start, entry.deadline, entry.completed))
         dates.setWordWrap(True)
-        dates.setFont(QtFonts.mono_sm())
+        dates.setFont(QtFonts.content("mono_sm"))
         info.addWidget(dates)
         info.addStretch()
         info.addWidget(NeoBadge(i18n.timeline.xp(entry.xp), padx=12, pady=5))

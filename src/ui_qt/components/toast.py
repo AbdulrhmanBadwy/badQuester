@@ -68,7 +68,7 @@ class NeoToast(QWidget):
         self.copy_layout = QVBoxLayout()
         self.copy_layout.setSpacing(3)
         self.title_label = QLabel(self)
-        self.title_label.setFont(QtFonts.label_md())
+        self.title_label.setFont(QtFonts.content("label_md"))
         self.message_label = QLabel(self)
         self.message_label.setFont(QtFonts.body_md())
         for label in (self.title_label, self.message_label):
@@ -101,7 +101,7 @@ class NeoToast(QWidget):
         self.dismiss_label.setToolTip(i18n.core.SHELL['dismiss_notification'])
         self.dismiss_label.setFixedSize(28, 28)
         self.dismiss_label.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.dismiss_label.setFont(QtFonts.headline_sm())
+        self.dismiss_label.setFont(QtFonts.content("headline_sm"))
         self.dismiss_label.setStyleSheet(
             f"QPushButton {{ background: {CARD_BG}; color: {INK}; border: 2px solid {INK};"
             " border-radius: 0px; font-weight: 400; letter-spacing: 0px; padding: 0; }"
@@ -123,7 +123,7 @@ class NeoToast(QWidget):
         """Expire old status copy, retaining browsable rewards by canonical ID."""
         awards = [n for n in (self._current, *self._pending) if n and n.medals]
         self.clear()
-        self.title_label.setFont(QtFonts.label_md())
+        self.title_label.setFont(QtFonts.content("label_md"))
         self.message_label.setFont(QtFonts.body_md())
         self.next_button.setAccessibleName(i18n.core.SHELL["next_medal"])
         self.dismiss_label.setAccessibleName(i18n.core.SHELL["dismiss_notification"])

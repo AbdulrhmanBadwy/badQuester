@@ -73,7 +73,7 @@ class ScheduleCanvas(QWidget):
         self._label = ""
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
-        font = QtFonts.label_md()
+        font = QtFonts.content("label_md")
         font.setPixelSize(12)
         self.setFont(font)
 
@@ -304,7 +304,7 @@ class ScheduleCanvas(QWidget):
     def section_header(self, p: QPainter, title: str, note: str, *, badge: bool = False) -> None:
         p.save()
         paint_neo_box(p, QRect(self.width() - 32 if self.isRightToLeft() else 20, 18, 12, 12), PRIMARY_YELLOW)
-        p.setFont(QtFonts.mono_sm())
+        p.setFont(QtFonts.content("mono_sm"))
         width = min(self.width() // 2, p.fontMetrics().horizontalAdvance(note) + 20)
         box = QRect(16 if self.isRightToLeft() else self.width() - 16 - width, 11, width, 26)
         if badge:
@@ -337,7 +337,7 @@ class ScheduleCanvas(QWidget):
         text = e.title
         reward = f"  {i18n.timeline.xp(e.xp)}"
         if p.fontMetrics().horizontalAdvance(text + reward) < inner.width() - 12:
-            text += reward
+            text = f"\u2068{text}\u2069{reward}"
         fg = INK if e.completed else CARD_BG
         left, right = span.continues_left, span.continues_right
         if self.isRightToLeft():
@@ -459,7 +459,7 @@ class CalendarGrid(ScheduleCanvas):
             p.fillRect(header, QColor(INK))
             p.fillRect(header.adjusted(0 if i == leftmost else 2, 0, 0, -2), QColor(SECONDARY_BG))
             caption(p, header, i18n.timeline.WEEKDAYS[day.weekday()])
-        p.setFont(QtFonts.mono_sm())
+        p.setFont(QtFonts.content("mono_sm"))
         for i, (day, box) in enumerate(self.cells.items()):
             if not box.intersects(dirty):
                 continue

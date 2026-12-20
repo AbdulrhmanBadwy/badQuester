@@ -73,7 +73,7 @@ class GanttChart(ScheduleCanvas):
         height = self.HEADER - top
         p.setFont(QtFonts.label_eyebrow())
         caption(p, QRect(self.label_x + 8, top, self.label_width - 18, height), i18n.timeline.text("quest_reward"), left=True)
-        p.setFont(QtFonts.mono_sm())
+        p.setFont(QtFonts.content("mono_sm"))
         for i in range(15):
             day = self.first + i * DAY
             x, end = self.column_bounds(i)
@@ -93,9 +93,9 @@ class GanttChart(ScheduleCanvas):
             p.fillRect(label_x, y, self.label_width, self.ROW, QColor(SECONDARY_BG))
             if i:
                 p.fillRect(2, y, self.width() - 8, 2, QColor(INK))
-            p.setFont(QtFonts.label_md())
+            p.setFont(QtFonts.content("label_md"))
             caption(p, QRect(label_x + 8, y + 9, self.label_width - 18, 21), e.title, left=True)
-            p.setFont(QtFonts.mono_sm())
+            p.setFont(QtFonts.content("mono_sm"))
             meta = f"{i18n.core.label(e.difficulty)} {i18n.timeline.xp(e.xp)} · {i18n.timeline.percent(e.progress)}"
             full = f"{i18n.core.label(e.category)} · {meta}"
             bounds = QRect(label_x + 8, y + 32, self.label_width - 18, 21)

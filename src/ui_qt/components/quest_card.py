@@ -62,7 +62,7 @@ class _BadgeStrip(QWidget):
         super().__init__(parent)
         self._badges: list[tuple[str, str]] = [(i18n.quests.text(t), v) for t, v in badges]
         self.setAccessibleName(" · ".join(t for t, _v in self._badges))
-        self.setFont(QtFonts.mono_sm())
+        self.setFont(QtFonts.content("mono_sm"))
         self._badge_metrics()
         sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         sp.setHeightForWidth(True)
@@ -188,7 +188,7 @@ class _ProgressMetaRow(QWidget):
         self._right = right_text
         self.setAccessibleName(" · ".join(t for t in (self._left, self._right) if t))
         self._right_color = QColor(ERROR_RED if right_urgent else MUTED_INK)
-        self.setFont(QtFonts.mono_sm())
+        self.setFont(QtFonts.content("mono_sm"))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self) -> QSize:  # noqa: N802
@@ -270,7 +270,7 @@ class ClickableTitle(QuestTitle):
     ) -> None:
         super().__init__(text, parent)
         self._on_open = on_open
-        self.setFont(QtFonts.headline_sm())
+        self.setFont(QtFonts.content("headline_sm"))
         self.setWordWrap(True)
         if on_open is not None:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -472,7 +472,7 @@ class QuestCard(NeoCard):
         status_row.addWidget(NeoBadge(i18n.quests.text(status_label), self, variant=status_variant))
         if subtask_summary:
             sub_lbl = QLabel(subtask_summary.upper(), self)
-            sub_lbl.setFont(QtFonts.mono_sm())
+            sub_lbl.setFont(QtFonts.content("mono_sm"))
             sub_lbl.setWordWrap(True)
             status_row.addWidget(sub_lbl, 1)
         else:
@@ -569,7 +569,7 @@ class QuestCard(NeoCard):
             meta_parts.append(meta_text.upper())
         if meta_parts:
             meta_lbl = QLabel(" · ".join(meta_parts), self)
-            meta_lbl.setFont(QtFonts.mono_sm())
+            meta_lbl.setFont(QtFonts.content("mono_sm"))
             meta_lbl.setWordWrap(True)
             if meta_urgent:
                 meta_lbl.setStyleSheet(f"color: {ERROR_RED}; background: transparent;")

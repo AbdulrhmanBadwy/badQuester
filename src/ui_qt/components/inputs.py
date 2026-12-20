@@ -104,6 +104,7 @@ class NeoLineEdit(_ThemedInput, QLineEdit):
         super().__init__(text, parent)
         self.setFont(QtFonts.body_md())
         self._init_theme()
+        self.setCursorMoveStyle(Qt.CursorMoveStyle.VisualMoveStyle)
         self.setTextMargins(0, 2, 0, 2)
         if placeholder:
             self.setPlaceholderText(placeholder)
@@ -246,7 +247,7 @@ class NeoComboBox(_ThemedInput, QComboBox):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setFont(QtFonts.label_md())
+        self.setFont(QtFonts.content("label_md"))
         self._init_theme()
         self.setView(QListView(self))
         self.setCursor(Qt.CursorShape.PointingHandCursor)

@@ -66,7 +66,7 @@ class NeoModal(FocusOverlay):
 
         self.title_label = QLabel("", self.card)
         self.title_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.title_label.setFont(QtFonts.headline_md())
+        self.title_label.setFont(QtFonts.content("headline_md"))
         self.title_label.setWordWrap(True)
         card_layout.addWidget(self.title_label)
 
@@ -150,10 +150,10 @@ class NeoModal(FocusOverlay):
         self.cancel_btn.set_text(i18n.core.SHELL["cancel"])
         self.close_btn.setAccessibleName(i18n.core.SHELL["close"])
         self.eyebrow.setFont(QtFonts.label_eyebrow())
-        self.title_label.setFont(QtFonts.headline_md())
+        self.title_label.setFont(QtFonts.content("headline_md"))
         self.message_label.setFont(QtFonts.body_md())
         for button in (self.confirm_btn, self.cancel_btn, self.close_btn):
-            button.setFont(QtFonts.label_md())
+            button.setFont(QtFonts.content("label_md"))
         if self._copy is not None:
             title, message, confirm, eyebrow = (v() if callable(v) else v for v in self._copy)
             self.eyebrow.set_text(eyebrow or i18n.core.SHELL["confirmation_required"])

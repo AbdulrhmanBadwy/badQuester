@@ -47,7 +47,7 @@ class _OnlineStatusBadge(QWidget):
         layout.addWidget(self._dot)
 
         self.label = QLabel(self._text, self)
-        self.label.setFont(QtFonts.mono_sm())
+        self.label.setFont(QtFonts.content("mono_sm"))
         layout.addWidget(self.label)
 
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
@@ -99,7 +99,7 @@ class _ProfileChip(QWidget):
         layout.setSpacing(8)
 
         self.avatar_label = QLabel(i18n.core.SHELL['monogram'], self)
-        self.avatar_label.setFont(QtFonts.mono_sm())
+        self.avatar_label.setFont(QtFonts.content("mono_sm"))
         self.avatar_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.avatar_label.setFixedSize(32, 32)
         self.avatar_label.setStyleSheet(f"background-color: {INK}; color: {PRIMARY_YELLOW};")
@@ -111,11 +111,11 @@ class _ProfileChip(QWidget):
 
         self.name_label = QLabel(i18n.core.SHELL['player'], self)
         self.name_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.name_label.setFont(QtFonts.label_md())
+        self.name_label.setFont(QtFonts.content("label_md"))
         text_col.addWidget(self.name_label)
 
         self.level_label = QLabel(i18n.core.SHELL['operator_level'].format(level=i18n.core.number(1)), self)
-        self.level_label.setFont(QtFonts.mono_sm())
+        self.level_label.setFont(QtFonts.content("mono_sm"))
         text_col.addWidget(self.level_label)
 
         layout.addLayout(text_col)
@@ -185,12 +185,12 @@ class TopHeader(QWidget):
         left.setSpacing(2)
 
         self.dateline_label = QLabel(format_header_dateline(), self)
-        self.dateline_label.setFont(QtFonts.mono_sm())
+        self.dateline_label.setFont(QtFonts.content("mono_sm"))
         left.addWidget(self.dateline_label)
 
         self.greeting_label = QLabel(greeting_for_time(i18n.core.SHELL['player']), self)
         self.greeting_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.greeting_label.setFont(QtFonts.headline_sm())
+        self.greeting_label.setFont(QtFonts.content("headline_sm"))
         left.addWidget(self.greeting_label)
 
         layout.addLayout(left, 1)

@@ -126,9 +126,9 @@ class _SubtaskRow(QWidget):
         self.checkbox.setAccessibleName(subtask.title)
         row_l.addWidget(self.checkbox)
 
-        self.title_label = QLabel(subtask.title, self)
+        self.title_label = QuestTitle(subtask.title, self)
         self.title_label.setFont(
-            QtFonts.body_sm_strike() if subtask.is_completed else QtFonts.label_md()
+            QtFonts.body_sm_strike() if subtask.is_completed else QtFonts.content("label_md")
         )
         self.title_label.setWordWrap(True)
         row_l.addWidget(self.title_label, 1)
@@ -305,7 +305,7 @@ class QuestDetailsScreen(BaseScreen):
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(8)
         t = QLabel(i18n.quests.text("NO ACTIVE QUEST SELECTED"), card)
-        t.setFont(QtFonts.headline_sm())
+        t.setFont(QtFonts.content("headline_sm"))
         cl.addWidget(t)
         d = QLabel(
             i18n.quests.text("Choose any quest card on the Dashboard or Quest Management screen to inspect its full details."),
@@ -379,7 +379,7 @@ class QuestDetailsScreen(BaseScreen):
         dl.addLayout(top)
 
         title_lbl = QuestTitle(quest.title, dossier)
-        title_lbl.setFont(QtFonts.display_lg())
+        title_lbl.setFont(QtFonts.content("display_lg"))
         title_lbl.setWordWrap(True)
         dl.addWidget(title_lbl)
 
@@ -424,10 +424,10 @@ class QuestDetailsScreen(BaseScreen):
                 else i18n.quests.template("created", format_editorial_date(quest.created_at))
             )
             tl_left = QLabel(i18n.quests.template("timeline", start_lbl), dossier)
-            tl_left.setFont(QtFonts.mono_sm())
+            tl_left.setFont(QtFonts.content("mono_sm"))
             tl_left.setProperty("role", "muted")
             tl_right = QLabel(due_caption, dossier)
-            tl_right.setFont(QtFonts.mono_sm())
+            tl_right.setFont(QtFonts.content("mono_sm"))
             if is_urg:
                 tl_right.setStyleSheet(f"color: {ERROR_RED}; background: transparent;")
             tl_hdr.addWidget(tl_left)
@@ -612,7 +612,7 @@ class QuestDetailsScreen(BaseScreen):
         dl.addLayout(badges_row)
 
         t_lbl = QuestTitle(rec.title, dossier)
-        t_lbl.setFont(QtFonts.display_lg())
+        t_lbl.setFont(QtFonts.content("display_lg"))
         t_lbl.setWordWrap(True)
         dl.addWidget(t_lbl)
 
@@ -672,7 +672,7 @@ class QuestDetailsScreen(BaseScreen):
             i18n.quests.text("CLICK TO TOGGLE") if editable else i18n.quests.template("done_count", done_count, len(subtasks)),
             st_card,
         )
-        hint.setFont(QtFonts.mono_sm())
+        hint.setFont(QtFonts.content("mono_sm"))
         hint.setProperty("role", "muted")
         hdr.addWidget(hint)
         sl.addLayout(hdr)
@@ -751,7 +751,7 @@ class QuestDetailsScreen(BaseScreen):
         dl.addLayout(badges_row)
 
         t_lbl = QuestTitle(dq.title, dossier)
-        t_lbl.setFont(QtFonts.display_lg())
+        t_lbl.setFont(QtFonts.content("display_lg"))
         t_lbl.setWordWrap(True)
         dl.addWidget(t_lbl)
 

@@ -110,3 +110,16 @@ def difficulty_badge_variant(difficulty: str) -> str:
         "Easy": "neutral",
     }
     return mapping.get(difficulty, "neutral")
+
+
+def paragraph_direction(text: str, rtl: bool) -> str:
+    """Pick the first strong direction for rich text without changing the input."""
+    from unicodedata import bidirectional
+
+    for char in text:
+        kind = bidirectional(char)
+        if kind in ("R", "AL"):
+            return "rtl"
+        if kind == "L":
+            return "ltr"
+    return "rtl" if rtl else "ltr"
