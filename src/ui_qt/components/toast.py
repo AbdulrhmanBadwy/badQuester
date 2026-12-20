@@ -6,12 +6,14 @@ from dataclasses import dataclass, field, replace
 from html import escape
 import re
 
+from src.ui_qt.theme.style import ThemeStyle
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEasingCurve, QPoint, QRect, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen, QPolygon
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from src.models.achievement import ACHIEVEMENT_BY_ID
-from src.ui_qt.painting.medals import METALS, draw_medal
+from src.ui_qt.painting.medals import draw_medal
 from src.ui_qt.painting.neo import paint_neo_box
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.formatting import format_xp
@@ -49,6 +51,7 @@ class NeoToast(QWidget):
         "success": ('done', SUCCESS_BG, SUCCESS_GREEN),
         "error": ('something_wrong', ERROR_BG, ERROR_RED),
         "level_up": ('level_up', PRIMARY_YELLOW, INK),
+        "warning": ('warning', CARD_BG, PRIMARY_YELLOW),
         "info": ('update', CARD_BG, SECONDARY_BLUE),
     }
 
@@ -72,7 +75,7 @@ class NeoToast(QWidget):
         self.message_label = QLabel(self)
         self.message_label.setFont(QtFonts.body_md())
         for label in (self.title_label, self.message_label):
-            label.setStyleSheet(f"color: {INK}; background: transparent")
+            ThemeStyle(label, lambda c: f"color: {c.ink}; background: transparent")
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
             policy = label.sizePolicy()
@@ -92,7 +95,7 @@ class NeoToast(QWidget):
         self.next_button = QPushButton("<", self)
         self.next_button.setAccessibleName(i18n.core.SHELL['next_medal'])
         self.next_button.setFixedSize(28, 28)
-        self.next_button.setStyleSheet(f"background: {CARD_BG}; color: {INK}; border: 2px solid {INK}")
+
         self.next_button.clicked.connect(self._advance)
         self.next_button.hide()
         layout.addWidget(self.next_button)
@@ -102,11 +105,12 @@ class NeoToast(QWidget):
         self.dismiss_label.setFixedSize(28, 28)
         self.dismiss_label.setCursor(Qt.CursorShape.PointingHandCursor)
         self.dismiss_label.setFont(QtFonts.content("headline_sm"))
-        self.dismiss_label.setStyleSheet(
-            f"QPushButton {{ background: {CARD_BG}; color: {INK}; border: 2px solid {INK};"
-            " border-radius: 0px; font-weight: 400; letter-spacing: 0px; padding: 0; }"
-            f"QPushButton:hover, QPushButton:focus {{ background: {INK}; color: {CARD_BG}; }}"
-        )
+        for button in (self.next_button, self.dismiss_label):
+            ThemeStyle(button, lambda c:
+                f"QPushButton {{background: {c.card}; color: {c.ink}; border: 2px solid {c.border};"
+                " border-radius: 0px; font-weight: 400; letter-spacing: 0px; padding: 0; }"
+                f"QPushButton:hover, QPushButton:focus {{background: {c.yellow}; color: {c.on_bright};}}"
+            )
         self.dismiss_label.clicked.connect(self._dismiss)
         layout.addWidget(self.dismiss_label, 0, Qt.AlignmentFlag.AlignTop)
         self.hide()
@@ -252,9 +256,23 @@ class NeoToast(QWidget):
             self._display(self._pending.pop(0))
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        colors = ThemePalette.colors()
         _, background, accent = self.STYLES[self.kind]
+        border = colors.border
+        if ThemePalette.mode() == "dark":
+            background, accent = {
+                "success": (colors.success_bg, colors.green),
+                "error": (colors.error_bg, colors.red),
+                "info": (colors.blue_bg, colors.blue),
+                "warning": (colors.card, colors.yellow),
+                "level_up": (colors.card, colors.yellow),
+            }[self.kind]
+            border = accent
+            if self._unlocks:
+                background = colors.card
+                border = colors.tiers[ACHIEVEMENT_BY_ID[self._unlocks[self._index]].tier]
         with QPainter(self) as painter:
-            paint_neo_box(painter, self.rect(), background, shadow=CARD_SHADOW_OFFSET)
+            paint_neo_box(painter, self.rect(), QColor(background), shadow=CARD_SHADOW_OFFSET, border_color=border)
             icon = QRect(self.width() - 52 if self.isRightToLeft() else 14, 14, 38, 38)
             if self._unlocks:
                 medal = ACHIEVEMENT_BY_ID[self._unlocks[self._index]]
@@ -263,7 +281,7 @@ class NeoToast(QWidget):
                 rect.moveCenter(icon.center())
                 draw_medal(painter, rect, medal.tier, medal.icon_kind)
                 painter.setPen(QPen(QColor(INK), 1))
-                painter.setBrush(QColor(METALS[medal.tier]))
+                painter.setBrush(QColor(colors.tiers[medal.tier]))
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing)
                 for x, y in ((10, 16), (54, 10), (55, 52)):
                     painter.save()
@@ -274,10 +292,11 @@ class NeoToast(QWidget):
                     )]))
                     painter.restore()
                 return
-            paint_neo_box(painter, icon, accent, border_width=BORDER_WIDTH)
+            paint_neo_box(painter, icon, QColor(accent), border_width=BORDER_WIDTH)
             painter.translate(icon.center())
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            color = QColor(PRIMARY_YELLOW if self.kind == "level_up" else CARD_BG)
+            color = QColor(colors.on_bright if accent == colors.yellow or ThemePalette.mode() == "dark"
+                           else PRIMARY_YELLOW if self.kind == "level_up" else CARD_BG)
             painter.setPen(QPen(color, 3))
             if self.kind == "success":
                 painter.drawPolyline(QPolygon([QPoint(-8, 0), QPoint(-2, 6), QPoint(9, -6)]))

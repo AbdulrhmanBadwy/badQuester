@@ -195,6 +195,12 @@ class TestTimelineScreen(QtAppTestCase):
                 self.assertEqual(colors.text().color(), QColor(INK))
                 self.assertEqual(colors.highlight().color(), QColor(SECONDARY_BLUE))
                 self.assertEqual(colors.highlightedText().color(), QColor(ON_SECONDARY_BLUE))
+                self.app.apply_theme_preference("dark")
+                colors = summary.viewport().palette()
+                self.assertEqual(colors.text().color(), QColor("#F5F5F0"))
+                self.assertEqual(colors.highlight().color(), QColor("#FFD400"))
+                self.assertEqual(colors.highlightedText().color(), QColor(INK))
+                self.app.apply_theme_preference("light")
                 dialog.reject()
 
     def test_form_across_views_preview_and_return(self) -> None:

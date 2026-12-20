@@ -40,3 +40,19 @@ class TestObsidian(QtAppTestCase):
             panel = self.app.screens["settings"].theme_cards[mode]
             self.assertEqual(panel._bg, colors.yellow)
             self.app.navigate("dashboard")
+
+    def test_open_toasts_repaint_in_place(self) -> None:
+        self.app.show()
+        toast = self.app.toast
+        for kind, border in (("success", DARK.green), ("info", DARK.blue),
+                             ("error", DARK.red), ("level_up", DARK.yellow),
+                             ("warning", DARK.yellow)):
+            toast.clear()
+            toast.show_toast("Review مراجعة API v2", kind=kind, duration_ms=0)
+            copy = toast.text
+            for mode, expected in (("dark", border), ("light", LIGHT.border)):
+                self.app.apply_theme_preference(mode)
+                self.qapp.processEvents()
+                self.assertEqual(toast.text, copy)
+                self.assertEqual(toast.grab().toImage().pixelColor(0, 0).name().upper(), expected)
+

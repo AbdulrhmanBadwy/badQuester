@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.ui_qt.theme.style import ThemeStyle
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_qt.theme.manager import ThemeManager
 from src.ui_qt.theme.qss import build_combo_input_qss, build_line_input_qss
@@ -36,6 +37,12 @@ from src.ui_shared import i18n
 def _neo_standard_menu(widget: QLineEdit | QPlainTextEdit) -> QMenu:
     """Create a Neo-Brutalist context menu keeping CUT / COPY / PASTE / SELECT ALL."""
     menu = QMenu(widget)
+    ThemeStyle(menu, lambda c:
+        f"QMenu {{background: {c.card}; color: {c.ink}; border: 2px solid {c.border};}}"
+        f"QMenu::item:disabled {{color: {c.muted};}}"
+        f"QMenu::item:selected {{background: {c.yellow}; color: {c.on_bright};}}"
+        f"QMenu::separator {{background: {c.border};}}"
+    )
     has_sel = (
         widget.hasSelectedText()
         if isinstance(widget, QLineEdit)
@@ -250,6 +257,11 @@ class NeoComboBox(_ThemedInput, QComboBox):
         self.setFont(QtFonts.content("label_md"))
         self._init_theme()
         self.setView(QListView(self))
+        ThemeStyle(self.view(), lambda c:
+            f"QListView {{background: {c.card}; color: {c.ink}; border: 2px solid {c.border};"
+            f" selection-background-color: {c.yellow}; selection-color: {c.on_bright};}}"
+            f"QListView::item:hover, QListView::item:selected {{background: {c.yellow}; color: {c.on_bright};}}"
+        )
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.setMinimumContentsLength(8)

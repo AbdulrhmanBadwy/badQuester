@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QFrame, QGridLayout, QHBoxLayout, QLabel, QTextEdit, QVBoxLayout, QWidget,
 )
 
+from src.ui_qt.theme.style import ThemeStyle
 from src.models import DIFFICULTY_XP, QUEST_CATEGORIES
 from src.services import QuestService, QuestServiceError
 from src.services.timeline_service import TimelineEntry
@@ -97,7 +98,7 @@ class QuickSchedule(ScheduleDialog):
         self.error = QLabel()
         self.error.setTextFormat(Qt.TextFormat.PlainText)
         self.error.setWordWrap(True)
-        self.error.setStyleSheet(f"color: {ERROR_RED}")
+        ThemeStyle(self.error, lambda c: f"color: {c.red}")
         self.error.hide()
         self.body.addWidget(self.error)
         self.actions.addWidget(NeoButton(i18n.timeline.text("cancel"), variant="secondary", command=self.reject))
@@ -173,9 +174,10 @@ class QuestPreview(ScheduleDialog):
         summary = QTextEdit()
         summary.setReadOnly(True)
         summary.setFrameShape(QFrame.Shape.NoFrame)
-        summary.setStyleSheet(
-            f"background: transparent; color: {INK};"
-            f"selection-background-color: {SECONDARY_BLUE}; selection-color: {ON_SECONDARY_BLUE};"
+        ThemeStyle(summary, lambda c:
+            f"background: transparent; color: {c.ink};"
+            f"selection-background-color: {c.blue if c.ink == INK else c.yellow}; "
+            f"selection-color: {c.on_blue if c.ink == INK else c.on_bright};"
         )
         summary.document().setDocumentMargin(0)
         summary.setFont(QtFonts.body_md())

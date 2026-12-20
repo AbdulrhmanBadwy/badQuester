@@ -227,8 +227,8 @@ QScrollBar::sub-page:horizontal {
 }
 
 QToolTip {
-    background-color: ${on_primary_yellow};
-    color: ${primary_yellow};
+    background-color: palette(button);
+    color: palette(button-text);
     border: ${border}px solid palette(mid);
     border-radius: ${radius}px;
     padding: 4px 8px;
@@ -253,7 +253,7 @@ QMessageBox QPushButton {
 }
 
 QMessageBox QPushButton:hover {
-    background-color: ${ink};
+    background-color: ${on_primary_yellow};
     color: ${primary_yellow};
 }
 """
@@ -402,8 +402,8 @@ QScrollBar::sub-page:horizontal {
 }
 
 QToolTip {
-    background-color: ${on_primary_yellow};
-    color: ${primary_yellow};
+    background-color: palette(button);
+    color: palette(button-text);
     border: ${border}px solid palette(mid);
     border-radius: ${radius}px;
     padding: 4px 8px;
@@ -423,7 +423,7 @@ QMessageBox QPushButton {
 }
 
 QMessageBox QPushButton:hover {
-    background-color: ${ink};
+    background-color: ${on_primary_yellow};
     color: ${primary_yellow};
 }
 """

@@ -65,6 +65,7 @@ SHELL = {
     "confirmation_required": "يلزم التأكيد", "operator_level": "المستوى {level}",
     "streak": "سلسلة {days} يوم", "system_online": "النظام جاهز",
     "streak_risk": "السلسلة في خطر ({days} يوم)", "player": "لاعب",
+    "warning": "تنبيه",
     "done": "تمّ", "something_wrong": "تعذّرت العملية", "level_up": "ارتقاء مستوى", "update": "تحديث",
     "next_medal": "الميدالية التالية", "dismiss_notification": "إخفاء الإشعار",
     "monthly_error": "تعذّر تحديث مهام الشهر", "refresh_error": "تعذّر تحديث بياناتك",

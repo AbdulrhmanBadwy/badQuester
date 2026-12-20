@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Callable
 
+from src.ui_qt.theme.style import ThemeStyle
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, QEventLoop, QObject, Qt
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPaintEvent, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
@@ -61,7 +63,7 @@ class NeoModal(FocusOverlay):
 
         divider = QWidget(self.card)
         divider.setFixedHeight(BORDER_WIDTH)
-        divider.setStyleSheet(f"background-color: {INK};")
+        ThemeStyle(divider, lambda c: f"background-color: {c.border};")
         card_layout.addWidget(divider)
 
         self.title_label = QLabel("", self.card)
@@ -205,7 +207,7 @@ class NeoModal(FocusOverlay):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        backdrop = QColor(INK)
+        backdrop = QColor(ThemePalette.colors().shadow)
         backdrop.setAlphaF(0.5)
         painter.fillRect(self.rect(), backdrop)
         painter.end()

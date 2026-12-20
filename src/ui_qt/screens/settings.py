@@ -896,6 +896,7 @@ class SettingsScreen(BaseScreen):
                 i18n.quests.text("Export badQuester Data Backup"),
                 default_name,
                 i18n.quests.text("JSON Files (*.json);;All Files (*.*)"),
+                options=QFileDialog.Option.DontUseNativeDialog,
             )
 
         if not chosen:

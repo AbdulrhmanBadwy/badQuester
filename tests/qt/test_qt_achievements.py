@@ -124,7 +124,7 @@ class TestQtAchievementsScreen(QtAppTestCase):
             self.assertIn("+٤٠ نقطة خبرة", toast.text)
             self.assertTrue(self.app.rect().contains(toast.geometry()))
             for label in (toast.title_label, toast.message_label):
-                self.assertEqual(label.palette().windowText().color(), QColor(INK))
+                self.assertEqual(label.palette().windowText().color(), QColor(colors.ink))
             toast.hide_toast()
 
     def test_interactive_startup_backfills_once_and_respects_preferences(self) -> None:

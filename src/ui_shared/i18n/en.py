@@ -18,6 +18,7 @@ SHELL = {
     "confirmation_required": "Confirmation required", "operator_level": "Level {level}",
     "streak": "{days} day streak", "system_online": "System online",
     "streak_risk": "Streak at risk ({days} days)", "player": "Player",
+    "warning": "Warning",
     "done": "Done", "something_wrong": "Something went wrong", "level_up": "Level up", "update": "Update",
     "next_medal": "Next medal", "dismiss_notification": "Dismiss notification",
     "monthly_error": "Monthly update failed", "refresh_error": "Could not refresh your data",
