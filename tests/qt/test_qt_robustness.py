@@ -62,7 +62,7 @@ class TestQtRobustness(QtAppTestCase):
             self.qapp.processEvents()
             form = self.app.screens["quest_form"]
             for control in (form.title_edit, form.description_edit, form.deadline_edit):
-                self.assertEqual(control.palette().color(QPalette.PlaceholderText), QColor(MUTED_INK))
+                self.assertEqual(control.palette().color(QPalette.PlaceholderText), QColor(MUTED_INK if mode == "light" else "#A3A3AD"))
 
     def test_error_preempts_award_then_resumes_before_routine_updates(self) -> None:
         self.app.show()

@@ -165,7 +165,7 @@ class TestUISharedPaletteCacheTypographyAndFormatting(unittest.TestCase):
         ThemePalette.set_mode("dark")
         self.assertEqual(ThemePalette.mode(), "dark")
         self.assertEqual(get_main_bg(), DARK_BG)
-        self.assertEqual(get_input_bg(), SECONDARY_BG)
+        self.assertEqual(get_input_bg(), "#26262E")
 
         shell_dark = build_shell_cache_token(state, now=fixed_now)
         screen_dark = build_screen_cache_token(state, (3,), today=fixed_day)

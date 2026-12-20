@@ -142,7 +142,7 @@ class TestQtLayoutGeometry(QtAppTestCase):
                 self.assertEqual(refresh_calls[name], 0, f"{name} cache invalidated after {mode}")
 
     def test_theme_updates_visible_inputs_and_defers_hidden_controls(self) -> None:
-        from src.ui_shared.tokens import CREAM_BG, SECONDARY_BG
+        from src.ui_shared.tokens import CREAM_BG
 
         self.app.show()
         self.app.navigate("quests")
@@ -161,11 +161,11 @@ class TestQtLayoutGeometry(QtAppTestCase):
         self.assertIn(CREAM_BG, search.styleSheet())
         self.assertEqual(settings.name_edit.text(), "Unsaved")
         for control in (settings.name_edit, settings.test_sound_combo):
-            self.assertIn(SECONDARY_BG, control.styleSheet())
+            self.assertIn("#26262E", control.styleSheet())
         self.app.navigate("quests")
         self.qapp.processEvents()
         self.assertIs(search, self.app.screens["quests"].search_edit)
-        self.assertIn(SECONDARY_BG, search.styleSheet())
+        self.assertIn("#26262E", search.styleSheet())
         self.app.navigate("quest_form")
         form = self.app.screens["quest_form"]
         self.app.apply_theme_preference("light")

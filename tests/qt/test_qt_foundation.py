@@ -70,7 +70,7 @@ class TestQtFoundation(QtAppTestCase):
         self.qapp.processEvents()
         self.assertEqual(self.app.theme_manager.mode, "dark")
         self.assertEqual(id(self.app.screens["dashboard"]), dash_id)
-        self.assertIn("#FFFFFF", self.qapp.styleSheet().upper())
+        self.assertIn("palette(button)", self.qapp.styleSheet())
 
         # Probe the same logical page inset, away from RTL's left scrollbar.
         page = self.app.router.currentWidget()

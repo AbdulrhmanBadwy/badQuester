@@ -119,7 +119,8 @@ class TestArabicShell(unittest.TestCase):
             for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive, QPalette.ColorGroup.Disabled):
                 for role in (QPalette.ColorRole.Text, QPalette.ColorRole.WindowText,
                              QPalette.ColorRole.ButtonText, QPalette.ColorRole.HighlightedText):
-                    self.assertEqual(palette.color(group, role), QColor(INK))
+                    expected = INK if mode == "light" or role == QPalette.ColorRole.HighlightedText else "#F5F5F0"
+                    self.assertEqual(palette.color(group, role), QColor(expected))
                 self.assertNotEqual(palette.color(group, QPalette.ColorRole.Base), QColor(INK))
 
     def test_toast_bottom_left_arabic_unlocks_and_dismiss(self) -> None:

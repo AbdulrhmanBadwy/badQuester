@@ -9,7 +9,6 @@ from PySide6.QtWidgets import QApplication
 from src.ui_qt.theme.qss import build_static_shell_qss
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.palette import ThemePalette
-from src.ui_shared.tokens import CARD_BG, INK, MUTED_INK, PRIMARY_YELLOW, SECONDARY_BG
 
 
 class ThemeManager(QObject):
@@ -53,6 +52,7 @@ class ThemeManager(QObject):
                 self._shell_qss_app_id = id(app)
                 self._shell_language = QtFonts.language
 
+            colors = ThemePalette.colors()
             main_color = QColor(ThemePalette.main_bg())
             input_color = QColor(ThemePalette.input_bg())
             pal = app.palette()
@@ -62,19 +62,24 @@ class ThemeManager(QObject):
                 QPalette.ColorGroup.Disabled,
             ):
                 pal.setColor(grp, QPalette.ColorRole.Window, main_color)
-                pal.setColor(grp, QPalette.ColorRole.PlaceholderText, QColor(MUTED_INK))
+                pal.setColor(grp, QPalette.ColorRole.PlaceholderText, QColor(colors.muted))
                 pal.setColor(grp, QPalette.ColorRole.Base, input_color)
                 for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text,
                              QPalette.ColorRole.ButtonText, QPalette.ColorRole.ToolTipText,
                              QPalette.ColorRole.HighlightedText):
-                    pal.setColor(grp, role, QColor(INK))
-                pal.setColor(grp, QPalette.ColorRole.Button, QColor(CARD_BG))
-                pal.setColor(grp, QPalette.ColorRole.AlternateBase, QColor(SECONDARY_BG))
-                pal.setColor(grp, QPalette.ColorRole.ToolTipBase, QColor(CARD_BG))
-                pal.setColor(grp, QPalette.ColorRole.Highlight, QColor(PRIMARY_YELLOW))
+                    pal.setColor(grp, role, QColor(colors.ink))
+                pal.setColor(grp, QPalette.ColorRole.HighlightedText, QColor(colors.on_bright))
+                pal.setColor(grp, QPalette.ColorRole.Mid, QColor(colors.border))
+                pal.setColor(grp, QPalette.ColorRole.Midlight, QColor(colors.muted))
+                pal.setColor(grp, QPalette.ColorRole.Dark, QColor(colors.sidebar))
+                pal.setColor(grp, QPalette.ColorRole.Shadow, QColor(colors.shadow))
+                pal.setColor(grp, QPalette.ColorRole.Button, QColor(colors.card))
+                pal.setColor(grp, QPalette.ColorRole.AlternateBase, QColor(colors.secondary))
+                pal.setColor(grp, QPalette.ColorRole.ToolTipBase, QColor(colors.card))
+                pal.setColor(grp, QPalette.ColorRole.Highlight, QColor(colors.yellow))
                 for role in (QPalette.ColorRole.Link, QPalette.ColorRole.LinkVisited,
                              QPalette.ColorRole.BrightText, QPalette.ColorRole.Accent):
-                    pal.setColor(grp, role, QColor(INK))
+                    pal.setColor(grp, role, QColor(colors.ink))
             app.setPalette(pal)
 
         self._applied_mode = normalized
