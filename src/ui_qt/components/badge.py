@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from src.ui_qt.painting.neo import paint_neo_box
-from src.ui_qt.painting.text import draw_text, text_height
+from src.ui_qt.painting.text import draw_text, text_height, text_width
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.tokens import BADGE_STYLES, BORDER_WIDTH
 
@@ -52,8 +52,7 @@ class NeoBadge(QWidget):
         self.update()
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        fm = QFontMetrics(self.font())
-        w = fm.horizontalAdvance(self._text) + 2 * self._padx + 2 * BORDER_WIDTH + 2
+        w = text_width(self.font(), self._text) + 2 * self._padx + 2 * BORDER_WIDTH + 2
         h = text_height(self.font(), self._text) + 2 * self._pady + 2 * BORDER_WIDTH
         return QSize(max(24, w), max(20, h))
 

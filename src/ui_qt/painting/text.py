@@ -15,13 +15,26 @@ def ink_bounds(font: QFont, text: str) -> QRectF:
     key = (font.key(), text)
     bounds = _INK_CACHE.get(key)
     if bounds is None:
-        bounds = QFontMetricsF(font).tightBoundingRect(text)
+        metrics = QFontMetricsF(font)
+        tight = metrics.tightBoundingRect(text)
+        if text:
+            logical = metrics.boundingRect(text)
+            left = min(tight.left(), logical.left(), 0.0)
+            right = max(tight.right(), logical.right(), metrics.horizontalAdvance(text))
+            bounds = QRectF(left, tight.top(), max(0.0, right - left), tight.height())
+        else:
+            bounds = QRectF(tight)
         _INK_CACHE[key] = bounds
         if len(_INK_CACHE) > _CACHE_LIMIT:
             _INK_CACHE.popitem(last=False)
     else:
         _INK_CACHE.move_to_end(key)
     return QRectF(bounds)
+
+
+def text_width(font: QFont, text: str) -> int:
+    """Reserve native advance width or full shaped ink span, whichever is wider."""
+    return ceil(max(QFontMetricsF(font).horizontalAdvance(text), ink_bounds(font, text).width()))
 
 
 def text_height(font: QFont, text: str) -> int:

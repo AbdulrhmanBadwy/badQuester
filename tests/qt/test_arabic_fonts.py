@@ -316,6 +316,33 @@ class TestArabicFonts(unittest.TestCase):
                 self.assertTrue(any(images[0].pixelColor(x, y).alpha()
                                     for y in range(images[0].height()) for x in range(400)))
 
+    def test_mixed_fallback_runs_are_never_horizontally_clipped(self) -> None:
+        self.require_palestine()
+        font = QtFonts.mono_sm()
+        for sample in ("منجز · +١٠ نقطة خبرة", "المهام النشطة (٢)", "مكتمل ٦٧٪"):
+            with self.subTest(sample=sample):
+                badge = NeoBadge(sample)
+                area = QRect(12, 8, badge.sizeHint().width() - 16, text_height(font, sample) + 4)
+                images = []
+                for alignment in (Qt.AlignmentFlag.AlignCenter, Qt.AlignmentFlag.AlignRight):
+                    pair = []
+                    for clipped in (False, True):
+                        image = QImage(area.right() + 40, area.bottom() + 16,
+                                       QImage.Format.Format_ARGB32_Premultiplied)
+                        image.fill(Qt.GlobalColor.transparent)
+                        with QPainter(image) as painter:
+                            painter.setFont(font)
+                            painter.setPen(Qt.GlobalColor.black)
+                            if clipped:
+                                draw_text(painter, area, alignment, sample)
+                            else:
+                                painter.drawText(text_origin(font, area, alignment, sample), sample)
+                        pair.append(image)
+                    images.append(pair)
+                for unclipped, clipped_img in images:
+                    self.assertEqual(unclipped, clipped_img, f"Clipped mixed-font run: {sample}")
+                badge.deleteLater()
+
     def test_controls_reserve_marked_ink_without_oversizing(self) -> None:
         text = "بِسْمِ اللَّهِ"
         widgets = [NeoBadge(text), NeoButton(text), _NeoTabButton("test", text, first=True)]

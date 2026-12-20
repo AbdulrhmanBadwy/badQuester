@@ -20,7 +20,7 @@ from src.ui_qt.components.flow_layout import NeoFlowLayout
 from src.ui_qt.components.neo_card import NeoCard
 from src.ui_qt.components.progress import NeoProgressBar
 from src.ui_qt.painting import paint_neo_box
-from src.ui_qt.painting.text import draw_text, text_height
+from src.ui_qt.painting.text import draw_text, text_height, text_width
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.formatting import (
     difficulty_badge_variant,
@@ -80,7 +80,7 @@ class _BadgeStrip(QWidget):
         total_w = 0
         widest_w = 20
         for text, variant in self._badges:
-            bw = fm.horizontalAdvance(text) + 2 * self.PAD_X + 2 * BORDER_WIDTH + 2
+            bw = text_width(self.font(), text) + 2 * self.PAD_X + 2 * BORDER_WIDTH + 2
             items.append((text, variant, bw))
             total_w += bw
             widest_w = max(widest_w, bw)

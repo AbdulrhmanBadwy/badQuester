@@ -32,6 +32,23 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -t . -v
 
+      - name: Ensure Inno Setup with Arabic language support
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe",
+            "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          )
+          $existing = ($candidates | Where-Object { Test-Path $_ } | Select-Object -First 1)
+          $hasArabic = $existing -and (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $existing) "Languages\Arabic.isl"))
+          if (-not $hasArabic) {
+            choco upgrade innosetup -y --no-progress
+          }
+
       - name: Build executable and Inno Setup installer
         shell: pwsh
         run: .\build_windows.ps1

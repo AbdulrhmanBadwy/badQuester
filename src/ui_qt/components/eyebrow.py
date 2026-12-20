@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent
 from PySide6.QtWidgets import QSizePolicy, QStyle, QWidget
 
 from src.ui_qt.painting.neo import paint_neo_box
-from src.ui_qt.painting.text import draw_text, text_height
+from src.ui_qt.painting.text import draw_text, text_height, text_width
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.tokens import BORDER_WIDTH, INK, PRIMARY_YELLOW
 
@@ -42,8 +42,7 @@ class NeoEyebrow(QWidget):
         self.update()
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        fm = QFontMetrics(self.font())
-        w = self.SQUARE_SIZE + self.GAP + fm.horizontalAdvance(self._text) + 4
+        w = self.SQUARE_SIZE + self.GAP + text_width(self.font(), self._text) + 4
         h = max(self.SQUARE_SIZE, text_height(self.font(), self._text)) + 2
         return QSize(w, h)
 
