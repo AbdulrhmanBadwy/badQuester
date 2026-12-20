@@ -55,4 +55,3 @@ class TestObsidian(QtAppTestCase):
                 self.qapp.processEvents()
                 self.assertEqual(toast.text, copy)
                 self.assertEqual(toast.grab().toImage().pixelColor(0, 0).name().upper(), expected)
-

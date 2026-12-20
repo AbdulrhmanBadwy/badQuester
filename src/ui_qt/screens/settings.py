@@ -808,6 +808,8 @@ class SettingsScreen(BaseScreen):
         self.app.show_toast(i18n.core.SHELL["language_saved"], kind="info")
 
     def _handle_theme_change(self, mode: str) -> None:
+        if mode == self.app.theme_manager.mode:
+            return
         try:
             self.app.quest_service.update_preferences(theme_preference=mode)
             play_ui_sound("click")

@@ -80,8 +80,6 @@ class ThemeManager(QObject):
                 for role in (QPalette.ColorRole.Link, QPalette.ColorRole.LinkVisited,
                              QPalette.ColorRole.BrightText, QPalette.ColorRole.Accent):
                     pal.setColor(grp, role, QColor(colors.ink))
-                pal.setColor(grp, QPalette.ColorRole.Link, QColor(colors.red))
-                pal.setColor(grp, QPalette.ColorRole.LinkVisited, QColor(colors.green))
             app.setPalette(pal)
             # A polished label can retain the previous system palette even
             # after QApplication changes. Refresh only its text brush.
@@ -103,5 +101,7 @@ class ThemeManager(QObject):
         colors = ThemePalette.colors()
         fg = colors.muted if widget.property("role") == "muted" else colors.ink
         palette = widget.palette()
+        if palette.windowText().color() == QColor(fg) and widget.property("role") != "muted":
+            return
         palette.setColor(QPalette.ColorRole.WindowText, QColor(fg))
         widget.setPalette(palette)

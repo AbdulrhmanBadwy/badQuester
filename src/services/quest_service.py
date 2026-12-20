@@ -655,6 +655,22 @@ class QuestService:
                 )
         raise QuestNotFoundError(f"Active normal quest {quest_id!r} was not found.")
 
+    def theme_only_change(self, before: tuple[object, ...] | None, after: tuple[object, ...]) -> bool:
+        """Unknown storage revisions always require an ordinary refresh."""
+        return (before is not None and isinstance(self._storage, JsonManager)
+                and self._storage.theme_only_change(before, after) is True)
+
+    def reload_preferences(self) -> tuple[Player, str, tuple[int, int, int]]:
+        """Read the player and language from one validated revision."""
+        try:
+            if isinstance(self._storage, JsonManager):
+                data, revision = self._storage.load_revision()
+            else:
+                data, revision = self._load_data(), self.get_state_token()
+            return data.player, data.settings["language"], revision
+        except StorageError as exc:
+            raise QuestServiceError(str(exc)) from exc
+
     def get_language(self) -> str:
         return self._load_data().settings["language"]
 

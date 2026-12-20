@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Callable
 
 from src.ui_shared.palette import ThemePalette
+from src.ui_qt.theme.manager import ThemeManager
 from PySide6.QtCore import QEvent, QRect, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
@@ -35,7 +36,7 @@ class _OnlineStatusBadge(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._bg = SECONDARY_BG
-        self._dot_color = "palette(link-visited)"
+        self._dot_color = SUCCESS_GREEN
         self._text = i18n.core.SHELL['system_online']
 
         layout = QHBoxLayout(self)
@@ -44,7 +45,8 @@ class _OnlineStatusBadge(QWidget):
 
         self._dot = QWidget(self)
         self._dot.setFixedSize(9, 9)
-        self._dot.setStyleSheet("background-color: palette(link-visited); border: 1px solid palette(mid);")
+        ThemeManager.instance().changed.connect(self._sync_dot)
+        self._sync_dot()
         layout.addWidget(self._dot)
 
         self.label = QLabel(self._text, self)
@@ -53,17 +55,21 @@ class _OnlineStatusBadge(QWidget):
 
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
+    def _sync_dot(self) -> None:
+        color = ThemePalette.surface(self._dot_color)
+        self._dot.setStyleSheet(f"background: {color}; border: 1px solid {ThemePalette.colors().border};")
+
     def set_status(self, *, streak_at_risk: bool, current_streak: int) -> None:
         if streak_at_risk:
             self._bg = ERROR_BG
-            self._dot_color = "palette(link)"
+            self._dot_color = ERROR_RED
             self._text = i18n.core.SHELL['streak_risk'].format(days=i18n.core.number(current_streak))
         else:
             self._bg = SECONDARY_BG
-            self._dot_color = "palette(link-visited)"
+            self._dot_color = SUCCESS_GREEN
             self._text = i18n.core.SHELL['system_online']
         self.label.setText(self._text)
-        self._dot.setStyleSheet(f"background-color: {self._dot_color}; border: 1px solid {INK};")
+        self._sync_dot()
         self.updateGeometry()
         self.update()
 
@@ -120,6 +126,7 @@ class _ProfileChip(QWidget):
         text_col.addWidget(self.level_label)
 
         layout.addLayout(text_col)
+        ThemeManager.instance().changed.connect(self._sync_text_colors)
 
     def update_profile(self, *, name: str, level: int) -> None:
         self.avatar_label.setText(player_initials(name))
@@ -141,7 +148,7 @@ class _ProfileChip(QWidget):
         super().leaveEvent(event)
 
     def _sync_text_colors(self) -> None:
-        fg = ON_PRIMARY_YELLOW if self._hovered else "palette(window-text)"
+        fg = ON_PRIMARY_YELLOW if self._hovered else ThemePalette.colors().ink
         self.name_label.setStyleSheet(f"color: {fg}; background: transparent;")
         self.level_label.setStyleSheet(f"color: {fg}; background: transparent;")
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 from src.storage import JsonManager
 from tests.qt.harness import QtAppTestCase, pump_until
@@ -12,6 +13,64 @@ class TestQtLiveReload(QtAppTestCase):
     """Verifies external data.json writes trigger debounced reload & protect unsaved quest_form."""
 
     enable_file_watcher: bool = True
+
+    def test_external_theme_only_preserves_pages_scroll_filters_and_draft(self) -> None:
+        self.app.show()
+        self.app.navigate("quests")
+        quests = self.app.screens["quests"]
+        quests.search_edit.setText("Review مراجعة")
+        self.app.navigate("settings")
+        settings = self.app.screens["settings"]
+        settings.name_edit.setText("Draft سارة")
+        self.qapp.processEvents()
+        scroll = settings.scroll.verticalScrollBar()
+        scroll.setValue(scroll.maximum())
+        position = scroll.value()
+        self.assertGreater(position, 0)
+        external = JsonManager(self.data_path)
+        with (patch.object(settings, "refresh", wraps=settings.refresh) as refresh,
+              patch.object(self.app.router, "invalidate_all") as invalidate,
+              patch.object(self.app.screens["dashboard"], "refresh") as dashboard):
+            for mode in ("dark", "light"):
+                data = external.load()
+                data.player.theme_preference = mode
+                external.save(data)
+                before = self.data_path.read_bytes()
+                self.assertTrue(pump_until(lambda: self.app.theme_manager.mode == mode, timeout_s=2))
+                self.assertEqual(self.data_path.read_bytes(), before)
+                self.assertEqual(scroll.value(), position)
+                self.assertEqual(settings.name_edit.text(), "Draft سارة")
+                self.assertEqual(quests.search_edit.text(), "Review مراجعة")
+                self.assertEqual(self.app.dashboard_snapshot().player.theme_preference, mode)
+            self.app.navigate("dashboard")
+            dashboard.assert_not_called()
+            refresh.assert_not_called()
+            invalidate.assert_not_called()
+
+    def test_combined_language_theme_and_quest_change_keeps_form(self) -> None:
+        from src.services import QuestService
+
+        self.app.navigate("quest_form")
+        form = self.app.screens["quest_form"]
+        form.title_edit.setText("API مراجعة")
+        external = QuestService(JsonManager(self.data_path))
+        quest = external.create_quest("New task", "Reading", "Easy")
+        external.set_language("en")
+        external.update_preferences(theme_preference="dark")
+        self.app._on_external_data_changed()
+        self.assertFalse(self.app.isRightToLeft())
+        self.assertEqual(self.app.theme_manager.mode, "dark")
+        self.assertEqual(form.title_edit.text(), "API مراجعة")
+        self.assertIn(quest.id, [item.id for item in self.app.dashboard_snapshot().active])
+
+    def test_navigation_before_debounce_applies_external_theme(self) -> None:
+        external = JsonManager(self.data_path)
+        data = external.load()
+        data.player.theme_preference = "dark"
+        external.save(data)
+        self.app.navigate("settings")
+        self.assertEqual(self.app.theme_manager.mode, "dark")
+        self.assertEqual(self.app._last_state_token, self.quest_service.get_state_token())
 
     def test_external_write_refreshes_header_and_active_screen(self) -> None:
         self.app.navigate("dashboard")

@@ -6,6 +6,7 @@ from html import escape
 import re
 from typing import Callable
 
+from src.ui_qt.theme.style import ThemeStyle
 from src.ui_shared.palette import ThemePalette
 from src.ui_qt.theme.manager import ThemeManager
 from src.ui_shared.palette import DARK, ThemePalette
@@ -578,7 +579,7 @@ class QuestCard(NeoCard):
             meta_lbl.setFont(QtFonts.content("mono_sm"))
             meta_lbl.setWordWrap(True)
             if meta_urgent:
-                meta_lbl.setStyleSheet("color: palette(link); background: transparent;")
+                ThemeStyle(meta_lbl, lambda c: f"color: {c.red}; background: transparent;")
             else:
                 ThemeManager.mute(meta_lbl)
             root.addWidget(meta_lbl)

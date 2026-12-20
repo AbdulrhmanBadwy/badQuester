@@ -8,6 +8,7 @@ from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QLabel, QSizePolicy, QStyle, QVBoxLayout, QWidget
 
+from src.ui_qt.theme.style import ThemeStyle
 from src.ui_qt.theme.manager import ThemeManager
 from src.ui_qt.assets import brand_emblem
 from src.ui_qt.components.neo_card import NeoCard
@@ -193,7 +194,7 @@ class Sidebar(QWidget):
         # 2px horizontal divider
         divider = QWidget(self)
         divider.setFixedHeight(BORDER_WIDTH)
-        divider.setStyleSheet("background-color: palette(mid);")
+        ThemeStyle(divider, lambda c: f"background: {c.border};")
         root.addWidget(divider)
 
         # 2. Navigation list generated from ui_shared.screens.SIDEBAR_NAV_SPECS

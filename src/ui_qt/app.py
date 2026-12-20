@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
@@ -258,16 +259,27 @@ class QtBadQuesterApp(QMainWindow):
     # Live Theme Preference Application
     # ------------------------------------------------------------------
 
-    def apply_theme_preference(self, mode: str) -> None:
-        """Apply 'light' (#FAF7F0) or 'dark' (#121216) live without rebuilding screens."""
+    def apply_theme_preference(
+        self, mode: str, *, revision: tuple[int, int, int] | None = None,
+    ) -> None:
+        """Repaint the shell and promote only screens backed by equivalent data."""
+        previous = self._last_state_token
+        state = revision if revision is not None else self.quest_service.get_state_token()
         normalized = self.theme_manager.apply(mode)
         for screen in self.router.screens.values():
             screen.apply_theme(normalized)
-        state_tok = self.quest_service.get_state_token()
-        self.router.retheme_cached_screens(self._last_state_token, state_tok)
-        self._last_state_token = state_tok
-        self._last_shell_token = build_shell_cache_token(state_tok)
         self.update()
+        if previous != state and not self.quest_service.theme_only_change(previous, state):
+            # Repaint previews immediately, but leave unrelated edits pending.
+            # Navigation or the watcher will refresh from the new revision.
+            return
+        self.router.retheme_cached_screens(previous, state)
+        if self._dashboard_key == (previous, date.today()) and previous != state:
+            player = replace(self._dashboard.player, theme_preference=normalized)
+            self._dashboard = replace(self._dashboard, player=player)
+            self._dashboard_key = (state, date.today())
+        self._last_state_token = state
+        self._last_shell_token = build_shell_cache_token(state)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         painter = QPainter(self)
@@ -278,9 +290,6 @@ class QtBadQuesterApp(QMainWindow):
     # Navigation, Caching, Live Reload & Shell Status
     # ------------------------------------------------------------------
 
-    def _current_shell_token(self) -> tuple[object, ...]:
-        return build_shell_cache_token(self.quest_service.get_state_token())
-
     def mark_screen_clean(self, screen_name: str) -> None:
         self.router.mark_clean(screen_name)
 
@@ -288,8 +297,16 @@ class QtBadQuesterApp(QMainWindow):
         if screen_name not in self.SCREEN_NAMES:
             raise ValueError(f"Unknown screen {screen_name!r}.")
 
-        if self._current_shell_token() != self._last_shell_token:
-            self.refresh_shell_status()
+        revision = self.quest_service.get_state_token()
+        if build_shell_cache_token(revision) != self._last_shell_token:
+            previous = self._last_state_token
+            # Navigation can beat the watcher debounce. A changed digest with
+            # the same local write counter is an external edit.
+            if (self._file_watcher is not None and previous and revision != previous
+                    and revision[0] == previous[0]):
+                self._on_external_data_changed()
+            else:
+                self.refresh_shell_status()
         if screen_name == "quest_form" and self.current_screen_name == "settings" and not context:
             if self._resume_form:
                 context["resume_draft"] = True
@@ -389,20 +406,26 @@ class QtBadQuesterApp(QMainWindow):
 
         Adjustment 3a: never wipe unsaved form inputs while the user is on `quest_form`.
         """
-        self._last_shell_token = None
-        self.router.invalidate_all()
         try:
-            language = self.quest_service.get_language()
+            player, language, revision = self.quest_service.reload_preferences()
             changed = language != i18n.language
+            if not changed and self.quest_service.theme_only_change(self._last_state_token, revision):
+                self.apply_theme_preference(player.theme_preference, revision=revision)
+                return
+
+            # Apply combined changes before constructing translated controls.
+            self._last_shell_token = None
+            self.router.invalidate_all()
+            if self.theme_manager.mode != player.theme_preference:
+                self.theme_manager.apply(player.theme_preference)
+                for screen in self.router.screens.values():
+                    screen.apply_theme(player.theme_preference)
+            if self.sound_manager.enabled != player.sound_enabled:
+                self.sound_manager.set_enabled(player.sound_enabled)
             if changed:
                 self.apply_language(language)
             else:
                 self.refresh_shell_status()
-            player = self._dashboard.player
-            if self.sound_manager.enabled != player.sound_enabled:
-                self.sound_manager.set_enabled(player.sound_enabled)
-            if self.theme_manager.mode != player.theme_preference:
-                self.apply_theme_preference(player.theme_preference)
         except QuestServiceError as exc:
             self.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.core.SHELL['reload_error'])
             return
@@ -417,8 +440,11 @@ class QtBadQuesterApp(QMainWindow):
 
         current = self.router.screens.get(self.current_screen_name)
         if current is not None and not changed:
+            scroll = current.scroll.verticalScrollBar()
+            position = scroll.value()
             current.refresh()
             self.router.mark_clean(self.current_screen_name)
+            QTimer.singleShot(0, current, lambda: scroll.setValue(position))
 
     # ------------------------------------------------------------------
     # Shared Quest Actions, Confirmation Modal, and Toasts

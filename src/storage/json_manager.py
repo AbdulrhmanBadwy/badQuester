@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from hashlib import blake2b
 import json
@@ -127,6 +127,35 @@ class JsonManager:
         self._write_revision: int = 0
         self._cached_digest: bytes | None = None
         self._cached_data: AppData | None = None
+        self._theme_parent: bytes | None = None
+        self._cached_length = 0
+
+    def _cache_validated(self, data: AppData, digest: bytes, length: int) -> None:
+        """Remember which revision can safely reuse all non-theme data."""
+        previous = self._cached_data
+        self._theme_parent = None
+        if previous is not None and previous.player.theme_preference != data.player.theme_preference:
+            player = replace(previous.player, theme_preference=data.player.theme_preference)
+            if replace(previous, player=player) == data:
+                self._theme_parent = self._cached_digest
+        self._cached_length = length
+        self._cached_digest = digest
+        self._cached_data = copy.deepcopy(data)
+
+    def theme_only_change(self, before: tuple[object, ...], after: tuple[object, ...]) -> bool:
+        """Require both content digests to match the validated transition."""
+        return (
+            self._theme_parent is not None and self._cached_digest is not None
+            and len(before) == len(after) == 3
+            and before[1] == int.from_bytes(self._theme_parent, "big")
+            and after[1] == int.from_bytes(self._cached_digest, "big")
+        )
+
+    def load_revision(self) -> tuple[AppData, tuple[int, int, int]]:
+        """Return the validated snapshot and its identity without another disk read."""
+        data = self.load()
+        assert self._cached_digest is not None
+        return data, (self._write_revision, int.from_bytes(self._cached_digest, "big"), self._cached_length)
 
     def _stat_signature(self) -> tuple[int, int, int]:
         st = self.file_path.stat()
@@ -213,8 +242,7 @@ class JsonManager:
 
         validated = self.validate_dict(raw_data)
         validated._origin = (self.file_path, digest)
-        self._cached_digest = digest
-        self._cached_data = copy.deepcopy(validated)
+        self._cache_validated(validated, digest, len(raw_text))
         return validated
 
     def save(self, data: AppData | dict[str, Any]) -> None:
@@ -231,11 +259,11 @@ class JsonManager:
                 raise StorageError("The save file changed elsewhere. Reload and retry.")
         self._atomic_write(self.file_path, serialized)
         self._write_revision += 1
-        self._cached_digest = self._digest(serialized)
-        validated._origin = (self.file_path, self._cached_digest)
+        digest = self._digest(serialized)
+        validated._origin = (self.file_path, digest)
         if isinstance(data, AppData):
             data._origin = validated._origin
-        self._cached_data = copy.deepcopy(validated)
+        self._cache_validated(validated, digest, len(serialized))
 
     def export(self, destination: Path | str) -> Path:
         """Validate current data and export a copy to the given destination path."""
