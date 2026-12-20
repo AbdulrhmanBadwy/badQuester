@@ -1,7 +1,7 @@
 ﻿#define AppName "المتخاذل"
 #define AppGuid "{76E829A2-6FB4-4B3C-B8E7-B512D7D1E6C0}"
 #ifndef AppVersion
-  #define AppVersion "3.3.0"
+  #define AppVersion "3.4.0"
 #endif
 #ifndef BundleDir
   #define BundleDir "..\dist\badQuester"
@@ -43,10 +43,12 @@ WizardImageStretch=no
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "إنشاء اختصار على سطح المكتب"; GroupDescription: "اختصارات إضافية:"; Flags: unchecked
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked; Languages: english
+Name: "desktopicon"; Languages: arabic; Description: "إنشاء اختصار على سطح المكتب"; GroupDescription: "اختصارات إضافية:"; Flags: unchecked
 
 [Files]
 ; Only the three bundled Stitch faces are included in public packages.
@@ -61,16 +63,17 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\badQuester.exe"; AppUserMode
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\badQuester.exe"; Tasks: desktopicon; AppUserModelID: "AbdulrhmanBadwy.badQuester"
 
 [Messages]
-SetupWindowTitle=تثبيت المتخاذل
-UninstallAppFullTitle=إزالة المتخاذل
-WelcomeLabel1=تثبيت المتخاذل
-WelcomeLabel2=مركز مهامك الشخصي.%n%nتُحفظ مهامك وخبراتك وسلاسل إنجازك محليًا في %%APPDATA%%\badQuester.
-FinishedHeadingLabel=المتخاذل جاهز
-FinishedLabel=اكتمل تثبيت المتخاذل. يمكنك الآن بدء مهامك.
-ConfirmUninstall=هل تريد إزالة المتخاذل ومكوناته؟ ستبقى بياناتك الشخصية محفوظة.
-UninstalledAll=تمت إزالة المتخاذل. لم تُحذف بياناتك الشخصية.
+arabic.SetupWindowTitle=تثبيت المتخاذل
+arabic.UninstallAppFullTitle=إزالة المتخاذل
+arabic.WelcomeLabel1=تثبيت المتخاذل
+arabic.WelcomeLabel2=مركز مهامك الشخصي.%n%nتُحفظ مهامك وخبراتك وسلاسل إنجازك محليًا في %%APPDATA%%\badQuester.
+arabic.FinishedHeadingLabel=المتخاذل جاهز
+arabic.FinishedLabel=اكتمل تثبيت المتخاذل. يمكنك الآن بدء مهامك.
+arabic.ConfirmUninstall=هل تريد إزالة المتخاذل ومكوناته؟ ستبقى بياناتك الشخصية محفوظة.
+arabic.UninstalledAll=تمت إزالة المتخاذل. لم تُحذف بياناتك الشخصية.
 
 [Run]
-Filename: "{app}\badQuester.exe"; Description: "تشغيل المتخاذل"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\badQuester.exe"; Description: "Launch badQuester"; Flags: nowait postinstall skipifsilent; Languages: english
+Filename: "{app}\badQuester.exe"; Description: "تشغيل المتخاذل"; Languages: arabic; Flags: nowait postinstall skipifsilent
 
 #include "neo_theme.iss"

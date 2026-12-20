@@ -88,6 +88,14 @@ begin
   NeoRule(WizardForm, WizardForm.Bevel.Top);
 
   if PreviousVersion(Prev) then
+  if ActiveLanguage = 'english' then
+  begin
+    WizardForm.WelcomeLabel1.Caption := 'Update badQuester';
+    WizardForm.WelcomeLabel2.Caption :=
+      'Update from ' + Prev + ' to {#AppVersion}. Your quests and progress will be preserved.';
+    WizardForm.FinishedHeadingLabel.Caption := 'Update complete';
+  end
+  else
   begin
     WizardForm.WelcomeLabel1.Caption := 'تحديث المتخاذل';
     WizardForm.WelcomeLabel2.Caption :=
