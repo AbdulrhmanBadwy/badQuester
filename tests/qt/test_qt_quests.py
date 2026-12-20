@@ -61,6 +61,7 @@ class TestQtQuestsScreen(QtAppTestCase):
             self.assertIs(card.parentWidget(), screen.list_container)
 
     def test_progressive_streaming_generation_guard_and_clean_cache_reuse(self) -> None:
+        self.app.show()
         for idx in range(14):
             self.quest_service.create_quest(
                 title=f"Streamed Quest {idx + 1}",
@@ -76,6 +77,9 @@ class TestQtQuestsScreen(QtAppTestCase):
         self.assertEqual(QuestsScreen.ASYNC_CARD_BATCH_SIZE, 12)
         self.assertEqual(len(quests_screen.rendered_cards), QuestsScreen.INITIAL_SYNC_CARDS)
 
+        self.app.navigate("dashboard")
+        self.assertFalse(quests_screen._batch_timer.isActive())
+        self.app.navigate("quests", tab="normal")
         # Remaining 8 fit in a single asynchronous batch of 12
         done = pump_until(lambda: len(quests_screen.rendered_cards) == 14, timeout_s=2.5)
         self.assertTrue(done, f"Expected 14 streamed cards, got {len(quests_screen.rendered_cards)}")

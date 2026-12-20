@@ -21,7 +21,6 @@ class ThemeManager(QObject):
     def __init__(self) -> None:
         super().__init__()
         self._applied_mode: str | None = None
-        self._shell_language: str | None = None
         self._shell_qss_app_id: int | None = None
 
     @classmethod
@@ -40,7 +39,7 @@ class ThemeManager(QObject):
         normalized = ThemePalette.mode()
         app = QApplication.instance()
         need_shell_qss = isinstance(app, QApplication) and (
-            self._shell_language != QtFonts.language or self._shell_qss_app_id != id(app) or not app.styleSheet()
+            self._shell_qss_app_id != id(app) or not app.styleSheet()
         )
         if not force and not need_shell_qss and self._applied_mode == normalized:
             return normalized
@@ -48,9 +47,8 @@ class ThemeManager(QObject):
         if isinstance(app, QApplication):
             if need_shell_qss:
                 QtFonts.apply_default(app)
-                app.setStyleSheet(build_static_shell_qss())
+                app.setStyleSheet(build_static_shell_qss(inherit_fonts=True))
                 self._shell_qss_app_id = id(app)
-                self._shell_language = QtFonts.language
 
             colors = ThemePalette.colors()
             main_color = QColor(ThemePalette.main_bg())

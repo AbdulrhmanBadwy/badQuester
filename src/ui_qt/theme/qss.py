@@ -503,10 +503,10 @@ def _global_font() -> str:
     return f'font-family: "{QtFonts.qss_families()}"; font-weight: 400; letter-spacing: 0px;'
 
 
-def build_static_shell_qss() -> str:
+def build_static_shell_qss(*, inherit_fonts: bool = False) -> str:
     """Render theme-invariant global shell QSS (applied once to QApplication)."""
     QtFonts.init_fonts()
-    return _STATIC_SHELL_QSS_TEMPLATE.substitute(
+    shell = _STATIC_SHELL_QSS_TEMPLATE.substitute(
         radius=BORDER_RADIUS,
         border=BORDER_WIDTH,
         card_bg="palette(button)",
@@ -519,6 +519,12 @@ def build_static_shell_qss() -> str:
         mono_family=QtFonts.qss_families("mono"),
         global_font=_global_font(),
     )
+
+
+    # Let QApplication.setFont handle language changes without repolishing every widget.
+    if inherit_fonts:
+        return "\n".join(line for line in shell.splitlines() if "font-family:" not in line)
+    return shell
 
 
 def build_line_input_qss(mode: str | None = None) -> str:

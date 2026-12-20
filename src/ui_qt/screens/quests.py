@@ -6,7 +6,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Callable
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QPainter, QPaintEvent
+from PySide6.QtGui import QHideEvent, QPainter, QPaintEvent, QShowEvent
 from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
@@ -659,6 +659,15 @@ class QuestsScreen(BaseScreen):
                 initial_end,
                 cols,
             )
+            self._batch_timer.start()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        self._batch_timer.stop()
+        super().hideEvent(event)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self._pending_batch_state is not None:
             self._batch_timer.start()
 
     def _on_batch_tick(self) -> None:

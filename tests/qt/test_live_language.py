@@ -46,6 +46,14 @@ class TestLiveLanguage(QtAppTestCase):
         self.assertEqual(i18n.language, code)
         self.assertEqual(self.app.isRightToLeft(), code == "ar")
 
+    def test_language_switch_reuses_application_stylesheet(self) -> None:
+        from unittest.mock import patch
+
+        with patch.object(self.qapp, "setStyleSheet", wraps=self.qapp.setStyleSheet) as install:
+            self.switch("ar")
+            self.switch("en")
+            install.assert_not_called()
+
     def test_original_bq_artwork_is_identical_across_live_switches(self) -> None:
         from PySide6.QtGui import QIcon, QPixmap
         from src.ui_shared.assets import resolve_asset_path
