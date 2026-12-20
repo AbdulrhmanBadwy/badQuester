@@ -11,6 +11,7 @@ from src.models.player import Player
 from src.models.quest import Quest, DIFFICULTY_XP, QUEST_CATEGORIES
 from src.services.achievement_service import AchievementService, AchievementSummary
 from src.services.progress_review import ProgressReview, build_review
+from src.services.monthly_archive_service import MonthlyArchiveSettings
 from src.services.quest_service import QuestServiceError
 from src.services.streak_service import StreakInfo, StreakService
 from src.services.xp_service import LevelProgress, XPService
@@ -93,6 +94,8 @@ class DashboardSnapshot:
     active: tuple[Quest, ...]
     daily: tuple[DailyQuest, ...]
     checked_in: frozenset[str]
+    language: str = "en"
+    monthly: MonthlyArchiveSettings = field(default_factory=lambda: MonthlyArchiveSettings(True, None))
 
 
 class StatisticsService:
@@ -460,6 +463,8 @@ class StatisticsService:
             tuple(q for q in data.quests if not q.is_archived),
             tuple(q for q in data.daily_quests if q.is_active),
             frozenset(r.daily_quest_id for r in data.daily_completions if r.completed_date == stamp),
+            data.settings.get("language", "en"),
+            MonthlyArchiveSettings.from_data(data),
         )
 
     def get_statistics_summary(

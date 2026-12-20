@@ -116,6 +116,26 @@ class TestModels(unittest.TestCase):
 
 
 class TestJsonManager(unittest.TestCase):
+    def test_large_theme_write_preserves_collections_and_checks_revision(self) -> None:
+        manager = JsonManager(self.data_path)
+        data = manager.load()
+        data.player.name = 'مهمة "player"' * 12000
+        manager.save(data)
+        for theme in ("dark", "light"):
+            result = manager.try_update_display(theme=theme)
+            self.assertIsNotNone(result)
+            data.player.theme_preference = theme
+            self.assertEqual(JsonManager(self.data_path).load(), data)
+        manager.try_update_display(language="ar")
+        data.settings["language"] = "ar"
+        self.assertEqual(JsonManager(self.data_path).load(), data)
+        other = JsonManager(self.data_path)
+        updated = other.load()
+        updated.player.name = "External"
+        other.save(updated)
+        self.assertIsNone(manager.try_update_display(theme="dark"))
+        self.assertEqual(manager.load().player.name, "External")
+
     def test_legacy_themes_are_normalized_without_writing(self) -> None:
         for version in (1, 2):
             for value in ("cream", "paper", "light", "dark"):

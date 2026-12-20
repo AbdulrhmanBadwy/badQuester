@@ -260,8 +260,9 @@ class SettingsScreen(BaseScreen):
         compact = is_compact_detail_layout(effective_width)
         self._compact = compact
 
-        player = self.app.quest_service.get_player()
-        summary = self.app.statistics_service.get_statistics_summary()
+        snapshot = self.app.dashboard_snapshot()
+        player = snapshot.player
+        summary = snapshot.summary
         lp = summary.level_progress
         st = summary.streak
 
@@ -396,7 +397,7 @@ class SettingsScreen(BaseScreen):
         combo.setFont(QtFonts.label_md())
         combo.setAccessibleName(language_label.text())
         combo.setMinimumWidth(160)
-        self._saved_language = self.app.quest_service.get_language()
+        self._saved_language = snapshot.language
         with QSignalBlocker(combo):
             combo.setCurrentIndex(combo.findData(self._saved_language))
         combo.show()
@@ -578,7 +579,7 @@ class SettingsScreen(BaseScreen):
 
         layout.addWidget(notif_card)
 
-        monthly = self.app.quest_service.get_monthly_archive_settings()
+        monthly = snapshot.monthly
         archive_card = NeoCard(container, bg=CARD_BG, padding=22)
         archive_layout = QVBoxLayout(archive_card)
         archive_layout.setContentsMargins(0, 0, 0, 0)

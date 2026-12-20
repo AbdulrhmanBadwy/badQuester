@@ -21,7 +21,7 @@ else:
 
 from src.models.achievement import AchievementUnlockRecord
 from src.models.daily_quest import DailyCompletionRecord, DailyQuest
-from src.models.language import DEFAULT_LANGUAGE, normalize_language
+from src.models.language import DEFAULT_LANGUAGE, LANGUAGES, normalize_language
 from src.models.player import Player
 from src.models.quest import Quest, QuestHistoryRecord, is_strict_int
 
@@ -129,10 +129,12 @@ class JsonManager:
         self._cached_data: AppData | None = None
         self._theme_parent: bytes | None = None
         self._cached_length = 0
+        self._collection_json: str | None = None
 
     def _cache_validated(self, data: AppData, digest: bytes, length: int) -> None:
         """Remember which revision can safely reuse all non-theme data."""
         previous = self._cached_data
+        self._collection_json = None
         self._theme_parent = None
         if previous is not None and previous.player.theme_preference != data.player.theme_preference:
             player = replace(previous.player, theme_preference=data.player.theme_preference)
@@ -244,6 +246,40 @@ class JsonManager:
         validated._origin = (self.file_path, digest)
         self._cache_validated(validated, digest, len(raw_text))
         return validated
+
+    def try_update_display(self, *, theme: str | None = None, language: str | None = None) -> Player | None:
+        """Reuse validated collections on large saves. Fall back on a cache miss."""
+        cached = self._cached_data
+        if cached is None or self._cached_length < 100_000:
+            return None
+        with _writer_lock(self.file_path):
+            if cached is not self._cached_data or self._read_snapshot()[1] != self._cached_digest:
+                return None
+            player = replace(cached.player, theme_preference=theme) if theme is not None else cached.player
+            settings = copy.deepcopy(cached.settings)
+            if language is not None:
+                if language not in LANGUAGES:
+                    raise ValueError("Unsupported language.")
+                if settings.get("language") == language and theme is None:
+                    return copy.deepcopy(player)
+                settings["language"] = language
+            if self._collection_json is None:
+                payload = cached.to_dict()
+                del payload["player"]
+                payload.pop("settings", None)
+                # Compose two independently encoded objects, never edit user JSON.
+                self._collection_json = json.dumps(payload, ensure_ascii=False)[1:]
+            prefix = json.dumps({"player": player.to_dict(), "settings": settings}, ensure_ascii=False)
+            serialized = prefix[:-1] + ", " + self._collection_json + "\n"
+            self._atomic_write(self.file_path, serialized)
+            self._write_revision += 1
+            self._theme_parent = self._cached_digest if settings == cached.settings else None
+            self._cached_digest = self._digest(serialized)
+            self._cached_length = len(serialized)
+            cached._origin = (self.file_path, self._cached_digest)
+            cached.player = player
+            cached.settings = settings
+            return copy.deepcopy(player)
 
     def save(self, data: AppData | dict[str, Any]) -> None:
         """Validate data and atomically persist it to data.json in UTF-8."""

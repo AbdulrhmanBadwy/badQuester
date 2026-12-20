@@ -233,6 +233,18 @@ class QuestService:
         sound_enabled: bool | None = None,
     ) -> Player:
         """Update theme, audio, or notification preferences on the stored Player profile."""
+        if (theme_preference is not None and isinstance(self._storage, JsonManager)
+                and all(value is None for value in (
+                    notify_daily_briefing, notify_streak_alert, notify_xp_milestone, sound_enabled,
+                ))):
+            try:
+                player = self._storage.try_update_display(theme=theme_preference)
+                if player is not None:
+                    return player
+            except ValueError as exc:
+                raise QuestValidationError(str(exc)) from exc
+            except StorageError as exc:
+                raise QuestServiceError(str(exc)) from exc
         data = self._load_data()
         curr = data.player
         try:
@@ -677,6 +689,11 @@ class QuestService:
     def set_language(self, language: str) -> None:
         if language not in LANGUAGES:
             raise QuestValidationError("Unsupported language.")
+        try:
+            if isinstance(self._storage, JsonManager) and self._storage.try_update_display(language=language):
+                return
+        except StorageError as exc:
+            raise QuestServiceError(str(exc)) from exc
         data = self._load_data()
         if data.settings["language"] != language:
             data.settings["language"] = language

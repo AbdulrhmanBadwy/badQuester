@@ -96,6 +96,12 @@ class TestArabicQuestWidgets(unittest.TestCase):
             level_progress=SimpleNamespace(current_level=2, total_xp=125),
             streak=SimpleNamespace(current_streak=3),
         )
+        app.dashboard_snapshot.return_value = SimpleNamespace(
+            player=app.quest_service.get_player.return_value,
+            summary=app.statistics_service.get_statistics_summary.return_value,
+            monthly=app.quest_service.get_monthly_archive_settings.return_value,
+            language="ar",
+        )
         settings = SettingsScreen(app)
         self.addCleanup(settings.deleteLater)
         settings.on_show()
