@@ -59,6 +59,8 @@ def quest_count(value: int) -> str:
 
 COMMA = "،"
 SHELL = {
+    "resume_draft": "متابعة مسودة المهمة", "discard_draft": "تجاهل",
+    "discard_title": "تجاهل مسودة المهمة؟", "discard_warning": "ستفقد التغييرات غير المحفوظة.",
     "language": "اللغة", "language_saved": "تم تغيير اللغة إلى العربية.",
     "monogram": "BQ",
     "cut": "قص", "copy": "نسخ", "paste": "لصق", "select_all": "تحديد الكل",

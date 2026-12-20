@@ -129,6 +129,7 @@ class QuestFormScreen(BaseScreen):
         self.error_label: QLabel | None = None
         self.field_errors: dict[NeoLineEdit, QLabel] = {}
         self._show_errors = False
+        self._initial_values: tuple[object, ...] | None = None
         self.title_edit: NeoLineEdit | None = None
         self.description_edit: NeoPlainTextEdit | None = None
         self.category_combo: NeoComboBox | None = None
@@ -169,8 +170,24 @@ class QuestFormScreen(BaseScreen):
         if self.subtask_inputs:
             self._subtask_values = [ed.toPlainText() for ed in self.subtask_inputs]
 
+    def _draft_values(self) -> tuple[object, ...]:
+        self._snapshot_form_values()
+        return (
+            self.quest_type, self._title_value, self._description_value,
+            self._category_value, self._difficulty_value, self._start_date_value,
+            self._deadline_value, tuple(self._subtask_values), tuple(self._subtask_ids),
+        )
+
+    def has_unsaved_changes(self) -> bool:
+        return self._initial_values is not None and self._draft_values() != self._initial_values
+
+    def discard_draft(self) -> None:
+        self._initial_values = None
+        self._original = None
+        self._handle_clear()
+
     def on_show(self, **context: object) -> None:
-        if context.get("resume_draft"):
+        if context.get("resume_draft") and self._initial_values is not None:
             self.refresh()
             return
         self._show_errors = False
@@ -233,6 +250,7 @@ class QuestFormScreen(BaseScreen):
             self.quest_id = None
 
         self._render_form()
+        self._initial_values = self._draft_values()
         self.scroll.scroll_to_top()
 
     def refresh(self, *, viewport_width: int | None = None) -> None:
@@ -1015,6 +1033,7 @@ class QuestFormScreen(BaseScreen):
             self.scroll.scroll_to_top()
 
     def _navigate_back(self) -> None:
+        self._initial_values = None
         if self.return_to == "quest_details" and self.quest_id is not None:
             self.app.navigate(
                 "quest_details",

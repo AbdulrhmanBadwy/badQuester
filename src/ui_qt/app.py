@@ -22,7 +22,7 @@ from src.services import (
 from src.services.statistics_service import DashboardSnapshot
 from src.ui_qt import screens
 from src.ui_qt.assets import load_icon
-from src.ui_qt.components import NeoModal, NeoToast, Sidebar, TopHeader
+from src.ui_qt.components import NeoButton, NeoModal, NeoToast, Sidebar, TopHeader
 from src.ui_qt.live_reload import DataFileWatcher
 from src.ui_qt.localization import configure_application
 from src.ui_qt.platform.windows import release_app_mutex
@@ -95,7 +95,6 @@ class QtBadQuesterApp(QMainWindow):
         self._last_shell_token: tuple[object, ...] | None = None
         self._last_state_token: tuple[object, ...] | None = None
 
-        self._resume_form = False
         self._modal: NeoModal | None = None
         self._build_layout()
 
@@ -200,6 +199,17 @@ class QtBadQuesterApp(QMainWindow):
         )
         right_v.addWidget(self.header)
 
+        self.draft_bar = QWidget(right_shell)
+        row = QHBoxLayout(self.draft_bar)
+        row.addStretch()
+        self.resume_draft = NeoButton("", self.draft_bar, command=lambda: self.navigate("quest_form"))
+        self.discard_draft = NeoButton("", self.draft_bar, variant="secondary", command=self._discard_draft)
+        row.addWidget(self.resume_draft)
+        row.addWidget(self.discard_draft)
+        self._translate_draft_bar()
+        self.draft_bar.hide()
+        right_v.addWidget(self.draft_bar)
+
         self.router = ScreenRouter(
             state_token_provider=self.quest_service.get_state_token,
             parent=right_shell,
@@ -300,6 +310,26 @@ class QtBadQuesterApp(QMainWindow):
     def mark_screen_clean(self, screen_name: str) -> None:
         self.router.mark_clean(screen_name)
 
+    def _translate_draft_bar(self) -> None:
+        for button, key in ((self.resume_draft, "resume_draft"), (self.discard_draft, "discard_draft")):
+            button.setFont(QtFonts.label_md())
+            button.set_text(i18n.core.SHELL[key])
+
+    def _discard_draft(self) -> bool:
+        if not self.confirm_action(
+            lambda: i18n.core.SHELL["discard_title"],
+            lambda: i18n.core.SHELL["discard_warning"],
+            confirm_text=lambda: i18n.core.SHELL["discard_draft"],
+        ):
+            return False
+        self.clear_suspended_draft()
+        return True
+
+    def clear_suspended_draft(self) -> None:
+        if not self.draft_bar.isHidden():
+            self.draft_bar.hide()
+            self.screens["quest_form"].discard_draft()
+
     def navigate(self, screen_name: str, **context: object) -> None:
         if screen_name not in self.SCREEN_NAMES:
             raise ValueError(f"Unknown screen {screen_name!r}.")
@@ -314,11 +344,14 @@ class QtBadQuesterApp(QMainWindow):
                 self._on_external_data_changed()
             else:
                 self.refresh_shell_status()
-        if screen_name == "quest_form" and self.current_screen_name == "settings" and not context:
-            if self._resume_form:
+        if screen_name == "quest_form" and not self.draft_bar.isHidden():
+            if context and not self._discard_draft():
+                return
+            if not context:
                 context["resume_draft"] = True
-        if screen_name == "settings" and self.current_screen_name != "settings":
-            self._resume_form = self.current_screen_name == "quest_form"
+                self.draft_bar.hide()
+        elif self.current_screen_name == "quest_form" and screen_name != "quest_form":
+            self.draft_bar.setVisible(self.screens["quest_form"].has_unsaved_changes())
         self.sidebar.set_active_screen(screen_name)
         self.router.navigate(screen_name, **context)
 
@@ -395,6 +428,7 @@ class QtBadQuesterApp(QMainWindow):
             self.sidebar, self.header = sidebar, header
             self.sidebar.set_active_screen(self.current_screen_name)
             self.toast.retranslate()
+            self._translate_draft_bar()
             if self._modal is not None:
                 self._modal.retranslate()
             self.router.invalidate_all()

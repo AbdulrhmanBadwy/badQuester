@@ -946,6 +946,7 @@ class SettingsScreen(BaseScreen):
 
         try:
             self.app.quest_service.reset_progress(player_name="Player")
+            self.app.clear_suspended_draft()
             self.app.sound_manager.set_enabled(True)
             play_ui_sound("delete")
             self.app.apply_language(self.app.quest_service.get_language())

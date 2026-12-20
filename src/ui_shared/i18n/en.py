@@ -12,6 +12,8 @@ LABELS = {
 }
 COMMA = ","
 SHELL = {
+    "resume_draft": "Resume Quest Draft", "discard_draft": "Discard",
+    "discard_title": "Discard quest draft?", "discard_warning": "Your unsaved changes will be lost.",
     "language": "Language", "language_saved": "Language changed to English.",
     "monogram": "BQ", "app_name": "badQuester", "command_center": "COMMAND CENTER",
     "cut": "Cut", "copy": "Copy", "paste": "Paste", "select_all": "Select all",

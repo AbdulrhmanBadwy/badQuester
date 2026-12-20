@@ -10,12 +10,14 @@ from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase, pump_until
 
 if HAS_PYSIDE6:
     from PySide6.QtCore import QEvent, QRect, Qt
+    from PySide6.QtTest import QTest
     from PySide6.QtGui import QColor, QImage, QPainter, QPalette
     from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 
     from src.services import QuestService
     from src.storage import JsonManager
     from src.ui_qt.components.bar_chart import NeoBarChart
+    from src.ui_qt.components.button import NeoButton
     from src.ui_qt.components.flow_layout import NeoFlowLayout
     from src.ui_qt.components.inputs import NeoComboBox, NeoLineEdit, NeoPlainTextEdit, _neo_standard_menu
     from src.ui_qt.painting import paint_neo_box
@@ -80,14 +82,23 @@ class TestLiveLanguage(QtAppTestCase):
                                       Qt.TransformationMode.SmoothTransformation)
                 self.assertEqual(emblem.pixmap().toImage(), expected.toImage())
 
+    def click_button(self, parent: QWidget, text: str) -> None:
+        self.flush()
+        button = next(b for b in parent.findChildren(NeoButton) if b.isVisible() and b.text() == text)
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        self.flush()
+
     def test_settings_round_trips_release_old_widgets_and_preserve_both_drafts(self) -> None:
         self.app.show()
-        self.app.navigate("quest_form")
+        self.click_button(self.app.screens["dashboard"], "+ CREATE NEW QUEST")
         form = self.app.screens["quest_form"]
         form.title_edit.setText("مسودة API 42")
         form.description_edit.setPlainText("unsaved")
         form.add_subtask_row("Draft 1")
-        self.app.navigate("settings")
+        QTest.mouseClick(self.app.sidebar._nav_buttons["settings"], Qt.MouseButton.LeftButton)
+        self.flush()
+        self.assertTrue(self.app.resume_draft.isVisible())
+        self.assertEqual(self.app.resume_draft.text(), "Resume Quest Draft")
         settings = self.app.screens["settings"]
         settings.name_edit.setText("Draft Ali")
         combo = settings.language_combo
@@ -97,7 +108,7 @@ class TestLiveLanguage(QtAppTestCase):
         counts = []
         for code in ("ar", "en") * 5:
             retired.extend(map(weakref.ref, (self.app.sidebar, self.app.header, settings.name_edit)))
-            combo.setCurrentIndex(combo.findData(code))
+            QTest.keyClick(combo, Qt.Key.Key_End if code == "ar" else Qt.Key.Key_Home)
             self.flush()
             self.assertIs(self.app.router, router)
             self.assertEqual(self.app.current_screen_name, "settings")
@@ -112,10 +123,52 @@ class TestLiveLanguage(QtAppTestCase):
         gc.collect()
         self.assertFalse([obj for obj in retired if obj() is not None])
         self.assertEqual(counts[2:4], counts[-2:])
-        self.app.navigate("quest_form")
+        QTest.mouseClick(settings.theme_cards["dark"], Qt.MouseButton.LeftButton)
+        QTest.keyClick(combo, Qt.Key.Key_End)
+        self.assertEqual(self.app.theme_manager.mode, "dark")
+        self.click_button(self.app.draft_bar, "متابعة مسودة المهمة")
+        self.assertEqual(self.app.current_screen_name, "quest_form")
+        self.assertFalse(self.app.draft_bar.isVisible())
         self.assertEqual(form.title_edit.text(), "مسودة API 42")
         self.assertEqual(form.description_edit.toPlainText(), "unsaved")
         self.assertIn("Draft 1", [w.toPlainText() for w in form.subtask_inputs])
+        self.click_button(form, i18n.quests.text("SAVE QUEST ->"))
+        self.assertEqual(self.app.current_screen_name, "dashboard")
+        self.assertFalse(self.app.draft_bar.isVisible())
+        self.assertEqual(self.app.dashboard_snapshot().active[0].title, "مسودة API 42")
+
+    def test_discard_and_cancel_clear_suspended_edits(self) -> None:
+        self.app.show()
+        quest = self.quest_service.create_quest("Original", "Health", "Hard")
+        self.app.navigate("quest_form", mode="edit", quest_id=quest.id)
+        form = self.app.screens["quest_form"]
+        form.title_edit.setText("Changed")
+        for key in ("settings", "dashboard"):
+            QTest.mouseClick(self.app.sidebar._nav_buttons[key], Qt.MouseButton.LeftButton)
+            self.flush()
+            self.assertTrue(self.app.draft_bar.isVisible())
+        self.app.confirm_handler = lambda *_: False
+        self.click_button(self.app.screens["dashboard"], "+ CREATE NEW QUEST")
+        self.assertEqual(self.app.current_screen_name, "dashboard")
+        self.click_button(self.app.draft_bar, "Resume Quest Draft")
+        self.assertEqual(form.quest_id, quest.id)
+        self.assertEqual(form.title_edit.text(), "Changed")
+        self.click_button(form, "CANCEL")
+        self.assertFalse(self.app.draft_bar.isVisible())
+        self.assertEqual(self.quest_service.get_quest(quest.id).title, "Original")
+        self.app.navigate("dashboard")
+        self.click_button(self.app.screens["dashboard"], "+ CREATE NEW QUEST")
+        form.title_edit.setText("Discard me")
+        QTest.mouseClick(self.app.sidebar._nav_buttons["settings"], Qt.MouseButton.LeftButton)
+        self.app.confirm_handler = lambda *_: True
+        self.click_button(self.app.draft_bar, "Discard")
+        self.assertFalse(self.app.draft_bar.isVisible())
+        self.assertEqual(form.title_edit.text(), "")
+        self.app.navigate("dashboard")
+        self.click_button(self.app.screens["dashboard"], "+ CREATE NEW QUEST")
+        self.assertEqual(form.title_edit.text(), "")
+        QTest.mouseClick(self.app.sidebar._nav_buttons["settings"], Qt.MouseButton.LeftButton)
+        self.assertFalse(self.app.draft_bar.isVisible())
 
     def test_filter_values_and_overlays_survive_external_language_changes(self) -> None:
         self.app.show()
