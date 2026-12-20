@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string]$OutputRoot,
@@ -193,19 +193,22 @@ try {
     }
 
     # 5. Compile themed Windows installer with Inno Setup 6 or 7
+    $innoCandidates = @(
+        "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe",
+        "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+        "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+        "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+    )
     $iscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
-    if ($null -eq $iscc) {
-        $innoCandidates = @(
-            "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe",
-            "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
-            "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
-            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
-            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
-        )
-        $isccPath = $innoCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-    } else {
+    if ($null -ne $iscc -and (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $iscc.Source) "Languages\Arabic.isl") -PathType Leaf)) {
         $isccPath = $iscc.Source
+    } else {
+        $isccPath = $innoCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $isccPath -and $null -ne $iscc) {
+            $isccPath = $iscc.Source
+        }
     }
     if (-not $isccPath) {
         throw "The executable bundle is in dist\badQuester\. Install Inno Setup 6 or 7 and rerun this script to create the setup installer."
