@@ -13,6 +13,8 @@ class TestArabicShell(unittest.TestCase):
 
     def setUp(self) -> None:
         from PySide6.QtWidgets import QWidget
+        from src.ui_qt.theme import ThemeManager
+        ThemeManager.instance().apply("light")
         self.host = QWidget()
         self.host.resize(820, 600)
         self.host.show()

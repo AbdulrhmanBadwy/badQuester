@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, Signal
 from PySide6.QtGui import QColor, QKeyEvent, QPen, QMouseEvent, QPainter, QPaintEvent, QResizeEvent, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
@@ -28,8 +29,8 @@ def cell_bounds(left: int, width: int, index: int, count: int, rtl: bool) -> tup
     return left + width * column // count, left + width * (column + 1) // count
 
 
-def caption(p: QPainter, rect: QRect, text: str, color: str = INK, left: bool = False) -> None:
-    p.setPen(QColor(color))
+def caption(p: QPainter, rect: QRect, text: str, color: str | None = None, left: bool = False) -> None:
+    p.setPen(QColor(color or ThemePalette.colors().ink))
     leading = Qt.AlignmentFlag.AlignRight if p.layoutDirection() == Qt.LayoutDirection.RightToLeft else Qt.AlignmentFlag.AlignLeft
     draw_text(p, rect, (leading | Qt.AlignmentFlag.AlignVCenter) if left else CENTER,
                p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, rect.width()))
@@ -268,12 +269,12 @@ class ScheduleCanvas(QWidget):
             inner = box.adjusted(2, 2, -2, -2)
             p.save()
             p.setClipRegion(QRegion(box) - QRegion(inner))
-            p.fillRect(box, QColor(INK))
+            p.fillRect(box, QColor(ThemePalette.colors().border))
             p.restore()
             p.fillRect(inner, fill)
         if self._badge.isValid():
             inner = paint_neo_box(p, self._badge, PRIMARY_YELLOW)
-            caption(p, inner, self._label)
+            caption(p, inner, self._label, INK)
 
     def paintEvent(self, event: QPaintEvent) -> None:
         with QPainter(self) as p:
@@ -309,11 +310,11 @@ class ScheduleCanvas(QWidget):
         box = QRect(16 if self.isRightToLeft() else self.width() - 16 - width, 11, width, 26)
         if badge:
             paint_neo_box(p, box, PRIMARY_YELLOW)
-        caption(p, box, note)
+        caption(p, box, note, INK if badge else None)
         p.setFont(QtFonts.label_eyebrow())
         x = box.right() + 8 if self.isRightToLeft() else 40
         caption(p, QRect(x, 2, max(1, self.width() - width - 64), self.SECTION - 2), title, left=True)
-        p.fillRect(2, self.SECTION, self.width() - 8, 2, QColor(INK))
+        p.fillRect(2, self.SECTION, self.width() - 8, 2, QColor(ThemePalette.colors().border))
         p.restore()
 
     def paint_grid(self, p: QPainter, dirty: QRect) -> None:
@@ -327,9 +328,9 @@ class ScheduleCanvas(QWidget):
         inner = paint_neo_box(p, rect, COLORS[e.status], shadow=2)
         if e.completed and span.first <= e.completed <= span.last:
             x, end = self.completion_bounds(e.completed, span, inner)
-            p.fillRect(x, inner.bottom() - 2, end - x, 3, QColor(INK))
+            p.fillRect(x, inner.bottom() - 2, end - x, 3, QColor(ThemePalette.colors().border))
         if span.marker:
-            draw_check(p, inner.right() - 9 if self.isRightToLeft() else inner.left() + 9, inner.center().y(), INK)
+            draw_check(p, inner.right() - 9 if self.isRightToLeft() else inner.left() + 9, inner.center().y(), ThemePalette.colors().ink)
             if self.isRightToLeft():
                 inner.adjust(0, 0, -15, 0)
             else:
@@ -338,7 +339,7 @@ class ScheduleCanvas(QWidget):
         reward = f"  {i18n.timeline.xp(e.xp)}"
         if p.fontMetrics().horizontalAdvance(text + reward) < inner.width() - 12:
             text = f"\u2068{text}\u2069{reward}"
-        fg = INK if e.completed else CARD_BG
+        fg = ThemePalette.colors().ink if e.completed else ThemePalette.colors().on_blue
         left, right = span.continues_left, span.continues_right
         if self.isRightToLeft():
             left, right = right, left
@@ -456,18 +457,18 @@ class CalendarGrid(ScheduleCanvas):
             if i == 7:
                 break
             header = QRect(box.x(), self.SECTION + 2, box.width(), self.HEADER - self.SECTION - 2)
-            p.fillRect(header, QColor(INK))
-            p.fillRect(header.adjusted(0 if i == leftmost else 2, 0, 0, -2), QColor(SECONDARY_BG))
+            p.fillRect(header, QColor(ThemePalette.colors().border))
+            p.fillRect(header.adjusted(0 if i == leftmost else 2, 0, 0, -2), QColor(ThemePalette.colors().secondary))
             caption(p, header, i18n.timeline.WEEKDAYS[day.weekday()])
         p.setFont(QtFonts.content("mono_sm"))
         for i, (day, box) in enumerate(self.cells.items()):
             if not box.intersects(dirty):
                 continue
             muted = self.rows > 1 and day.month != self.selected.month
-            p.fillRect(box, QColor(INK))
+            p.fillRect(box, QColor(ThemePalette.colors().border))
             inner = box.adjusted(0 if i % 7 == leftmost else 2, 0, 0,
                                  -2 if box.bottom() < self.height() - 7 else 0)
-            p.fillRect(inner, QColor(SECONDARY_BG if muted else CARD_BG))
+            p.fillRect(inner, QColor(ThemePalette.colors().secondary if muted else ThemePalette.colors().card))
             head = QRect(box.x() + 6, box.y() + 4, inner.width() - 12, 22)
             label = i18n.timeline.date_text(day, year=False) if muted or self.rows == 1 else i18n.core.digits(day.day)
             if day == self.today:
@@ -475,9 +476,10 @@ class CalendarGrid(ScheduleCanvas):
                 paint_neo_box(p, head, PRIMARY_YELLOW)
             elif day == self.selected:
                 paint_neo_box(p, head, INK)
-            fg = CARD_BG if day == self.selected and day != self.today else MUTED_INK if muted else INK
+            colors = ThemePalette.colors()
+            fg = INK if day == self.today else colors.card if day == self.selected else colors.muted if muted else colors.ink
             caption(p, head, label, fg, day not in (self.selected, self.today))
             if day in self.overflow:
                 caption(p, QRect(box.x(), box.bottom() - 23, box.width(), 20),
-                        i18n.timeline.more(self.overflow[day]), SECONDARY_BLUE)
+                        i18n.timeline.more(self.overflow[day]), colors.yellow if ThemePalette.mode() == "dark" else colors.blue)
         p.setFont(self.font())

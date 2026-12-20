@@ -6,6 +6,7 @@ from html import escape
 import re
 from typing import Callable
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
@@ -163,9 +164,9 @@ class _BadgeStrip(QWidget):
             if x > 0 and x + bw > max_w:
                 x = 0
                 y += row_h + self.ROW_GAP
-            bg, fg = BADGE_STYLES.get(variant, BADGE_STYLES["neutral"])
+            bg, fg = ThemePalette.badge(variant)
             rect = QRect(max_w - x - bw if self.isRightToLeft() else x, y, bw, row_h)
-            inner = paint_neo_box(painter, rect, bg, shadow=0, border_width=BORDER_WIDTH)
+            inner = paint_neo_box(painter, rect, QColor(bg), shadow=0, border_width=BORDER_WIDTH)
             painter.setPen(QColor(fg))
             draw_text(painter, inner, Qt.AlignmentFlag.AlignCenter, text)
             x += bw + self.GAP
@@ -187,7 +188,7 @@ class _ProgressMetaRow(QWidget):
         self._left = i18n.quests.text(left_text)
         self._right = right_text
         self.setAccessibleName(" · ".join(t for t in (self._left, self._right) if t))
-        self._right_color = QColor(ERROR_RED if right_urgent else MUTED_INK)
+        self._right_urgent = right_urgent
         self.setFont(QtFonts.content("mono_sm"))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
@@ -211,7 +212,7 @@ class _ProgressMetaRow(QWidget):
 
         if self._left and left_max > 12:
             left_txt = fm.elidedText(self._left, Qt.TextElideMode.ElideRight, left_max)
-            painter.setPen(QColor(INK))
+            painter.setPen(QColor(ThemePalette.colors().ink))
             draw_text(painter,
                 QRect(rect.right() - left_max + 1 if self.isRightToLeft() else rect.x(), rect.y(), left_max, rect.height()),
                 Qt.AlignmentFlag.AlignVCenter | (Qt.AlignmentFlag.AlignRight if self.isRightToLeft() else Qt.AlignmentFlag.AlignLeft),
@@ -219,7 +220,8 @@ class _ProgressMetaRow(QWidget):
             )
         if self._right:
             right_txt = fm.elidedText(self._right, Qt.TextElideMode.ElideRight, right_w)
-            painter.setPen(self._right_color)
+            colors = ThemePalette.colors()
+            painter.setPen(QColor(colors.red if self._right_urgent else colors.muted))
             draw_text(painter, rect, Qt.AlignmentFlag.AlignVCenter | (Qt.AlignmentFlag.AlignLeft if self.isRightToLeft() else Qt.AlignmentFlag.AlignRight), right_txt)
         painter.end()
 
@@ -233,7 +235,7 @@ class _InkRule(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(INK))
+        painter.fillRect(self.rect(), QColor(ThemePalette.colors().ink))
         painter.end()
 
 
@@ -572,7 +574,7 @@ class QuestCard(NeoCard):
             meta_lbl.setFont(QtFonts.content("mono_sm"))
             meta_lbl.setWordWrap(True)
             if meta_urgent:
-                meta_lbl.setStyleSheet(f"color: {ERROR_RED}; background: transparent;")
+                meta_lbl.setStyleSheet("color: palette(link); background: transparent;")
             else:
                 meta_lbl.setProperty("role", "muted")
             root.addWidget(meta_lbl)

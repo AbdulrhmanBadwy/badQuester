@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
@@ -52,7 +53,7 @@ class _AccentHeadline(QWidget):
         baseline_y = round((self.height() - ink.height() - 7) / 2 - ink.top())
 
         if self._prefix:
-            painter.setPen(QColor(INK))
+            painter.setPen(QColor(ThemePalette.colors().ink))
             prefix_w = fm.horizontalAdvance(self._prefix)
             painter.drawText(x - prefix_w if self.isRightToLeft() else x, baseline_y, self._prefix)
             x += (-1 if self.isRightToLeft() else 1) * fm.horizontalAdvance(f"{self._prefix} ")
@@ -65,7 +66,7 @@ class _AccentHeadline(QWidget):
                 QRect(x, baseline_y + 3, accent_w, 4),
                 QColor(PRIMARY_YELLOW),
             )
-            painter.setPen(QColor(INK))
+            painter.setPen(QColor(ThemePalette.colors().ink))
             painter.drawText(x, baseline_y, self._accent)
 
         painter.end()
@@ -172,5 +173,5 @@ class NeoPageHeader(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         super().paintEvent(event)
         painter = QPainter(self)
-        painter.fillRect(0, self.height() - BORDER_WIDTH, self.width(), BORDER_WIDTH, QColor(INK))
+        painter.fillRect(0, self.height() - BORDER_WIDTH, self.width(), BORDER_WIDTH, QColor(ThemePalette.colors().ink))
         painter.end()

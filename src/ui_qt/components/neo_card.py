@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent
 from PySide6.QtGui import QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import QFrame, QWidget
@@ -26,8 +27,8 @@ class NeoCard(QFrame):
     ) -> None:
         super().__init__(parent)
         self._graph_grid = graph_grid
-        self._surface_bg = QColor(bg)
-        self._border_color = QColor(border_color)
+        self._surface_bg = bg
+        self._border_color = None if border_color == INK else border_color
         self._shadow_offset = max(0, int(shadow_offset))
         self._border_width = max(0, int(border_width))
 
@@ -63,11 +64,11 @@ class NeoCard(QFrame):
 
     @property
     def surface_bg(self) -> str:
-        return self._surface_bg.name().upper()
+        return ThemePalette.surface(self._surface_bg).upper()
 
     def set_surface_bg(self, color: str) -> None:
         """Update the card's inner fill color and repaint."""
-        self._surface_bg = QColor(color)
+        self._surface_bg = color
         self.update()
 
     def set_shadow_offset(self, offset: int) -> None:
@@ -93,7 +94,7 @@ class NeoCard(QFrame):
             border_color=self._border_color,
         )
         if self._graph_grid:
-            grid = QColor(INK)
+            grid = QColor(ThemePalette.colors().border)
             grid.setAlpha(15)
             for x in range(inner.left() + 24, inner.right(), 24):
                 painter.fillRect(x, inner.top(), 1, inner.height(), grid)

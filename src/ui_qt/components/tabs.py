@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QSizePolicy, QStyle, QWidget
@@ -105,9 +106,9 @@ class _NeoTabButton(QAbstractButton):
         if self.isChecked():
             bg, fg = PRIMARY_YELLOW, ON_PRIMARY_YELLOW
         elif self._hovered:
-            bg, fg = SECONDARY_BG, INK
+            bg, fg = SECONDARY_BG, ThemePalette.colors().ink
         else:
-            bg, fg = CARD_BG, INK
+            bg, fg = CARD_BG, ThemePalette.colors().ink
 
         painter = QPainter(self)
         inner = paint_tab_segment(painter, self.rect(), bg, first=self._first)
@@ -213,6 +214,6 @@ class NeoTabs(QWidget):
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
             painter.fillRect(
                 QRect(0 if self.isRightToLeft() else off, off, self.width() - off, self.height() - off),
-                QColor(INK),
+                QColor(ThemePalette.colors().border),
             )
             painter.end()

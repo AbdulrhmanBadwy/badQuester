@@ -1,6 +1,7 @@
 """Rolling 15-day schedule with one full column per inclusive day."""
 from datetime import date
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QPoint, QRect
 from PySide6.QtGui import QColor, QPainter
 
@@ -80,19 +81,19 @@ class GanttChart(ScheduleCanvas):
             w = end - x
             if day == self.today:
                 p.fillRect(x, top, w, self.height() - top - 6, QColor(PRIMARY_YELLOW))
-            p.fillRect(x, self.HEADER, 1, self.height() - self.HEADER - 6, QColor(GRAPH_GRID_COLOR))
+            p.fillRect(x, self.HEADER, 1, self.height() - self.HEADER - 6, QColor(ThemePalette.colors().grid))
             day_label = f"{i18n.timeline.WEEKDAYS[day.weekday()]} {i18n.core.digits(day.day)}" if w >= 70 else i18n.core.digits(day.day)
-            caption(p, QRect(x, top, w, height), day_label)
-        p.fillRect(2, self.HEADER - 2, self.width() - 8, 2, QColor(INK))
+            caption(p, QRect(x, top, w, height), day_label, INK if day == self.today else None)
+        p.fillRect(2, self.HEADER - 2, self.width() - 8, 2, QColor(ThemePalette.colors().border))
         start = max(0, (dirty.top() - self.HEADER) // self.ROW)
         stop = min(len(self.rows), (dirty.bottom() - self.HEADER) // self.ROW + 1)
         for i in range(start, stop):
             e = self.rows[i]
             y = self.HEADER + i * self.ROW
             label_x = self.label_x
-            p.fillRect(label_x, y, self.label_width, self.ROW, QColor(SECONDARY_BG))
+            p.fillRect(label_x, y, self.label_width, self.ROW, QColor(ThemePalette.colors().secondary))
             if i:
-                p.fillRect(2, y, self.width() - 8, 2, QColor(INK))
+                p.fillRect(2, y, self.width() - 8, 2, QColor(ThemePalette.colors().border))
             p.setFont(QtFonts.content("label_md"))
             caption(p, QRect(label_x + 8, y + 9, self.label_width - 18, 21), e.title, left=True)
             p.setFont(QtFonts.content("mono_sm"))
@@ -101,7 +102,7 @@ class GanttChart(ScheduleCanvas):
             bounds = QRect(label_x + 8, y + 32, self.label_width - 18, 21)
             if p.fontMetrics().horizontalAdvance(full) <= bounds.width():
                 meta = full
-            caption(p, bounds, meta, MUTED_INK, True)
+            caption(p, bounds, meta, ThemePalette.colors().muted, True)
         p.setFont(self.font())
         if not self.spans:
             caption(p, QRect(2, self.HEADER, self.width() - 8, self.ROW), i18n.timeline.text("empty_window"))
@@ -112,14 +113,14 @@ class GanttChart(ScheduleCanvas):
         if e.progress:
             width = inside.width() * e.progress // 100
             p.fillRect(inside.right() - width + 1 if self.isRightToLeft() else inside.left(), inside.y(), width,
-                       inside.height() if e.completed else 5, QColor(SUCCESS_GREEN))
+                       inside.height() if e.completed else 5, QColor(ThemePalette.colors().green))
         if e.completed and span.first <= e.completed <= span.last:
             x, end = self.column_bounds((e.completed - self.first).days)
             p.fillRect(x + 2, inside.bottom() - 2, max(1, end - x - 4), 3, QColor(INK))
             center = (x + end) // 2
             draw_check(p, center, inside.center().y(), INK)
         bar_label = i18n.timeline.percent(e.progress) if inside.width() >= 54 and not e.completed else ""
-        foreground = INK if e.completed else CARD_BG
+        foreground = INK if e.completed else ThemePalette.colors().on_blue
         caption(p, inside, bar_label, foreground)
         left, right = span.continues_left, span.continues_right
         if self.isRightToLeft():

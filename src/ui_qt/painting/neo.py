@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication
 
-from src.ui_shared.tokens import BORDER_WIDTH, INK
-
-_INK_COLOR = QColor(INK)
+from src.ui_shared.tokens import BORDER_WIDTH
 
 
 def _rtl(painter: QPainter) -> bool:
@@ -22,9 +21,9 @@ def paint_tab_segment(painter: QPainter, outer: QRect, surface: str, *, first: b
     bw = BORDER_WIDTH
     inner = (outer.adjusted(bw, bw, -bw if first else 0, -bw) if _rtl(painter)
              else outer.adjusted(bw if first else 0, bw, -bw, -bw))
-    painter.fillRect(outer, _INK_COLOR)
+    painter.fillRect(outer, QColor(ThemePalette.colors().border))
     if inner.isValid():
-        painter.fillRect(inner, QColor(surface))
+        painter.fillRect(inner, QColor(ThemePalette.surface(surface)))
     return inner
 
 
@@ -36,8 +35,8 @@ def paint_neo_box(
     *,
     border_width: int = BORDER_WIDTH,
     pressed: bool = False,
-    border_color: QColor | str = INK,
-    shadow_color: QColor | str = INK,
+    border_color: QColor | str | None = None,
+    shadow_color: QColor | str | None = None,
 ) -> QRect:
     """Draw a 0px-radius Neo-Brutalist box with hard offset shadow and crisp 2px border.
 
@@ -47,17 +46,10 @@ def paint_neo_box(
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
 
-    surf_qcolor = surface if isinstance(surface, QColor) else QColor(surface)
-    border_qcolor = (
-        border_color
-        if isinstance(border_color, QColor)
-        else (_INK_COLOR if border_color == INK else QColor(border_color))
-    )
-    shadow_qcolor = (
-        shadow_color
-        if isinstance(shadow_color, QColor)
-        else (_INK_COLOR if shadow_color == INK else QColor(shadow_color))
-    )
+    colors = ThemePalette.colors()
+    surf_qcolor = surface if isinstance(surface, QColor) else QColor(ThemePalette.surface(surface))
+    border_qcolor = QColor(colors.border if border_color is None else border_color)
+    shadow_qcolor = QColor(colors.shadow if shadow_color is None else shadow_color)
 
     off = max(0, int(shadow))
     bw = max(0, int(border_width))

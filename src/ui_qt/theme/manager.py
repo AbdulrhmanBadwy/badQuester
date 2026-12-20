@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from src.ui_qt.theme.qss import build_static_shell_qss
 from src.ui_qt.theme.fonts import QtFonts
@@ -80,8 +80,23 @@ class ThemeManager(QObject):
                 for role in (QPalette.ColorRole.Link, QPalette.ColorRole.LinkVisited,
                              QPalette.ColorRole.BrightText, QPalette.ColorRole.Accent):
                     pal.setColor(grp, role, QColor(colors.ink))
+                pal.setColor(grp, QPalette.ColorRole.Link, QColor(colors.red))
+                pal.setColor(grp, QPalette.ColorRole.LinkVisited, QColor(colors.green))
             app.setPalette(pal)
+            # A polished label can retain the previous system palette even
+            # after QApplication changes. Refresh only its text brush.
+            for widget in app.allWidgets():
+                if isinstance(widget, QLabel) and not widget.styleSheet():
+                    self.apply_label(widget)
 
         self._applied_mode = normalized
         self.changed.emit(normalized)
         return normalized
+
+    @staticmethod
+    def apply_label(widget: QLabel) -> None:
+        colors = ThemePalette.colors()
+        fg = colors.muted if widget.property("role") == "muted" else colors.ink
+        palette = widget.palette()
+        palette.setColor(QPalette.ColorRole.WindowText, QColor(fg))
+        widget.setPalette(palette)

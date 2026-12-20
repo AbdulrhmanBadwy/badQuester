@@ -289,7 +289,6 @@ QWidget[role="sidebar"] {
 
 QLabel {
     background-color: transparent;
-    color: ${ink};
 }
 
 QLabel[role="muted"] {

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
@@ -160,15 +161,18 @@ class NeoButton(QAbstractButton):
                 shadow=0,
                 border_width=BORDER_WIDTH,
             )
-            fg = QColor(MUTED_INK)
+            fg = QColor(ThemePalette.colors().muted)
         else:
-            default_bg, default_fg, hover_bg, hover_fg = self.VARIANTS[self._variant]
+            default_bg, default_fg, hover_bg, hover_fg = (
+                ThemePalette.button(self._variant) if self._variant in BUTTON_VARIANTS
+                else self.VARIANTS[self._variant]
+            )
             bg = hover_bg if self._hovered else default_bg
             fg = QColor(hover_fg if self._hovered else default_fg)
             inner = paint_neo_box(
                 painter,
                 self.rect(),
-                bg,
+                QColor(bg),
                 shadow=off,
                 border_width=BORDER_WIDTH,
                 pressed=self.isDown(),

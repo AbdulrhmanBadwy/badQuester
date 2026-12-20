@@ -100,8 +100,10 @@ class TestQtAchievementsScreen(QtAppTestCase):
             self.assertEqual(sum(c.isVisible() for c in screen.track_cards), count)
             self.assertEqual(screen.empty.isVisible(), not count)
 
+        from src.ui_shared.palette import ThemePalette
         for mode in ("dark", "light"):
             self.app.apply_theme_preference(mode)
+            colors = ThemePalette.colors()
             for card in screen.track_cards:
                 card.button.click()
                 self.qapp.processEvents()
@@ -109,7 +111,7 @@ class TestQtAchievementsScreen(QtAppTestCase):
                 self.assertLessEqual(screen.scroll.content.width(), screen.scroll.viewport().width())
                 for widget in (card, screen.dialog):
                     for label in widget.findChildren(QLabel):
-                        self.assertIn(label.palette().windowText().color(), (QColor(INK), QColor(MUTED_INK)))
+                        self.assertIn(label.palette().windowText().color(), (QColor(colors.ink), QColor(colors.muted)), label.text())
                         self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
                 screen.dialog.reject()
 

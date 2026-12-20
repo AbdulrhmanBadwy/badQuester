@@ -161,9 +161,9 @@ class TestScheduleGestures(QtAppTestCase):
 
                 for rect in [*grid._preview_bars, grid._badge]:
                     for corner in (rect.topLeft(), rect.topRight(), rect.bottomLeft(), rect.bottomRight()):
-                        self.assertEqual(pixel(corner), QColor(INK))
-                    self.assertEqual(pixel(rect.topLeft() + QPoint(1, 1)), QColor(INK))
-                    self.assertNotEqual(pixel(rect.topLeft() + QPoint(2, 2)), QColor(INK))
+                        self.assertEqual(pixel(corner), QColor("#E8E6DF" if theme == "dark" else INK))
+                    self.assertEqual(pixel(rect.topLeft() + QPoint(1, 1)), QColor("#E8E6DF" if theme == "dark" else INK))
+                    self.assertNotEqual(pixel(rect.topLeft() + QPoint(2, 2)), QColor("#E8E6DF" if theme == "dark" else INK))
                 self.assertEqual(pixel(grid._badge.topLeft() + QPoint(3, 3)), QColor(PRIMARY_YELLOW))
                 self.assertLessEqual(grid.fontMetrics().horizontalAdvance(grid._label), grid._badge.width() - 4)
                 with patch.object(grid, "update") as update:

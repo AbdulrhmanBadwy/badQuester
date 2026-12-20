@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent
 from PySide6.QtWidgets import QSizePolicy, QWidget
@@ -61,12 +62,12 @@ class NeoBadge(QWidget):
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
-        bg, fg = self.BADGE_STYLES.get(self._variant, self.BADGE_STYLES["neutral"])
+        bg, fg = ThemePalette.badge(self._variant)
         painter = QPainter(self)
         inner = paint_neo_box(
             painter,
             self.rect(),
-            bg,
+            QColor(bg),
             shadow=0,
             border_width=BORDER_WIDTH,
         )

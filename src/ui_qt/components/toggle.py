@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Callable
 
 from PySide6.QtCore import QRect, QSize, Qt
-from PySide6.QtGui import QPainter, QPaintEvent
+from PySide6.QtGui import QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import QAbstractButton, QStyle, QWidget
 
 from src.ui_qt.painting.neo import paint_neo_box
@@ -70,7 +70,7 @@ class NeoToggle(QAbstractButton):
         knob_y = inner.y() + (inner.height() - knob_size) // 2
         if self.isChecked():
             knob_x = inner.right() - knob_size - 1
-            knob_bg = INK
+            knob_bg = QColor(INK)
         else:
             knob_x = inner.x() + 2
             knob_bg = CARD_BG

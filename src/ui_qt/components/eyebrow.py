@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent
 from PySide6.QtWidgets import QSizePolicy, QStyle, QWidget
@@ -27,7 +28,7 @@ class NeoEyebrow(QWidget):
     ) -> None:
         super().__init__(parent)
         self._text = text
-        self._square_color = QColor(square_color)
+        self._square_color = square_color
         self.setFont(QtFonts.label_eyebrow())
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
@@ -58,7 +59,7 @@ class NeoEyebrow(QWidget):
             border_width=BORDER_WIDTH,
         )
         painter.setFont(self.font())
-        painter.setPen(QColor(INK))
+        painter.setPen(QColor(ThemePalette.colors().ink))
         text_rect = QRect(
             self.SQUARE_SIZE + self.GAP,
             0,

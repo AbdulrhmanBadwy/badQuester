@@ -99,7 +99,7 @@ class NavButton(QAbstractButton):
                 shadow=0,
                 border_width=BORDER_WIDTH,
             )
-            fg = INK
+            fg = ThemePalette.colors().ink
         else:
             inner = QRect(
                 BORDER_WIDTH,
@@ -107,7 +107,7 @@ class NavButton(QAbstractButton):
                 self.width() - CONTROL_SHADOW_OFFSET - 2 * BORDER_WIDTH,
                 self.height() - CONTROL_SHADOW_OFFSET - 2 * BORDER_WIDTH,
             )
-            fg = INK
+            fg = ThemePalette.colors().ink
 
         icon_rect = QRect(inner.x() + 12, inner.y() + (inner.height() - 18) // 2, 18, 18)
         text_rect = QRect(icon_rect.right() + 12, inner.y(), max(0, inner.right() - icon_rect.right() - 16), inner.height())
@@ -160,7 +160,7 @@ class _OperatorTray(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.fillRect(event.rect(), QColor(ThemePalette.main_bg()))
-        painter.fillRect(0, 0, self.width(), BORDER_WIDTH, QColor(INK))
+        painter.fillRect(0, 0, self.width(), BORDER_WIDTH, QColor(ThemePalette.colors().border))
         painter.end()
 
 
@@ -192,7 +192,7 @@ class Sidebar(QWidget):
         # 2px horizontal divider
         divider = QWidget(self)
         divider.setFixedHeight(BORDER_WIDTH)
-        divider.setStyleSheet(f"background-color: {INK};")
+        divider.setStyleSheet("background-color: palette(mid);")
         root.addWidget(divider)
 
         # 2. Navigation list generated from ui_shared.screens.SIDEBAR_NAV_SPECS
@@ -286,9 +286,9 @@ class Sidebar(QWidget):
         del event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        painter.fillRect(self.rect(), QColor(CARD_BG))
+        painter.fillRect(self.rect(), QColor(ThemePalette.colors().sidebar))
         painter.fillRect(
             QRect(0 if self.isRightToLeft() else self.width() - BORDER_WIDTH, 0, BORDER_WIDTH, self.height()),
-            QColor(INK),
+            QColor(ThemePalette.colors().border),
         )
         painter.end()

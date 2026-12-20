@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QRect, QSize
 from PySide6.QtGui import QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import QSizePolicy, QStyle, QWidget
@@ -24,8 +25,8 @@ class NeoProgressBar(QWidget):
     ) -> None:
         super().__init__(parent)
         self._percentage = max(0.0, min(100.0, float(percentage)))
-        self._fill_color = QColor(fill_color)
-        self._track_color = QColor(track_color)
+        self._fill_color = fill_color
+        self._track_color = track_color
         self._bar_height = max(8, int(height))
 
         self.setFixedHeight(self._bar_height)
@@ -38,7 +39,7 @@ class NeoProgressBar(QWidget):
     def set_progress(self, percentage: float, fill_color: str | None = None) -> None:
         self._percentage = max(0.0, min(100.0, float(percentage)))
         if fill_color is not None:
-            self._fill_color = QColor(fill_color)
+            self._fill_color = fill_color
         self.update()
 
     def sizeHint(self) -> QSize:  # noqa: N802
@@ -58,12 +59,12 @@ class NeoProgressBar(QWidget):
             fill_w = int(round(inner.width() * (self._percentage / 100.0)))
             fill_w = max(1, min(inner.width(), fill_w))
             fill_rect = QRect(inner.x(), inner.y(), fill_w, inner.height())
-            painter.fillRect(QStyle.visualRect(self.layoutDirection(), inner, fill_rect), self._fill_color)
+            painter.fillRect(QStyle.visualRect(self.layoutDirection(), inner, fill_rect), QColor(ThemePalette.surface(self._fill_color)))
             if fill_w < inner.width():
                 div_w = min(BORDER_WIDTH, inner.width() - fill_w)
                 painter.fillRect(
                     QStyle.visualRect(self.layoutDirection(), inner,
                                       QRect(inner.x() + fill_w, inner.y(), div_w, inner.height())),
-                    QColor(INK),
+                    QColor(ThemePalette.colors().border),
                 )
         painter.end()

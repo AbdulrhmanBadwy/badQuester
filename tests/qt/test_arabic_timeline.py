@@ -285,12 +285,12 @@ class TestArabicTimeline(unittest.TestCase):
             ratio = image.devicePixelRatio()
             def pixel(x, y):
                 return image.pixelColor(int(x * ratio), int(y * ratio))
-            self.assertEqual(pixel(rect.right() - 10, rect.top() + 3), QColor(SUCCESS_GREEN))
-            self.assertNotEqual(pixel(rect.left() + 10, rect.top() + 3), QColor(SUCCESS_GREEN))
+            self.assertEqual(pixel(rect.right() - 10, rect.top() + 3), QColor("#22C55E" if theme == "dark" else SUCCESS_GREEN))
+            self.assertNotEqual(pixel(rect.left() + 10, rect.top() + 3), QColor("#22C55E" if theme == "dark" else SUCCESS_GREEN))
             chart = self.chart([entry(SAT, SAT + 9 * DAY, completed=SAT + 3 * DAY, status="Completed", progress=100)])
             image = chart.grab().toImage()
             x, end = chart.column_bounds(3)
-            y = chart.bars[0][0].bottom() - 3
+            y = chart.bars[0][0].bottom() - 5  # completion stripe, above the border and shadow
             self.assertEqual(image.pixelColor(int((x + 4) * ratio), int(y * ratio)), QColor(INK))
             marker = self.chart([entry(SAT - 5 * DAY, SAT - 3 * DAY, completed=SAT + DAY, status="Completed", progress=100)])
             self.assertTrue(marker.bars[0][1].marker)

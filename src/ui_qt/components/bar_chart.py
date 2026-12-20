@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QSizePolicy, QStyle, QToolTip, QWidget
@@ -62,8 +63,7 @@ class NeoBarChart(QWidget):
         self._emphasis_font = QFont(self._mono_font)
         # The verified Palestine face is Regular only: never synthesize bold.
         self._emphasis_font.setWeight(QFont.Weight.Normal if QtFonts.language == "ar" else QFont.Weight.Bold)
-        self._grid_qcolor = QColor(GRAPH_GRID_COLOR)
-        self._ink_qcolor = QColor(INK)
+
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
         super().changeEvent(event)
@@ -95,7 +95,7 @@ class NeoBarChart(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
 
         # 24px `.graph-grid` background lines
-        painter.setPen(self._grid_qcolor)
+        painter.setPen(QColor(ThemePalette.colors().grid))
         for x in range(inner.left() + GRAPH_GRID_STEP, inner.right(), GRAPH_GRID_STEP):
             painter.drawLine(x, inner.top(), x, inner.bottom())
         for y in range(inner.top() + GRAPH_GRID_STEP, inner.bottom(), GRAPH_GRID_STEP):
@@ -135,7 +135,7 @@ class NeoBarChart(QWidget):
 
             # Value label above bar
             painter.setFont(self._mono_font)
-            painter.setPen(self._ink_qcolor)
+            painter.setPen(QColor(ThemePalette.colors().ink))
             val_rect = QRect(x0 - 8, y0 - value_label_h - 4, bar_w + 16, value_label_h)
             draw_text(painter,
                 val_rect,
@@ -149,7 +149,7 @@ class NeoBarChart(QWidget):
 
             # Axis label below baseline
             painter.setFont(self._emphasis_font if bar.emphasize_label else self._mono_font)
-            painter.setPen(self._ink_qcolor)
+            painter.setPen(QColor(ThemePalette.colors().ink))
             axis_rect = QRect(x0 - 8, baseline_y + 6, bar_w + 16, axis_label_h)
             draw_text(painter,
                 axis_rect,

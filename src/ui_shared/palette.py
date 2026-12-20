@@ -45,6 +45,37 @@ DARK = Colors(
 )
 
 
+# Public component arguments use the original token values. Translate surfaces
+# at paint time so existing widgets keep their role through a live switch.
+_DARK_SURFACES = {
+    LIGHT.main: DARK.main, LIGHT.card: DARK.card, LIGHT.secondary: DARK.secondary,
+    LIGHT.ink: DARK.ink, LIGHT.muted: DARK.muted, LIGHT.blue: DARK.blue,
+    LIGHT.green: DARK.green, LIGHT.red: DARK.red, LIGHT.grid: DARK.grid,
+    LIGHT.success_bg: DARK.success_bg, LIGHT.error_bg: DARK.error_bg,
+    **dict(zip(LIGHT.tiers, DARK.tiers)),
+}
+
+_DARK_BUTTONS = {
+    "primary": (DARK.yellow, DARK.on_bright, DARK.ink, DARK.on_bright),
+    "secondary": (DARK.card, DARK.ink, DARK.secondary, DARK.ink),
+    "yellow_hover": (DARK.card, DARK.ink, DARK.yellow, DARK.on_bright),
+    "destructive": (DARK.error_bg, DARK.ink, DARK.red, DARK.on_red),
+    "success": (DARK.success_bg, DARK.ink, DARK.green, DARK.on_bright),
+}
+
+_DARK_BADGES = {
+    "yellow": (DARK.yellow, DARK.on_bright),
+    "success": (DARK.success_bg, DARK.ink),
+    "error": (DARK.error_bg, DARK.ink),
+    "error_solid": (DARK.red, DARK.on_red),
+    "blue": (DARK.blue_bg, DARK.ink),
+    "neutral": (DARK.secondary, DARK.ink),
+    "white": (DARK.card, DARK.ink),
+    "ink": (DARK.on_bright, DARK.yellow),
+    "ink_white": (DARK.on_bright, DARK.ink),
+}
+
+
 class ThemePalette:
     """Runtime theme mode switcher ('light' vs 'dark' from Stitch Settings)."""
 
@@ -61,6 +92,19 @@ class ThemePalette:
     @classmethod
     def colors(cls, mode: str | None = None) -> Colors:
         return DARK if (cls._mode if mode is None else mode) == "dark" else LIGHT
+
+    @classmethod
+    def surface(cls, value: str) -> str:
+        return _DARK_SURFACES.get(value, value) if cls._mode == "dark" else value
+
+    @classmethod
+    def badge(cls, variant: str) -> tuple[str, str]:
+        styles = _DARK_BADGES if cls._mode == "dark" else t.BADGE_STYLES
+        return styles.get(variant, styles["neutral"])
+
+    @classmethod
+    def button(cls, variant: str) -> tuple[str, str, str, str]:
+        return (_DARK_BUTTONS if cls._mode == "dark" else t.BUTTON_VARIANTS)[variant]
 
     @classmethod
     def main_bg(cls) -> str:

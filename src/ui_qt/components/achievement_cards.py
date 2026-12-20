@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QRect, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPaintEvent, QPen, QResizeEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
@@ -43,7 +44,8 @@ class _CaptionLabel(QLabel):
 def caption(text: str, font: QFont, *, muted: bool = False) -> QLabel:
     label = _CaptionLabel(text)
     label.setTextFormat(Qt.TextFormat.PlainText)
-    label.setStyleSheet(f"color: {MUTED_INK if muted else INK}; background: transparent")
+    if muted:
+        label.setProperty("role", "muted")
     label.setFont(font)
     label.setWordWrap(True)
     # A compact row may shrink Preferred labels below their wrapped height by
@@ -95,7 +97,7 @@ class MedalStrip(QWidget):
             p.setFont(QtFonts.mono_sm())
             if track:
                 for i, rank in enumerate(track.ranks[:-1]):
-                    p.setPen(QPen(QColor(INK if rank.is_unlocked else MUTED_INK), 2,
+                    p.setPen(QPen(QColor(ThemePalette.colors().ink if rank.is_unlocked else ThemePalette.colors().muted), 2,
                                   Qt.PenStyle.SolidLine if rank.is_unlocked else Qt.PenStyle.DotLine))
                     start = round(step * (i + .5)) + size // 2
                     end = round(step * (i + 1.5)) - size // 2
@@ -111,19 +113,19 @@ class MedalStrip(QWidget):
                     rank = track.ranks[i]
                     active = rank is track.next_rank
                     if active:
-                        p.setPen(QPen(QColor(SECONDARY_BLUE), 2))
+                        p.setPen(QPen(QColor(ThemePalette.colors().blue), 2))
                         p.drawRect(rect.adjusted(-1, -1, 1, 1))
                     progress = 100 if rank.is_unlocked else track.percentage if active else 0
                     draw_medal(p, rect, i, rank.definition.icon_kind, progress)
                     text = i18n.achievements.TEXT['done'] if rank.is_unlocked else i18n.achievements.TEXT['next'] if active else ""
                     if not text:
-                        p.setPen(QPen(QColor(MUTED_INK), 2))
+                        p.setPen(QPen(QColor(ThemePalette.colors().muted), 2))
                         p.drawRoundedRect(x - 3, 52, 6, 8, 3, 3)
-                        p.fillRect(x - 5, 56, 11, 8, QColor(MUTED_INK))
+                        p.fillRect(x - 5, 56, 11, 8, QColor(ThemePalette.colors().muted))
                 else:
                     draw_medal(p, rect, i, "star")
                     text = f"{name} {i18n.core.number(self.counts[i])}"
-                p.setPen(QColor(INK))
+                p.setPen(QColor(ThemePalette.colors().ink))
                 draw_text(p, QRect(round(visual_index * step), 49, int(step), 17), Qt.AlignmentFlag.AlignCenter, text)
 
 
