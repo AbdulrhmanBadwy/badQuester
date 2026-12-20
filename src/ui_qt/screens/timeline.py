@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QDate, Qt, QTimer
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
+from src.ui_qt.theme.style import ThemeStyle
 from src.models import QUEST_CATEGORIES, Quest
 from src.services import QuestServiceError
 from src.services.timeline_service import DAY, TimelineEntry, TimelineService
@@ -236,9 +237,9 @@ class TimelineScreen(BaseScreen):
         date_label = QLabel(label.upper())
         date_label.setFont(QtFonts.mono_md())
         date_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        date_label.setStyleSheet(
-            f"background: {CARD_BG}; padding: 0 12px; "
-            f"border-top: 2px solid {INK}; border-bottom: 2px solid {INK}"
+        ThemeStyle(date_label, lambda c:
+            f"background: {c.card}; color: {c.ink}; padding: 0 12px; "
+            f"border-top: 2px solid {c.border}; border-bottom: 2px solid {c.border}"
         )
         pager_row.addWidget(date_label)
         following = NeoButton("<" if self.isRightToLeft() else ">", command=lambda: self.step(1), variant="yellow_hover", shadow_offset=0, pady=8)

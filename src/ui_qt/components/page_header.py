@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from src.ui_qt.theme.manager import ThemeManager
 from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent, QResizeEvent
@@ -109,7 +110,7 @@ class NeoPageHeader(QWidget):
             sub = QLabel(subtitle, self)
             sub.setTextFormat(Qt.TextFormat.PlainText)
             sub.setFont(QtFonts.body_md())
-            sub.setProperty("role", "muted")
+            ThemeManager.mute(sub)
             sub.setWordWrap(True)
             left.addWidget(sub)
             self.subtitle_label = sub
@@ -137,6 +138,9 @@ class NeoPageHeader(QWidget):
                 lbl_top.setFont(QtFonts.label_eyebrow())
                 lbl_val = QLabel(stat_val, chip)
                 lbl_val.setFont(QtFonts.mono_md())
+                if stat_bg == PRIMARY_YELLOW:
+                    lbl_top.setStyleSheet(f"color: {INK};")
+                    lbl_val.setStyleSheet(f"color: {INK};")
                 chip_layout.addWidget(lbl_top)
                 chip_layout.addWidget(lbl_val)
                 right.addWidget(chip)

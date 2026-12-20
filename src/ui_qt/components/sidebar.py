@@ -8,6 +8,7 @@ from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QLabel, QSizePolicy, QStyle, QVBoxLayout, QWidget
 
+from src.ui_qt.theme.manager import ThemeManager
 from src.ui_qt.assets import brand_emblem
 from src.ui_qt.components.neo_card import NeoCard
 from src.ui_qt.components.progress import NeoProgressBar
@@ -143,7 +144,7 @@ class _BrandHeader(QWidget):
         title.setFont(QtFonts.headline_sm())
         sub = QLabel(i18n.core.SHELL['command_center'], self)
         sub.setFont(QtFonts.mono_sm())
-        sub.setProperty("role", "muted")
+        ThemeManager.mute(sub)
         text_col.addWidget(title)
         text_col.addWidget(sub)
         layout.addLayout(text_col, 1)

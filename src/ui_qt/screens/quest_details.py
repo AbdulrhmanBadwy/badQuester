@@ -5,6 +5,9 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING, Callable
 
+from src.ui_qt.theme.manager import ThemeManager
+from src.ui_qt.theme.style import ThemeStyle
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
@@ -67,7 +70,7 @@ class _InkRule(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(INK))
+        painter.fillRect(self.rect(), QColor(ThemePalette.colors().border))
         painter.end()
 
 
@@ -80,7 +83,7 @@ class _CompletionMark(QWidget):
         painter = QPainter(self)
         paint_neo_box(painter, self.rect(), SUCCESS_GREEN, shadow=0)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(CARD_BG), 4))
+        painter.setPen(QPen(QColor(ThemePalette.colors().on_blue), 4))
         painter.drawLine(13, 24, 21, 32)
         painter.drawLine(21, 32, 35, 16)
         painter.end()
@@ -312,7 +315,7 @@ class QuestDetailsScreen(BaseScreen):
             card,
         )
         d.setFont(QtFonts.body_md())
-        d.setProperty("role", "muted")
+        ThemeManager.mute(d)
         d.setWordWrap(True)
         cl.addWidget(d)
         cl.addSpacing(4)
@@ -390,7 +393,7 @@ class QuestDetailsScreen(BaseScreen):
         )
         desc_lbl.setFont(QtFonts.body_lg())
         if not has_desc:
-            desc_lbl.setProperty("role", "muted")
+            ThemeManager.mute(desc_lbl)
         desc_lbl.setWordWrap(True)
         dl.addWidget(desc_lbl)
 
@@ -425,11 +428,11 @@ class QuestDetailsScreen(BaseScreen):
             )
             tl_left = QLabel(i18n.quests.template("timeline", start_lbl), dossier)
             tl_left.setFont(QtFonts.content("mono_sm"))
-            tl_left.setProperty("role", "muted")
+            ThemeManager.mute(tl_left)
             tl_right = QLabel(due_caption, dossier)
             tl_right.setFont(QtFonts.content("mono_sm"))
             if is_urg:
-                tl_right.setStyleSheet(f"color: {ERROR_RED}; background: transparent;")
+                ThemeStyle(tl_right, lambda c: f"color: {c.red}; background: transparent;")
             tl_hdr.addWidget(tl_left)
             tl_hdr.addStretch(1)
             tl_hdr.addWidget(tl_right)
@@ -475,7 +478,7 @@ class QuestDetailsScreen(BaseScreen):
                                      format_xp(transition.new_total_xp), transition.new_level)
         proj_lbl = QLabel(projection, actions_card)
         proj_lbl.setFont(QtFonts.body_md())
-        proj_lbl.setProperty("role", "muted")
+        ThemeManager.mute(proj_lbl)
         proj_lbl.setWordWrap(True)
         al.addWidget(proj_lbl)
 
@@ -673,7 +676,7 @@ class QuestDetailsScreen(BaseScreen):
             st_card,
         )
         hint.setFont(QtFonts.content("mono_sm"))
-        hint.setProperty("role", "muted")
+        ThemeManager.mute(hint)
         hdr.addWidget(hint)
         sl.addLayout(hdr)
         sl.addWidget(_InkRule(st_card))
@@ -762,7 +765,7 @@ class QuestDetailsScreen(BaseScreen):
         )
         d_lbl.setFont(QtFonts.body_lg())
         if not has_desc:
-            d_lbl.setProperty("role", "muted")
+            ThemeManager.mute(d_lbl)
         d_lbl.setWordWrap(True)
         dl.addWidget(d_lbl)
 
@@ -795,7 +798,7 @@ class QuestDetailsScreen(BaseScreen):
 
         h_lbl = QLabel(helper, actions_card)
         h_lbl.setFont(QtFonts.body_md())
-        h_lbl.setProperty("role", "muted")
+        ThemeManager.mute(h_lbl)
         h_lbl.setWordWrap(True)
         al.addWidget(h_lbl)
 
@@ -892,7 +895,7 @@ class QuestDetailsScreen(BaseScreen):
             cell.setSpacing(2)
             l_lbl = QLabel(i18n.quests.text(label), parent)
             l_lbl.setFont(QtFonts.label_eyebrow())
-            l_lbl.setProperty("role", "muted")
+            ThemeManager.mute(l_lbl)
             v_lbl = QLabel(value, parent)
             v_lbl.setFont(QtFonts.mono_md())
             v_lbl.setWordWrap(True)

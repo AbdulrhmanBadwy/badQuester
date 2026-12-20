@@ -22,3 +22,21 @@ class TestObsidian(QtAppTestCase):
         self.assertNotEqual(keys[0], keys[1])
         self.assertEqual(keys[0], keys[2])
         card.deleteLater()
+
+    def test_cached_dashboard_and_theme_selection(self) -> None:
+        from PySide6.QtWidgets import QLabel
+
+        self.app.show()
+        self.app.navigate("dashboard")
+        page = self.app.screens["dashboard"]
+        muted = [w for w in page.findChildren(QLabel) if w.property("role") == "muted"]
+        self.assertTrue(muted)
+        for mode, colors in (("dark", DARK), ("light", LIGHT)):
+            self.app.apply_theme_preference(mode)
+            self.qapp.processEvents()
+            for label in muted:
+                self.assertEqual(label.palette().windowText().color().name().upper(), colors.muted)
+            self.app.navigate("settings")
+            panel = self.app.screens["settings"].theme_cards[mode]
+            self.assertEqual(panel._bg, colors.yellow)
+            self.app.navigate("dashboard")

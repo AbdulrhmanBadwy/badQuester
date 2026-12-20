@@ -6,6 +6,8 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
+from src.ui_qt.theme.manager import ThemeManager
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
@@ -64,7 +66,7 @@ class _InkRule(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(INK))
+        painter.fillRect(self.rect(), QColor(ThemePalette.colors().border))
         painter.end()
 
 
@@ -135,7 +137,8 @@ class _ThemeOptionPanel(_BorderedPanel):
 
         swatch = QWidget(self)
         swatch.setFixedSize(18, 18)
-        swatch.setStyleSheet(f"background-color: {swatch_hex}; border: {BORDER_WIDTH}px solid {INK};")
+        self._swatch = swatch
+        self._swatch_hex = swatch_hex
         top.addWidget(swatch)
 
         title = QLabel(i18n.quests.text(title_txt), self)
@@ -156,9 +159,16 @@ class _ThemeOptionPanel(_BorderedPanel):
         desc.setFont(QtFonts.body_sm())
         desc.setWordWrap(True)
         layout.addWidget(desc)
+        self._copy_labels = (title, desc)
+        self.set_selected(selected)
 
     def set_selected(self, selected: bool) -> None:
         self._bg = PRIMARY_YELLOW if selected else SECONDARY_BG
+        colors = ThemePalette.colors()
+        border = colors.on_bright if selected else colors.border
+        self._swatch.setStyleSheet(f"background: {self._swatch_hex}; border: 2px solid {border};")
+        for label in self._copy_labels:
+            label.setStyleSheet(f"color: {colors.on_bright if selected else colors.ink};")
         self._status_badge.set_badge(
             i18n.quests.text("theme_active" if selected else "theme_select"),
             variant="white" if selected else "neutral",
@@ -336,7 +346,7 @@ class SettingsScreen(BaseScreen):
             prof_card,
         )
         reassure_lbl.setFont(QtFonts.body_sm())
-        reassure_lbl.setProperty("role", "muted")
+        ThemeManager.mute(reassure_lbl)
         reassure_lbl.setWordWrap(True)
 
         save_btn = NeoButton(
@@ -418,7 +428,7 @@ class SettingsScreen(BaseScreen):
                 title_txt=title_txt,
                 desc_txt=desc_txt,
                 swatch_hex=swatch_hex,
-                selected=(player.theme_preference == mode_key),
+                selected=(self.app.theme_manager.mode == mode_key),
                 on_select=self._handle_theme_change,
                 parent=theme_card,
             )
@@ -460,7 +470,7 @@ class SettingsScreen(BaseScreen):
             snd_row,
         )
         snd_desc.setFont(QtFonts.body_sm())
-        snd_desc.setProperty("role", "muted")
+        ThemeManager.mute(snd_desc)
         snd_desc.setWordWrap(True)
         snd_copy.addWidget(snd_title)
         snd_copy.addWidget(snd_desc)
@@ -550,7 +560,7 @@ class SettingsScreen(BaseScreen):
             nt.setWordWrap(True)
             nd = QLabel(i18n.quests.text(desc_txt), n_row)
             nd.setFont(QtFonts.body_sm())
-            nd.setProperty("role", "muted")
+            ThemeManager.mute(nd)
             nd.setWordWrap(True)
             copy_col.addWidget(nt)
             copy_col.addWidget(nd)
@@ -591,7 +601,7 @@ class SettingsScreen(BaseScreen):
             archive_card,
         )
         helper.setFont(QtFonts.body_sm())
-        helper.setProperty("role", "muted")
+        ThemeManager.mute(helper)
         helper.setWordWrap(True)
         archive_layout.addWidget(helper)
         processed = (format_editorial_date(monthly.last_month + "-01")
@@ -628,7 +638,7 @@ class SettingsScreen(BaseScreen):
             export_box,
         )
         exp_desc.setFont(QtFonts.body_sm())
-        exp_desc.setProperty("role", "muted")
+        ThemeManager.mute(exp_desc)
         exp_desc.setWordWrap(True)
         exp_copy.addWidget(exp_title)
         exp_copy.addWidget(exp_desc)
@@ -728,7 +738,7 @@ class SettingsScreen(BaseScreen):
             about_card,
         )
         about_desc.setFont(QtFonts.body_md())
-        about_desc.setProperty("role", "muted")
+        ThemeManager.mute(about_desc)
         about_desc.setWordWrap(True)
         about_copy.addWidget(app_lbl)
         about_copy.addWidget(about_desc)

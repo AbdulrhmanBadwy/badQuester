@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from src.ui_qt.theme.manager import ThemeManager
 from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QRect, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPaintEvent, QPen, QResizeEvent
@@ -45,7 +46,7 @@ def caption(text: str, font: QFont, *, muted: bool = False) -> QLabel:
     label = _CaptionLabel(text)
     label.setTextFormat(Qt.TextFormat.PlainText)
     if muted:
-        label.setProperty("role", "muted")
+        ThemeManager.mute(label)
     label.setFont(font)
     label.setWordWrap(True)
     # A compact row may shrink Preferred labels below their wrapped height by
@@ -134,7 +135,7 @@ class TrackCard(NeoCard):
         self, track: AchievementTrackStatus, command: Callable[[], None],
         previous: dict[str, float], *, parent: QWidget, featured: str = "", action: str = "",
     ) -> None:
-        super().__init__(parent, padding=14, bg=CARD_BG)
+        super().__init__(parent, padding=14, bg=CARD_BG, dark_border=PRIMARY_YELLOW if featured else None)
         self.track = track
         self.command = command
         self.setCursor(Qt.CursorShape.PointingHandCursor)

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.ui_qt.theme.manager import ThemeManager
 from src.models import DIFFICULTY_XP, QUEST_CATEGORIES, DailyQuest, Quest, QuestHistoryRecord
 from src.services import QuestServiceError
 from src.ui_qt.components import (
@@ -1229,7 +1230,7 @@ class QuestsScreen(BaseScreen):
         d = QLabel(i18n.quests.text(body), card)
         d.setAlignment(Qt.AlignmentFlag.AlignCenter)
         d.setFont(QtFonts.body_md())
-        d.setProperty("role", "muted")
+        ThemeManager.mute(d)
         d.setWordWrap(True)
         cl.addWidget(d)
         cl.addSpacing(6)

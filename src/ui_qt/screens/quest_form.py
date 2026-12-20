@@ -5,6 +5,9 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
+from src.ui_qt.theme.manager import ThemeManager
+from src.ui_qt.theme.style import ThemeStyle
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QTextCursor
 from PySide6.QtWidgets import (
@@ -60,7 +63,7 @@ class _InkRule(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(INK))
+        painter.fillRect(self.rect(), QColor(ThemePalette.colors().border))
         painter.end()
 
 
@@ -299,7 +302,7 @@ class QuestFormScreen(BaseScreen):
         self.error_label = QLabel("", self.error_panel)
         self.error_label.setTextFormat(Qt.TextFormat.PlainText)
         self.error_label.setFont(QtFonts.label_md())
-        self.error_label.setStyleSheet(f"color: {ON_ERROR_BG}; background: transparent;")
+        self.error_label.setProperty("role", "error")
         self.error_label.setWordWrap(True)
         ep_layout.addWidget(self.error_label)
         self.error_panel.setVisible(False)
@@ -362,7 +365,7 @@ class QuestFormScreen(BaseScreen):
 
         title_hint = QLabel(i18n.quests.text("Required. Keep mission titles clear and action-oriented."), sec1)
         title_hint.setFont(QtFonts.body_sm())
-        title_hint.setProperty("role", "muted")
+        ThemeManager.mute(title_hint)
         s1.addWidget(title_hint)
 
         desc_lbl = QLabel(i18n.quests.text("DESCRIPTION & ACCEPTANCE CRITERIA (OPTIONAL)"), sec1)
@@ -456,7 +459,7 @@ class QuestFormScreen(BaseScreen):
             sec2,
         )
         self.split_xp_hint_label.setFont(QtFonts.body_sm())
-        self.split_xp_hint_label.setProperty("role", "muted")
+        ThemeManager.mute(self.split_xp_hint_label)
         self.split_xp_hint_label.setWordWrap(True)
         s2.addWidget(self.split_xp_hint_label)
         layout.addWidget(sec2)
@@ -644,7 +647,7 @@ class QuestFormScreen(BaseScreen):
             sec4,
         )
         help_lbl.setFont(QtFonts.body_sm())
-        help_lbl.setProperty("role", "muted")
+        ThemeManager.mute(help_lbl)
         help_lbl.setWordWrap(True)
         s4.addWidget(help_lbl)
 
@@ -733,7 +736,7 @@ class QuestFormScreen(BaseScreen):
                 empty_box,
             )
             lbl.setFont(QtFonts.mono_sm())
-            lbl.setProperty("role", "muted")
+            ThemeManager.mute(lbl)
             lbl.setWordWrap(True)
             el.addWidget(lbl)
             self._subtasks_layout.addWidget(empty_box)
@@ -854,8 +857,8 @@ class QuestFormScreen(BaseScreen):
         label.setTextFormat(Qt.TextFormat.PlainText)
         label.setWordWrap(True)
         label.setFont(QtFonts.body_sm())
-        label.setStyleSheet(
-            f"background: {ERROR_BG}; color: {ON_ERROR_BG}; border: {BORDER_WIDTH}px solid {INK};"
+        ThemeStyle(label, lambda c:
+            f"background: {c.error_bg}; color: {c.ink}; border: {BORDER_WIDTH}px solid {c.border};"
             " border-radius: 0px; padding: 6px 10px;"
         )
         label.hide()

@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Callable
 
+from src.ui_shared.palette import ThemePalette
+from src.ui_qt.theme.manager import ThemeManager
+from src.ui_qt.theme.style import ThemeStyle
+from src.ui_shared.palette import DARK, ThemePalette
 from PySide6.QtCore import QEvent, QRect, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
@@ -63,7 +67,7 @@ class _InkRule(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(INK))
+        painter.fillRect(self.rect(), QColor(ThemePalette.colors().border))
         painter.end()
 
 
@@ -89,15 +93,19 @@ class _ClickableMonoLink(QLabel):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setContentsMargins(4, 1, 4, 3 if underlined else 1)
         if muted:
-            self.setProperty("role", "muted")
+            ThemeManager.mute(self)
 
     def enterEvent(self, event: QEvent) -> None:  # noqa: N802
         self._hovered = True
+        if self._underlined:
+            self.setStyleSheet(f"color: {INK};")
         self.update()
         super().enterEvent(event)
 
     def leaveEvent(self, event: QEvent) -> None:  # noqa: N802
         self._hovered = False
+        if self._underlined:
+            self.setStyleSheet("")
         self.update()
         super().leaveEvent(event)
 
@@ -117,7 +125,7 @@ class _ClickableMonoLink(QLabel):
             painter = QPainter(self)
             painter.fillRect(
                 QRect(0, self.height() - BORDER_WIDTH, self.width(), BORDER_WIDTH),
-                QColor(INK),
+                QColor(ThemePalette.colors().border),
             )
             painter.end()
 
@@ -135,7 +143,7 @@ class _TimelineRail(QWidget):
         del event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        painter.fillRect(QRect(11, 0, BORDER_WIDTH, self.height()), QColor(INK))
+        painter.fillRect(QRect(11, 0, BORDER_WIDTH, self.height()), QColor(ThemePalette.colors().border))
         node_bg = PRIMARY_YELLOW if self._is_latest else INK
         paint_neo_box(painter, QRect(6, 4, 12, 12), node_bg, shadow=0, border_width=BORDER_WIDTH)
         painter.end()
@@ -295,6 +303,9 @@ class StatisticsScreen(BaseScreen):
                 sub_lbl.setFont(QtFonts.mono_sm())
                 cl.addWidget(sub_lbl)
 
+            if card_color == PRIMARY_YELLOW:
+                for label in card.findChildren(QLabel):
+                    label.setStyleSheet(f"color: {INK};")
             metrics_grid.addWidget(card, r, c)
         layout.addLayout(metrics_grid)
 
@@ -358,7 +369,7 @@ class StatisticsScreen(BaseScreen):
     # ------------------------------------------------------------------
 
     def _focus_card(self, parent: QWidget, summary: StatisticsSummary, columns: int) -> NeoCard:
-        card = NeoCard(parent, bg=PRIMARY_YELLOW, padding=GUTTER_MD)
+        card = NeoCard(parent, bg=PRIMARY_YELLOW, dark_bg=DARK.card, padding=GUTTER_MD)
         outer = QVBoxLayout(card)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(12)
@@ -388,7 +399,7 @@ class StatisticsScreen(BaseScreen):
         title = QLabel(card)
         title.setTextFormat(Qt.TextFormat.PlainText)
         title.setText(text)
-        title.setFont(QtFonts.headline_sm())
+        title.setFont(QtFonts.content("headline_sm"))
         title.setWordWrap(True)
         title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         grid.addWidget(title, 1, 0)
@@ -414,6 +425,8 @@ class StatisticsScreen(BaseScreen):
             grid.addWidget(daily_label, row, col)
             grid.addWidget(NeoProgressBar(card, percentage=100 * done / total,
                                           fill_color=INK, track_color=CARD_BG), row + 1, col)
+        for label in card.findChildren(QLabel):
+            ThemeStyle(label, lambda c: f"color: {c.ink};")
         return card
 
     def _activity_calendar(self, parent: QWidget, review: ProgressReview) -> NeoCard:
@@ -446,10 +459,10 @@ class StatisticsScreen(BaseScreen):
             cell.setCheckable(True)
             cell.setAutoExclusive(True)
             bg = SECONDARY_BLUE if point.quests >= 2 else SUCCESS_BG if point.active else SECONDARY_BG
-            fg = ON_SECONDARY_BLUE if bg == SECONDARY_BLUE else INK
-            cell.setStyleSheet(
-                f"QPushButton {{background: {bg}; color: {fg}; border: 2px solid transparent;}}"
-                f"QPushButton:checked {{border-color: {INK};}}"
+            ThemeStyle(cell, lambda c, bg=bg:
+                f"QPushButton {{background: {ThemePalette.surface(bg)}; "
+                f"color: {c.on_blue if bg == SECONDARY_BLUE else c.ink}; border: 2px solid transparent;}}"
+                f"QPushButton:checked {{border-color: {c.border};}}"
                 f"QPushButton:hover, QPushButton:focus {{border-color: {PRIMARY_YELLOW};}}"
             )
             stamp = format_short_month_day(point.day)
@@ -724,7 +737,7 @@ class StatisticsScreen(BaseScreen):
                     card,
                 )
                 hint.setFont(QtFonts.mono_sm())
-                hint.setProperty("role", "muted")
+                ThemeManager.mute(hint)
                 hint.setWordWrap(True)
                 cl.addWidget(hint)
                 for idx, item in enumerate(summary.recent_activity):
@@ -743,7 +756,7 @@ class StatisticsScreen(BaseScreen):
                     card,
                 )
                 empty.setFont(QtFonts.body_md())
-                empty.setProperty("role", "muted")
+                ThemeManager.mute(empty)
                 empty.setWordWrap(True)
                 cl.addWidget(empty)
         else:
@@ -753,7 +766,7 @@ class StatisticsScreen(BaseScreen):
                     card,
                 )
                 empty.setFont(QtFonts.body_md())
-                empty.setProperty("role", "muted")
+                ThemeManager.mute(empty)
                 empty.setWordWrap(True)
                 cl.addWidget(empty)
             else:

@@ -7,6 +7,8 @@ import re
 from typing import Callable
 
 from src.ui_shared.palette import ThemePalette
+from src.ui_qt.theme.manager import ThemeManager
+from src.ui_shared.palette import DARK, ThemePalette
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
@@ -326,7 +328,9 @@ class QuestCard(NeoCard):
             surface_bg = CARD_BG
 
         pad = (16, 12) if layout_mode == "list" else 16
-        super().__init__(parent, bg=surface_bg, padding=pad)
+        super().__init__(parent, bg=surface_bg, padding=pad,
+                         dark_bg=DARK.card if surface_bg == ERROR_BG else None,
+                         dark_border=DARK.red if surface_bg == ERROR_BG else None)
         self._white_accents = surface_bg in (SUCCESS_BG, ERROR_BG)
         self._on_open = on_open
         self.action_buttons: list[NeoButton] = []
@@ -426,7 +430,7 @@ class QuestCard(NeoCard):
                 desc_copy = desc_copy[:127] + "..."
             desc_lbl = QLabel(desc_copy, self)
             desc_lbl.setFont(QtFonts.body_md())
-            desc_lbl.setProperty("role", "muted")
+            ThemeManager.mute(desc_lbl)
             desc_lbl.setWordWrap(True)
             root.addWidget(desc_lbl)
 
@@ -576,7 +580,7 @@ class QuestCard(NeoCard):
             if meta_urgent:
                 meta_lbl.setStyleSheet("color: palette(link); background: transparent;")
             else:
-                meta_lbl.setProperty("role", "muted")
+                ThemeManager.mute(meta_lbl)
             root.addWidget(meta_lbl)
 
         # Optional Row 3: Slim progress bar

@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Callable
 
+from src.ui_qt.theme.manager import ThemeManager
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
@@ -67,7 +69,7 @@ class _InkRule(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(INK))
+        painter.fillRect(self.rect(), QColor(ThemePalette.colors().border))
         painter.end()
 
 
@@ -124,15 +126,19 @@ class _ClickableLabel(QLabel):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         if muted:
-            self.setProperty("role", "muted")
+            ThemeManager.mute(self)
 
     def enterEvent(self, event: QEvent) -> None:  # noqa: N802
         self._hovered = True
+        if self._hover_yellow:
+            self.setStyleSheet(f"color: {INK};")
         self.update()
         super().enterEvent(event)
 
     def leaveEvent(self, event: QEvent) -> None:  # noqa: N802
         self._hovered = False
+        if self._hover_yellow:
+            self.setStyleSheet("")
         self.update()
         super().leaveEvent(event)
 
@@ -201,11 +207,11 @@ class _SevenDayStrip(QWidget):
 
         for idx, (letter, done, is_today) in enumerate(self._days):
             if done and is_today:
-                bg, fg = INK, PRIMARY_YELLOW
+                bg, fg = QColor(INK), PRIMARY_YELLOW
             elif done:
                 bg, fg = PRIMARY_YELLOW, ON_PRIMARY_YELLOW
             else:
-                bg, fg = SECONDARY_BG, MUTED_INK
+                bg, fg = SECONDARY_BG, ThemePalette.colors().muted
             inner = paint_neo_box(
                 painter,
                 self._cell_rect(idx),
@@ -358,7 +364,7 @@ class DashboardScreen(BaseScreen):
 
         next_lbl = QLabel(i18n.overview.template('next_level', lp.xp_to_next_level, lp.current_level + 1), lvl_card)
         next_lbl.setFont(QtFonts.mono_sm())
-        next_lbl.setProperty("role", "muted")
+        ThemeManager.mute(next_lbl)
         ll.addWidget(next_lbl)
 
         ll.addStretch(1)
@@ -403,7 +409,7 @@ class DashboardScreen(BaseScreen):
         st_val.setFont(QtFonts.mono_lg())
         st_best = QLabel(i18n.overview.template('best', i18n.overview.days(st.longest_streak)), streak_card)
         st_best.setFont(QtFonts.mono_sm())
-        st_best.setProperty("role", "muted")
+        ThemeManager.mute(st_best)
         st_mid.addWidget(st_val)
         st_mid.addStretch(1)
         st_mid.addWidget(st_best, 0, Qt.AlignmentFlag.AlignBottom)
@@ -412,7 +418,7 @@ class DashboardScreen(BaseScreen):
         sl.addStretch(1)
         days_lbl = QLabel(i18n.overview.text("LAST 7 DAYS"), streak_card)
         days_lbl.setFont(QtFonts.mono_sm())
-        days_lbl.setProperty("role", "muted")
+        ThemeManager.mute(days_lbl)
         sl.addWidget(days_lbl)
 
         days_data: list[tuple[str, bool, bool]] = []
@@ -450,7 +456,7 @@ class DashboardScreen(BaseScreen):
             tot_card,
         )
         tot_sub.setFont(QtFonts.body_sm())
-        tot_sub.setProperty("role", "muted")
+        ThemeManager.mute(tot_sub)
         tl.addWidget(tot_sub)
 
         tl.addStretch(1)
@@ -517,7 +523,7 @@ class DashboardScreen(BaseScreen):
                 empty_aq,
             )
             ed.setFont(QtFonts.body_md())
-            ed.setProperty("role", "muted")
+            ThemeManager.mute(ed)
             ed.setWordWrap(True)
             el.addWidget(ed)
             el.addSpacing(4)
@@ -672,7 +678,7 @@ class DashboardScreen(BaseScreen):
                 daily_card,
             )
             dq_empty.setFont(QtFonts.body_sm())
-            dq_empty.setProperty("role", "muted")
+            ThemeManager.mute(dq_empty)
             dq_empty.setWordWrap(True)
             dl.addWidget(dq_empty)
             dl.addWidget(
@@ -801,7 +807,7 @@ class DashboardScreen(BaseScreen):
                     bt.setWordWrap(True)
                     bd = QLabel(format_editorial_date(badge.unlocked_at), b_row)
                     bd.setFont(QtFonts.mono_sm())
-                    bd.setProperty("role", "muted")
+                    ThemeManager.mute(bd)
                     info.addWidget(bt)
                     info.addWidget(bd)
                     bl.addLayout(info, 1)
@@ -811,13 +817,13 @@ class DashboardScreen(BaseScreen):
             else:
                 hint = QLabel(i18n.overview.text("Your latest medals will appear here."), ach_card)
                 hint.setWordWrap(True)
-                hint.setProperty("role", "muted")
+                ThemeManager.mute(hint)
                 al.addWidget(hint)
         else:
             if not summary.recent_activity:
                 empty_act = QLabel(i18n.overview.text("No quests have been completed yet."), ach_card)
                 empty_act.setFont(QtFonts.body_sm())
-                empty_act.setProperty("role", "muted")
+                ThemeManager.mute(empty_act)
                 al.addWidget(empty_act)
             else:
                 for item in summary.recent_activity:
@@ -836,7 +842,7 @@ class DashboardScreen(BaseScreen):
                         item_row,
                     )
                     im.setFont(QtFonts.mono_sm())
-                    im.setProperty("role", "muted")
+                    ThemeManager.mute(im)
                     info.addWidget(it)
                     info.addWidget(im)
                     il.addLayout(info, 1)

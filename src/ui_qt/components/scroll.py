@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
 
+from src.ui_qt.theme.style import ThemeStyle
 from src.ui_shared.palette import ThemePalette
 
 
@@ -36,6 +37,11 @@ class NeoScrollArea(QScrollArea):
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        ThemeStyle(self.verticalScrollBar(), lambda c:
+            f"QScrollBar:vertical {{background: {c.secondary}; border-left: 2px solid {c.border};}}"
+            f"QScrollBar::handle:vertical {{background: {c.ink};}}"
+            f"QScrollBar::handle:vertical:hover {{background: {c.yellow};}}"
+        )
         self.setProperty("role", "page")
         self.viewport().setProperty("role", "scroll-viewport")
 

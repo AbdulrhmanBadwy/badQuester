@@ -94,6 +94,11 @@ class ThemeManager(QObject):
         return normalized
 
     @staticmethod
+    def mute(widget: QLabel) -> None:
+        widget.setProperty("role", "muted")
+        ThemeManager.apply_label(widget)
+
+    @staticmethod
     def apply_label(widget: QLabel) -> None:
         colors = ThemePalette.colors()
         fg = colors.muted if widget.property("role") == "muted" else colors.ink

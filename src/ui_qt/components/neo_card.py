@@ -24,9 +24,13 @@ class NeoCard(QFrame):
         shadow_offset: int = CARD_SHADOW_OFFSET,
         border_width: int = BORDER_WIDTH,
         border_color: str = INK,
+        dark_bg: str | None = None,
+        dark_border: str | None = None,
     ) -> None:
         super().__init__(parent)
         self._graph_grid = graph_grid
+        self._dark_bg = dark_bg
+        self._dark_border = dark_border
         self._surface_bg = bg
         self._border_color = None if border_color == INK else border_color
         self._shadow_offset = max(0, int(shadow_offset))
@@ -64,6 +68,8 @@ class NeoCard(QFrame):
 
     @property
     def surface_bg(self) -> str:
+        if self._dark_bg and ThemePalette.mode() == "dark":
+            return self._dark_bg
         return ThemePalette.surface(self._surface_bg).upper()
 
     def set_surface_bg(self, color: str) -> None:
@@ -88,10 +94,10 @@ class NeoCard(QFrame):
         inner = paint_neo_box(
             painter,
             self.rect(),
-            self._surface_bg,
+            QColor(self.surface_bg),
             shadow=self._shadow_offset,
             border_width=self._border_width,
-            border_color=self._border_color,
+            border_color=(self._dark_border or self._border_color) if ThemePalette.mode() == "dark" else self._border_color,
         )
         if self._graph_grid:
             grid = QColor(ThemePalette.colors().border)

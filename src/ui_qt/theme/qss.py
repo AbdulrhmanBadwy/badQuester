@@ -50,9 +50,6 @@ QLabel {
     color: ${ink};
 }
 
-QLabel[role="muted"] {
-    color: ${muted_ink};
-}
 
 QLineEdit,
 QPlainTextEdit {
@@ -291,9 +288,6 @@ QLabel {
     background-color: transparent;
 }
 
-QLabel[role="muted"] {
-    color: ${muted_ink};
-}
 
 QScrollArea,
 QWidget[role="scroll-viewport"] {
