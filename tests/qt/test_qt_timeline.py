@@ -2,7 +2,9 @@ from datetime import date, timedelta
 
 from src.services import QuestService
 from src.storage import JsonManager
-from src.ui_shared.screens import SCREEN_NAMES
+from src.ui_shared.screens import SCREEN_NAMES, SCREEN_REGISTRY
+from src.ui_shared.i18n import timeline_ar as ar
+from src.ui_shared.i18n.ar import digits
 from tests.qt.harness import QtAppTestCase, pump_until
 
 
@@ -20,7 +22,8 @@ class TestTimelineScreen(QtAppTestCase):
         self.day = date.today()
 
     def test_navigation_and_theme(self) -> None:
-        self.assertEqual(len(SCREEN_NAMES), 7)
+        self.assertEqual(len(SCREEN_NAMES), 8)
+        self.assertIn("timeline", {spec.key for spec in SCREEN_REGISTRY})
         self.assertTrue(self.app.sidebar._nav_buttons["timeline"].isChecked())
         s = self.screen
         self.assertEqual(s.count, 0)
@@ -33,9 +36,9 @@ class TestTimelineScreen(QtAppTestCase):
             s.step(-1)
             self.assertEqual(s.selected, start)
             self.assertEqual(s.category, "Health")
-            self.app.apply_theme_preference("paper")
+            self.app.apply_theme_preference("dark")
             self.qapp.processEvents()
-            self.app.apply_theme_preference("cream")
+            self.app.apply_theme_preference("light")
 
     def test_schedule_plays_only_the_result_sound(self) -> None:
         from PySide6.QtCore import Qt
@@ -57,7 +60,7 @@ class TestTimelineScreen(QtAppTestCase):
             self.assertTrue(dialog.submit.isEnabled())
             if not title.strip():
                 self.assertTrue(dialog.title.hasFocus())
-                self.assertIn("quest title", dialog.error.text())
+                self.assertEqual(dialog.error.text(), ar.text("title_required"))
         self.assertFalse(self.quest_service.get_active_quests())
         dialog.deadline.setText(str(self.day))
         sounds.reset_priority_lock()
@@ -79,29 +82,29 @@ class TestTimelineScreen(QtAppTestCase):
         self.assertFalse(dialog.isWindow())
         self.assertEqual((dialog.start.text(), dialog.deadline.text()), (str(day), str(day)))
         presets = {b.accessibleName(): b for b in dialog.findChildren(NeoButton)}
-        presets["Deadline * +3D"].click()
+        presets[f"{ar.text('deadline')} {ar.text('+3D')}"].click()
         self.assertEqual(dialog.deadline.text(), "2028-02-29")
-        presets["Deadline * +7D"].click()
+        presets[f"{ar.text('deadline')} {ar.text('+7D')}"].click()
         self.assertEqual(dialog.deadline.text(), "2028-03-04")
-        presets["Start Date CLEAR"].click()
+        presets[f"{ar.text('start')} {ar.text('CLEAR')}"].click()
         self.assertFalse(dialog.start.text())
-        presets["Deadline * +7D"].click()
+        presets[f"{ar.text('deadline')} {ar.text('+7D')}"].click()
         self.assertEqual(dialog.deadline.text(), str(self.day + timedelta(days=7)))
         dialog.start.setText("invalid")
-        presets["Deadline * +3D"].click()
+        presets[f"{ar.text('deadline')} {ar.text('+3D')}"].click()
         self.assertEqual(dialog.deadline.text(), str(self.day + timedelta(days=3)))
-        presets["Start Date TODAY"].click()
-        presets["Deadline * TODAY"].click()
+        presets[f"{ar.text('start')} {ar.text('TODAY')}"].click()
+        presets[f"{ar.text('deadline')} {ar.text('TODAY')}"].click()
         self.assertEqual((dialog.start.text(), dialog.deadline.text()), (str(self.day), str(self.day)))
-        presets["Deadline * CLEAR"].click()
+        presets[f"{ar.text('deadline')} {ar.text('CLEAR')}"].click()
         dialog.title.setText("Read")
         dialog.submit.click()
         self.assertTrue(dialog.error.isVisible())
-        self.assertIn("deadline", dialog.error.text())
+        self.assertEqual(dialog.error.text(), ar.text("deadline_required"))
         self.assertFalse(dialog.deadline.text())
         for level, xp in (("Easy", 10), ("Medium", 25), ("Hard", 50)):
-            dialog.difficulty.setCurrentText(level)
-            self.assertEqual(dialog.reward.text, f"+{xp} XP")
+            dialog.difficulty.setCurrentIndex(dialog.difficulty.findData(level))
+            self.assertEqual(dialog.reward.text, ar.xp(xp))
             self.assertEqual(dialog.reward.variant, "yellow")
         QTest.keyClick(dialog.title, Qt.Key.Key_Escape)
         self.assertIsNone(self.screen.dialog)
@@ -138,7 +141,7 @@ class TestTimelineScreen(QtAppTestCase):
         s.schedule()
         dialog = s.dialog
         dialog.title.setText("Launch")
-        dialog.difficulty.setCurrentText("Hard")
+        dialog.difficulty.setCurrentIndex(dialog.difficulty.findData("Hard"))
         dialog.start.setText(str(self.day + timedelta(days=1)))
         dialog.save()
         self.assertTrue(dialog.error.text())
@@ -155,7 +158,7 @@ class TestTimelineScreen(QtAppTestCase):
         self.app.screens["quests"]._handle_complete_normal(s.entries[0].source_id)
         self.app.navigate("timeline")
         self.assertEqual(s.entries[0].status, "Completed")
-        self.assertIn("50", self.app.sidebar.xp_label.text())
+        self.assertIn(digits(50), self.app.sidebar.xp_label.text())
 
     def test_preview_text_stays_readable_across_palettes(self) -> None:
         from dataclasses import replace
@@ -187,11 +190,17 @@ class TestTimelineScreen(QtAppTestCase):
                 self.assertTrue(summary.isReadOnly())
                 self.assertFalse(summary.textCursor().hasSelection())
                 self.assertIn(entry.title, summary.toPlainText())
-                self.assertIn(description or "No description.", summary.toPlainText())
+                self.assertIn(description or ar.text("empty_description"), summary.toPlainText())
                 colors = summary.viewport().palette()
                 self.assertEqual(colors.text().color(), QColor(INK))
                 self.assertEqual(colors.highlight().color(), QColor(SECONDARY_BLUE))
                 self.assertEqual(colors.highlightedText().color(), QColor(ON_SECONDARY_BLUE))
+                self.app.apply_theme_preference("dark")
+                colors = summary.viewport().palette()
+                self.assertEqual(colors.text().color(), QColor("#F5F5F0"))
+                self.assertEqual(colors.highlight().color(), QColor("#FFD400"))
+                self.assertEqual(colors.highlightedText().color(), QColor(INK))
+                self.app.apply_theme_preference("light")
                 dialog.reject()
 
     def test_form_across_views_preview_and_return(self) -> None:

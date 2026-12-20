@@ -114,12 +114,13 @@ class TestMonthlyArchive(unittest.TestCase):
             self.path.write_text(json.dumps(payload), encoding="utf-8")
             service = QuestService(JsonManager(self.path))
             self.assertTrue(service.get_monthly_archive_settings().enabled)
-            self.assertNotIn("settings", JsonManager(self.path).load().to_dict())
+            self.assertEqual(JsonManager(self.path).load().settings, {"language": "en"})
             service.run_monthly_archive(self.first)
             service.update_player_name("Updated")
             raw = json.loads(self.path.read_text(encoding="utf-8"))
             self.assertEqual(raw["schema_version"], 2)
             self.assertEqual(raw["settings"], {
+                "language": "en",
                 "auto_archive_monthly_quests": True, "last_monthly_archive_month": "2024-03",
             })
         for settings in ([], {"auto_archive_monthly_quests": 1},

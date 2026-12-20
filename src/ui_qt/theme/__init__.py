@@ -1,4 +1,4 @@
-"""PySide6 theme management: bundled Stitch fonts, dynamic QSS, and Cream/Paper switching."""
+"""PySide6 theme management: bundled Stitch fonts, dynamic QSS, and Light/Dark switching."""
 
 from __future__ import annotations
 

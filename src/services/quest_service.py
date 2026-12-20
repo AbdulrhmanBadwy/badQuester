@@ -32,6 +32,7 @@ from src.services.monthly_archive_service import (
     MonthlyArchiveSettings,
     plan_monthly_archive,
 )
+from src.models.language import LANGUAGES
 from src.storage.json_manager import AppData, JsonManager, StorageError
 
 _UNSET = object()
@@ -232,6 +233,18 @@ class QuestService:
         sound_enabled: bool | None = None,
     ) -> Player:
         """Update theme, audio, or notification preferences on the stored Player profile."""
+        if (theme_preference is not None and isinstance(self._storage, JsonManager)
+                and all(value is None for value in (
+                    notify_daily_briefing, notify_streak_alert, notify_xp_milestone, sound_enabled,
+                ))):
+            try:
+                player = self._storage.try_update_display(theme=theme_preference)
+                if player is not None:
+                    return player
+            except ValueError as exc:
+                raise QuestValidationError(str(exc)) from exc
+            except StorageError as exc:
+                raise QuestServiceError(str(exc)) from exc
         data = self._load_data()
         curr = data.player
         try:
@@ -653,6 +666,38 @@ class QuestService:
                     f"Subtask {subtask_id!r} was not found on quest {quest_id!r}."
                 )
         raise QuestNotFoundError(f"Active normal quest {quest_id!r} was not found.")
+
+    def theme_only_change(self, before: tuple[object, ...] | None, after: tuple[object, ...]) -> bool:
+        """Unknown storage revisions always require an ordinary refresh."""
+        return (before is not None and isinstance(self._storage, JsonManager)
+                and self._storage.theme_only_change(before, after) is True)
+
+    def reload_preferences(self) -> tuple[Player, str, tuple[int, int, int]]:
+        """Read the player and language from one validated revision."""
+        try:
+            if isinstance(self._storage, JsonManager):
+                data, revision = self._storage.load_revision()
+            else:
+                data, revision = self._load_data(), self.get_state_token()
+            return data.player, data.settings["language"], revision
+        except StorageError as exc:
+            raise QuestServiceError(str(exc)) from exc
+
+    def get_language(self) -> str:
+        return self._load_data().settings["language"]
+
+    def set_language(self, language: str) -> None:
+        if language not in LANGUAGES:
+            raise QuestValidationError("Unsupported language.")
+        try:
+            if isinstance(self._storage, JsonManager) and self._storage.try_update_display(language=language):
+                return
+        except StorageError as exc:
+            raise QuestServiceError(str(exc)) from exc
+        data = self._load_data()
+        if data.settings["language"] != language:
+            data.settings["language"] = language
+            self._save_data(data)
 
     def get_monthly_archive_settings(self) -> MonthlyArchiveSettings:
         return MonthlyArchiveSettings.from_data(self._load_data())

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from typing import Callable
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPaintEvent
-from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QSizePolicy, QWidget
+from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QSizePolicy, QStyle, QWidget
 
 from src.ui_qt.painting.icons import draw_tab_icon
 from src.ui_qt.painting.neo import paint_tab_segment
+from src.ui_qt.painting.text import draw_text, text_height
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
@@ -49,7 +51,7 @@ class _NeoTabButton(QAbstractButton):
         self._compact_font.setPixelSize(10)
         self._compact_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
         self.setCheckable(True)
-        self.setText(label.upper())
+        self.setText(label)
         self.setFont(self._normal_font)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
@@ -81,7 +83,7 @@ class _NeoTabButton(QAbstractButton):
         icon_w = 18 if self._icon_kind else 0
         edges = 2 if self._first else 1
         w = icon_w + fm.horizontalAdvance(self.text()) + 2 * pad + edges * BORDER_WIDTH + 2
-        h = max(16, fm.height()) + 2 * self._pady + 2 * BORDER_WIDTH
+        h = max(16, text_height(self.font(), self.text())) + 2 * self._pady + 2 * BORDER_WIDTH
         return QSize(w, h)
 
     def enterEvent(self, event: QEvent) -> None:  # noqa: N802
@@ -104,9 +106,9 @@ class _NeoTabButton(QAbstractButton):
         if self.isChecked():
             bg, fg = PRIMARY_YELLOW, ON_PRIMARY_YELLOW
         elif self._hovered:
-            bg, fg = SECONDARY_BG, INK
+            bg, fg = SECONDARY_BG, ThemePalette.colors().ink
         else:
-            bg, fg = CARD_BG, INK
+            bg, fg = CARD_BG, ThemePalette.colors().ink
 
         painter = QPainter(self)
         inner = paint_tab_segment(painter, self.rect(), bg, first=self._first)
@@ -114,15 +116,18 @@ class _NeoTabButton(QAbstractButton):
         text_rect = QRect(inner)
         if self._icon_kind:
             icon_rect = QRect(inner.x() + self._padx - 2, inner.y() + (inner.height() - 14) // 2, 14, 14)
-            draw_tab_icon(painter, icon_rect, self._icon_kind, fg)
             text_rect.setLeft(icon_rect.right() + 6)
+            icon_rect = QStyle.visualRect(self.layoutDirection(), inner, icon_rect)
+            text_rect = QStyle.visualRect(self.layoutDirection(), inner, text_rect)
+            draw_tab_icon(painter, icon_rect, self._icon_kind, fg)
 
         painter.setFont(self.font())
         painter.setPen(QColor(fg))
         align = Qt.AlignmentFlag.AlignVCenter | (
-            Qt.AlignmentFlag.AlignLeft if self._icon_kind else Qt.AlignmentFlag.AlignCenter
+            (Qt.AlignmentFlag.AlignRight if self.isRightToLeft() else Qt.AlignmentFlag.AlignLeft)
+            if self._icon_kind else Qt.AlignmentFlag.AlignCenter
         )
-        painter.drawText(text_rect, align, self.text())
+        draw_text(painter, text_rect, align, self.text())
         painter.end()
 
 
@@ -145,7 +150,8 @@ class NeoTabs(QWidget):
         self._active_key: str = ""
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, CONTROL_SHADOW_OFFSET, CONTROL_SHADOW_OFFSET)
+        layout.setContentsMargins(CONTROL_SHADOW_OFFSET if self.isRightToLeft() else 0, 0,
+                                  0 if self.isRightToLeft() else CONTROL_SHADOW_OFFSET, CONTROL_SHADOW_OFFSET)
         layout.setSpacing(0)
 
         for item in tabs:
@@ -196,7 +202,7 @@ class NeoTabs(QWidget):
     def update_label(self, key: str, text: str) -> None:
         btn = self._buttons.get(key)
         if btn is not None:
-            btn.setText(text.upper())
+            btn.setText(text)
             btn.updateGeometry()
             btn.update()
 
@@ -207,7 +213,7 @@ class NeoTabs(QWidget):
             painter = QPainter(self)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
             painter.fillRect(
-                QRect(off, off, self.width() - off, self.height() - off),
-                QColor(INK),
+                QRect(0 if self.isRightToLeft() else off, off, self.width() - off, self.height() - off),
+                QColor(ThemePalette.colors().border),
             )
             painter.end()

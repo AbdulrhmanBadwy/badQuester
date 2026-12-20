@@ -41,7 +41,7 @@ class TestQtRobustness(QtAppTestCase):
         self.assertTrue(pump_until(lambda: not screen._compact))
         self.assertEqual(screen.name_edit.text(), "Draft")
         external = JsonManager(self.data_path)
-        for mode, sound in (("paper", False), ("cream", True)):
+        for mode, sound in (("dark", False), ("light", True)):
             data = external.load()
             data.player.theme_preference = mode
             data.player.sound_enabled = sound
@@ -57,19 +57,19 @@ class TestQtRobustness(QtAppTestCase):
     def test_placeholder_palette_in_both_themes(self) -> None:
         self.app.show()
         self.app.navigate("quest_form")
-        for mode in ("cream", "paper"):
+        for mode in ("light", "dark"):
             self.app.apply_theme_preference(mode)
             self.qapp.processEvents()
             form = self.app.screens["quest_form"]
             for control in (form.title_edit, form.description_edit, form.deadline_edit):
-                self.assertEqual(control.palette().color(QPalette.PlaceholderText), QColor(MUTED_INK))
+                self.assertEqual(control.palette().color(QPalette.PlaceholderText), QColor(MUTED_INK if mode == "light" else "#A3A3AD"))
 
     def test_error_preempts_award_then_resumes_before_routine_updates(self) -> None:
         self.app.show()
         toast = self.app.toast
         self.app.show_toast("Completed", kind="level_up", medals=("field_operative",))
         self.app.show_toast("Saved")
-        self.assertIn("FIELD OPERATIVE", toast.text)
+        self.assertIn("عميل ميداني", toast.text)
         for _ in range(4):
             self.app.show_toast("Disk full", kind="error")
         self.assertEqual(self.app.sound_manager.history.count("error"), 1)
@@ -82,7 +82,7 @@ class TestQtRobustness(QtAppTestCase):
         toast.dismiss_label.click()
         self.assertIn("Second error", toast.text)
         toast.dismiss_label.click()
-        self.assertIn("FIELD OPERATIVE", toast.text)
+        self.assertIn("عميل ميداني", toast.text)
         toast.dismiss_label.click()
         self.assertIn("Saved", toast.text)
         self.app.hide_toast()
@@ -93,5 +93,5 @@ class TestQtRobustness(QtAppTestCase):
         self.app.show()
         self.app.show_toast("Error", kind="error", duration_ms=75)
         self.app.show_toast("Completed", kind="level_up", medals=("field_operative",))
-        self.assertNotIn("FIELD OPERATIVE", self.app.toast.text)
-        self.assertTrue(pump_until(lambda: "FIELD OPERATIVE" in self.app.toast.text))
+        self.assertNotIn("عميل ميداني", self.app.toast.text)
+        self.assertTrue(pump_until(lambda: "عميل ميداني" in self.app.toast.text))

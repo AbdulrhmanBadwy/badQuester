@@ -54,4 +54,4 @@ jobs:
             "--generate-notes"
           }
 
-          gh release create $tag $installer.FullName --verify-tag --title "badQuester $tag" @notesArgs
+          gh release create $tag $installer.FullName --verify-tag --title "المتخاذل $tag" @notesArgs

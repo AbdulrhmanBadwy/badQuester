@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
+from src.ui_shared import i18n
 from src.ui_shared.palette import ThemePalette
 
 
@@ -42,5 +43,6 @@ def build_screen_cache_token(
         state_token,
         resolved_theme,
         current_day.isoformat(),
+        i18n.language,
         extra,
     )

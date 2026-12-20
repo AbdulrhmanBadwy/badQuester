@@ -7,6 +7,7 @@ from typing import Callable
 from PySide6.QtWidgets import QStackedWidget, QWidget
 
 from src.ui_qt.screens.base import BaseScreen
+from src.ui_shared.palette import ThemePalette
 from src.ui_shared.screen_cache import build_screen_cache_token
 
 
@@ -70,13 +71,12 @@ class ScreenRouter(QStackedWidget):
     def retheme_cached_screens(
         self, previous_state: tuple[object, ...] | None, state_token: tuple[object, ...]
     ) -> None:
-        """Refresh layout keys after polish using one storage snapshot for all clean pages."""
+        """Recheck geometry while preserving the rendered day and language."""
         for name, token in self._cache_tokens.items():
-            if token[0] not in (previous_state, state_token):
-                continue
-            extra = self.screens[name].cache_key()
-            if extra is not None:
-                self._cache_tokens[name] = build_screen_cache_token(state_token, extra)
+            if token[0] in (previous_state, state_token):
+                extra = self.screens[name].cache_key()
+                if extra is not None:
+                    self._cache_tokens[name] = (state_token, ThemePalette.mode(), *token[2:-1], extra)
 
     def invalidate(self, screen_name: str) -> None:
         self._cache_tokens.pop(screen_name, None)

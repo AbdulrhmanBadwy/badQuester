@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Callable
 
+from src.ui_qt.theme.manager import ThemeManager
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
@@ -12,6 +14,7 @@ from src.ui_qt.components.badge import NeoBadge
 from src.ui_qt.components.button import NeoButton
 from src.ui_qt.components.eyebrow import NeoEyebrow
 from src.ui_qt.components.neo_card import NeoCard
+from src.ui_qt.painting.text import ink_bounds, text_height
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.tokens import BORDER_WIDTH, CONTROL_SHADOW_OFFSET, INK, PRIMARY_YELLOW
 
@@ -26,19 +29,18 @@ class _AccentHeadline(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._prefix = title_prefix.upper().strip()
-        self._accent = accent_word.upper().strip()
+        self._prefix = title_prefix.strip()
+        self._accent = accent_word.strip()
         self.setFont(QtFonts.display_lg())
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self) -> QSize:  # noqa: N802
         fm = QFontMetrics(self.font())
         full = f"{self._prefix} {self._accent}".strip() if self._accent else self._prefix
-        return QSize(fm.horizontalAdvance(full) + 8, fm.height() + 8)
+        return QSize(fm.horizontalAdvance(full) + 8, text_height(self.font(), full) + 8)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        fm = QFontMetrics(self.font())
-        return QSize(120, fm.height() + 8)
+        return QSize(120, text_height(self.font(), f"{self._prefix} {self._accent}") + 8)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
@@ -47,21 +49,25 @@ class _AccentHeadline(QWidget):
         painter.setFont(self.font())
         fm = QFontMetrics(self.font())
 
-        x = 0
-        baseline_y = fm.ascent() + 1
+        x = self.width() if self.isRightToLeft() else 0
+        ink = ink_bounds(self.font(), f"{self._prefix} {self._accent}".strip())
+        baseline_y = round((self.height() - ink.height() - 7) / 2 - ink.top())
 
         if self._prefix:
-            painter.setPen(QColor(INK))
-            painter.drawText(x, baseline_y, self._prefix)
-            x += fm.horizontalAdvance(f"{self._prefix} ")
+            painter.setPen(QColor(ThemePalette.colors().ink))
+            prefix_w = fm.horizontalAdvance(self._prefix)
+            painter.drawText(x - prefix_w if self.isRightToLeft() else x, baseline_y, self._prefix)
+            x += (-1 if self.isRightToLeft() else 1) * fm.horizontalAdvance(f"{self._prefix} ")
 
         if self._accent:
             accent_w = fm.horizontalAdvance(self._accent)
+            if self.isRightToLeft():
+                x -= accent_w
             painter.fillRect(
                 QRect(x, baseline_y + 3, accent_w, 4),
                 QColor(PRIMARY_YELLOW),
             )
-            painter.setPen(QColor(INK))
+            painter.setPen(QColor(ThemePalette.colors().ink))
             painter.drawText(x, baseline_y, self._accent)
 
         painter.end()
@@ -93,6 +99,7 @@ class NeoPageHeader(QWidget):
         left.setSpacing(4)
 
         self.eyebrow_widget = NeoEyebrow(eyebrow, self)
+        # AlignLeft is logical leading; Qt mirrors it to the right in RTL.
         left.addWidget(self.eyebrow_widget, 0, Qt.AlignmentFlag.AlignLeft)
 
         self.headline_widget = _AccentHeadline(title_prefix, accent_word, self)
@@ -101,8 +108,9 @@ class NeoPageHeader(QWidget):
         self.subtitle_label: QLabel | None = None
         if subtitle:
             sub = QLabel(subtitle, self)
+            sub.setTextFormat(Qt.TextFormat.PlainText)
             sub.setFont(QtFonts.body_md())
-            sub.setProperty("role", "muted")
+            ThemeManager.mute(sub)
             sub.setWordWrap(True)
             left.addWidget(sub)
             self.subtitle_label = sub
@@ -112,7 +120,7 @@ class NeoPageHeader(QWidget):
         right = QHBoxLayout()
         right.setContentsMargins(0, 0, 0, 0)
         right.setSpacing(10)
-        right.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        right.setAlignment((Qt.AlignmentFlag.AlignLeft if self.isRightToLeft() else Qt.AlignmentFlag.AlignRight) | Qt.AlignmentFlag.AlignVCenter)
 
         self.cta_button: NeoButton | None = None
         if right_stats:
@@ -126,10 +134,13 @@ class NeoPageHeader(QWidget):
                 chip_layout = QVBoxLayout(chip)
                 chip_layout.setContentsMargins(0, 0, 0, 0)
                 chip_layout.setSpacing(2)
-                lbl_top = QLabel(stat_label.upper(), chip)
+                lbl_top = QLabel(stat_label, chip)
                 lbl_top.setFont(QtFonts.label_eyebrow())
                 lbl_val = QLabel(stat_val, chip)
                 lbl_val.setFont(QtFonts.mono_md())
+                if stat_bg == PRIMARY_YELLOW:
+                    lbl_top.setStyleSheet(f"color: {INK};")
+                    lbl_val.setStyleSheet(f"color: {INK};")
                 chip_layout.addWidget(lbl_top)
                 chip_layout.addWidget(lbl_val)
                 right.addWidget(chip)
@@ -166,5 +177,5 @@ class NeoPageHeader(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         super().paintEvent(event)
         painter = QPainter(self)
-        painter.fillRect(0, self.height() - BORDER_WIDTH, self.width(), BORDER_WIDTH, QColor(INK))
+        painter.fillRect(0, self.height() - BORDER_WIDTH, self.width(), BORDER_WIDTH, QColor(ThemePalette.colors().ink))
         painter.end()

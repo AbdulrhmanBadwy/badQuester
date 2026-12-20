@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Callable
+
+from src.ui_qt.theme.style import ThemeStyle
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, QEventLoop, QObject, Qt
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPaintEvent, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
@@ -11,6 +15,7 @@ from src.ui_qt.components.card_dialog import FocusOverlay
 from src.ui_qt.components.eyebrow import NeoEyebrow
 from src.ui_qt.components.neo_card import NeoCard
 from src.ui_qt.theme.fonts import QtFonts
+from src.ui_shared import i18n
 from src.ui_shared.tokens import BORDER_WIDTH, CARD_BG, CARD_SHADOW_OFFSET, ERROR_RED, INK
 
 
@@ -20,6 +25,7 @@ class NeoModal(FocusOverlay):
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self._is_open: bool = False
+        self._copy = None
         self._result: bool = False
         self._loop: QEventLoop | None = None
 
@@ -45,27 +51,29 @@ class NeoModal(FocusOverlay):
         card_layout.setSpacing(12)
 
         header = QHBoxLayout()
-        self.eyebrow = NeoEyebrow("CONFIRMATION REQUIRED", self.card, square_color=ERROR_RED)
+        self.eyebrow = NeoEyebrow(i18n.core.SHELL['confirmation_required'], self.card, square_color=ERROR_RED)
         header.addWidget(self.eyebrow)
         header.addStretch(1)
         self.close_btn = NeoButton(
             "[X]", self.card, command=self.cancel, variant="secondary", padx=6, pady=4
         )
-        self.close_btn.setAccessibleName("Close")
+        self.close_btn.setAccessibleName(i18n.core.SHELL['close'])
         header.addWidget(self.close_btn)
         card_layout.addLayout(header)
 
         divider = QWidget(self.card)
         divider.setFixedHeight(BORDER_WIDTH)
-        divider.setStyleSheet(f"background-color: {INK};")
+        ThemeStyle(divider, lambda c: f"background-color: {c.border};")
         card_layout.addWidget(divider)
 
         self.title_label = QLabel("", self.card)
-        self.title_label.setFont(QtFonts.headline_md())
+        self.title_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.title_label.setFont(QtFonts.content("headline_md"))
         self.title_label.setWordWrap(True)
         card_layout.addWidget(self.title_label)
 
         self.message_label = QLabel("", self.card)
+        self.message_label.setTextFormat(Qt.TextFormat.PlainText)
         self.message_label.setFont(QtFonts.body_md())
         self.message_label.setWordWrap(True)
         card_layout.addWidget(self.message_label)
@@ -76,7 +84,7 @@ class NeoModal(FocusOverlay):
         btn_row.addStretch(1)
 
         self.cancel_btn = NeoButton(
-            "CANCEL",
+            i18n.core.SHELL['cancel'],
             self.card,
             command=self.cancel,
             variant="secondary",
@@ -84,7 +92,7 @@ class NeoModal(FocusOverlay):
             pady=8,
         )
         self.confirm_btn = NeoButton(
-            "CONFIRM",
+            i18n.core.SHELL['confirm'],
             self.card,
             command=self.confirm,
             click_sound=None,
@@ -119,20 +127,18 @@ class NeoModal(FocusOverlay):
 
     def show_modal(
         self,
-        title: str,
-        message: str,
+        title: str | Callable[[], str],
+        message: str | Callable[[], str],
         *,
-        confirm_text: str = "CONFIRM",
+        confirm_text: str | Callable[[], str] | None = None,
         variant: str = "destructive",
-        eyebrow: str = "CONFIRMATION REQUIRED",
+        eyebrow: str | Callable[[], str] | None = None,
     ) -> None:
         """Display the in-window modal overlay without blocking."""
         self._result = False
         self._is_open = True
-        self.eyebrow.set_text(eyebrow)
-        self.title_label.setText(title.upper())
-        self.message_label.setText(message)
-        self.confirm_btn.set_text(confirm_text)
+        self._copy = title, message, confirm_text, eyebrow
+        self.retranslate()
         self.confirm_btn.set_variant(variant)
 
         parent_widget = self.parentWidget()
@@ -142,14 +148,29 @@ class NeoModal(FocusOverlay):
         self.raise_()
         self.cancel_btn.setFocus()
 
+    def retranslate(self) -> None:
+        self.cancel_btn.set_text(i18n.core.SHELL["cancel"])
+        self.close_btn.setAccessibleName(i18n.core.SHELL["close"])
+        self.eyebrow.setFont(QtFonts.label_eyebrow())
+        self.title_label.setFont(QtFonts.content("headline_md"))
+        self.message_label.setFont(QtFonts.body_md())
+        for button in (self.confirm_btn, self.cancel_btn, self.close_btn):
+            button.setFont(QtFonts.content("label_md"))
+        if self._copy is not None:
+            title, message, confirm, eyebrow = (v() if callable(v) else v for v in self._copy)
+            self.eyebrow.set_text(eyebrow or i18n.core.SHELL["confirmation_required"])
+            self.title_label.setText(title)
+            self.message_label.setText(message)
+            self.confirm_btn.set_text(confirm or i18n.core.SHELL["confirm"])
+
     def exec_modal(
         self,
-        title: str,
-        message: str,
+        title: str | Callable[[], str],
+        message: str | Callable[[], str],
         *,
-        confirm_text: str = "CONFIRM",
+        confirm_text: str | Callable[[], str] | None = None,
         variant: str = "destructive",
-        eyebrow: str = "CONFIRMATION REQUIRED",
+        eyebrow: str | Callable[[], str] | None = None,
     ) -> bool:
         """Display the modal and synchronously wait for confirm/cancel via a local QEventLoop."""
         self.show_modal(
@@ -176,6 +197,7 @@ class NeoModal(FocusOverlay):
         self._resolve(False)
 
     def _resolve(self, accepted: bool) -> None:
+        self._copy = None
         self._result = bool(accepted)
         self._is_open = False
         self.setVisible(False)
@@ -185,7 +207,7 @@ class NeoModal(FocusOverlay):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        backdrop = QColor(INK)
+        backdrop = QColor(ThemePalette.colors().shadow)
         backdrop.setAlphaF(0.5)
         painter.fillRect(self.rect(), backdrop)
         painter.end()

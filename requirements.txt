@@ -1,7 +1,5 @@
 # badQuester — Runtime Requirements
 #
 # Runtime: Python 3.10+ (tested on Python 3.12 CI and Python 3.14 local)
-# Note: The legacy Tkinter UI (`--ui tk`) uses Python's standard library only
-# and remains runnable even when PySide6-Essentials is not installed.
 
 PySide6-Essentials>=6.8,<7

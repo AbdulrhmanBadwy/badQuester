@@ -3,11 +3,46 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
+from PySide6.QtCore import QLibraryInfo
+
 ROOT = Path(SPECPATH).resolve()
+INCLUDE_LOCAL_PALESTINE = os.environ.get("BADQUESTER_INCLUDE_LOCAL_PALESTINE") == "1"
+if INCLUDE_LOCAL_PALESTINE and (os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS")):
+    raise RuntimeError("Private Palestine font bundles are never permitted in CI.")
+
+STITCH_FILES = (
+    "fonts/SpaceGrotesk[wght].ttf", "fonts/PlusJakartaSans[wght].ttf",
+    "fonts/JetBrainsMono[wght].ttf", "fonts/OFL-SpaceGrotesk.txt",
+    "fonts/OFL-PlusJakartaSans.txt", "fonts/OFL-JetBrainsMono.txt",
+)
+ASSET_FILES = (
+    *STITCH_FILES,
+    "icons/badquester.ico", "icons/badquester.png",
+    "sounds/click.wav", "sounds/subtask_complete.wav", "sounds/quest_complete.wav",
+    "sounds/levelup.wav", "sounds/new_achievement_gain.wav", "sounds/delete.wav",
+    "sounds/error.wav", "sounds/create_task.wav",
+)
+ARABIC_TRANSLATION_DEST = "PySide6/translations/qtbase_ar.qm"
+arabic_translation = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)) / "qtbase_ar.qm"
+if not arabic_translation.is_file():
+    raise RuntimeError("PySide6 Arabic translation qtbase_ar.qm is missing.")
+datas = [(str(ROOT / "assets" / name), str(Path("assets") / Path(name).parent))
+         for name in ASSET_FILES]
+datas.append((str(arabic_translation), "PySide6/translations"))
+if INCLUDE_LOCAL_PALESTINE:
+    private_font = ROOT / "assets/fonts/Palestine-Regular.otf"
+    if not private_font.is_file():
+        raise RuntimeError("Private build requires assets/fonts/Palestine-Regular.otf.")
+    datas.append((str(private_font), "assets/fonts"))
 
 EXCLUDES = [
+    "tkinter",
+    "_tkinter",
+    "tcl",
+    "tk",
     "PySide6.QtQml",
     "PySide6.QtQuick",
     "PySide6.QtQuickWidgets",
@@ -67,14 +102,20 @@ def _should_drop_binary(entry: tuple[str, str, str]) -> bool:
 
 def _should_drop_data(entry: tuple[str, str, str]) -> bool:
     dest_norm = entry[0].replace("\\", "/").lower()
-    return "pyside6/translations" in dest_norm
+    if dest_norm.endswith(".qm") or "pyside6/translations/" in dest_norm:
+        return dest_norm != ARABIC_TRANSLATION_DEST.lower()
+    if dest_norm.endswith((".ttf", ".otf", ".ttc", ".woff", ".woff2")):
+        if dest_norm in {f"assets/{name}".lower() for name in STITCH_FILES}:
+            return False
+        return not (INCLUDE_LOCAL_PALESTINE and dest_norm == "assets/fonts/palestine-regular.otf")
+    return False
 
 
 a = Analysis(
     [str(ROOT / "main.py")],
     pathex=[str(ROOT)],
     binaries=[],
-    datas=[(str(ROOT / "assets"), "assets")],
+    datas=datas,
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

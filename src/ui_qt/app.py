@@ -1,14 +1,15 @@
-"""QtBadQuesterApp — PySide6 single-window Neo-Brutalist shell matching Tk app contract."""
+"""QtBadQuesterApp — PySide6 single-window Neo-Brutalist shell."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QColor, QPainter, QPaintEvent, QResizeEvent
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
 
 from src.services import (
     AchievementService,
@@ -21,17 +22,19 @@ from src.services import (
 from src.services.statistics_service import DashboardSnapshot
 from src.ui_qt import screens
 from src.ui_qt.assets import load_icon
-from src.ui_qt.components import NeoModal, NeoToast, Sidebar, TopHeader
+from src.ui_qt.components import NeoButton, NeoModal, NeoToast, Sidebar, TopHeader
 from src.ui_qt.live_reload import DataFileWatcher
+from src.ui_qt.localization import configure_application
 from src.ui_qt.platform.windows import release_app_mutex
-from src.ui_qt.registry import SCREEN_NAMES, SCREEN_REGISTRY
 from src.ui_qt.router import ScreenRouter
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts, ThemeManager
 from src.ui_shared.actions import ActionOutcome, QuestActions
-from src.ui_shared.app_identity import APP_NAME
+from src.ui_shared.formatting import format_editorial_date
+from src.ui_shared import i18n
 from src.ui_shared.palette import ThemePalette
 from src.ui_shared.screen_cache import build_shell_cache_token
+from src.ui_shared.screens import SCREEN_NAMES, SCREEN_REGISTRY
 from src.ui_shared.sound import SoundManager, set_active_sound_manager
 
 
@@ -51,6 +54,7 @@ class QtBadQuesterApp(QMainWindow):
         data_file_path: Path | None = None,
         confirm_handler: Callable[[str, str], bool] | None = None,
         enable_file_watcher: bool = True,
+        prepare_audio: bool = False,
     ) -> None:
         super().__init__()
         QtFonts.init_fonts()
@@ -71,17 +75,20 @@ class QtBadQuesterApp(QMainWindow):
         )
 
         self._dashboard_key: tuple[tuple[int, int, int], date] | None = None
-        initial_player = self.dashboard_snapshot().player
+        initial_snapshot = self.dashboard_snapshot()
+        initial_player = initial_snapshot.player
         initial_theme = initial_player.theme_preference
+        self._stored_language = initial_snapshot.language
+        self._stored_theme = initial_theme
         sound_pref = initial_player.sound_enabled
 
-        self.sound_manager = SoundManager(enabled=sound_pref, audible=False)
+        self.sound_manager = SoundManager(enabled=sound_pref, audible=prepare_audio)
         set_active_sound_manager(self.sound_manager)
 
         self.theme_manager = ThemeManager.instance()
         self.theme_manager.apply(initial_theme, force=True)
 
-        self.setWindowTitle(APP_NAME)
+        self.setWindowTitle(i18n.core.SHELL["app_name"])
         self.resize(1280, 800)
         self.setMinimumSize(820, 600)
         app_icon = load_icon("icons", "badquester.ico")
@@ -136,7 +143,7 @@ class QtBadQuesterApp(QMainWindow):
                 archive = self.quest_service.run_monthly_archive(today)
             except QuestServiceError as exc:
                 self._archive_retry_pending = True
-                self.show_toast(str(exc), kind="error", title="Couldn’t update monthly quests")
+                self.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.core.SHELL['monthly_error'])
             else:
                 self._archive_retry_pending = False
 
@@ -148,14 +155,13 @@ class QtBadQuesterApp(QMainWindow):
                 else:
                     self.refresh_current_screen()
             except QuestServiceError as exc:
-                self.show_toast(str(exc), kind="error", title="Couldn’t refresh your data")
+                self.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.core.SHELL['refresh_error'])
                 return False
         if archive and archive.count:
-            noun = "quest" if archive.count == 1 else "quests"
             self.show_toast(
-                f"{archive.count} {noun} archived · {len(archive.completed_ids)} completed, "
-                f"{len(archive.unfinished_ids)} unfinished. Daily quests unchanged.",
-                title=f"Monthly cleanup · {today:%B %Y}",
+                i18n.core.SHELL['archive_summary'].format(count=i18n.core.quest_count(archive.count),
+                    completed=i18n.core.number(len(archive.completed_ids)), unfinished=i18n.core.number(len(archive.unfinished_ids))),
+                title=i18n.core.SHELL['monthly_cleanup'].format(date=format_editorial_date(today)),
                 duration_ms=5000,
             )
 
@@ -195,6 +201,17 @@ class QtBadQuesterApp(QMainWindow):
             parent=right_shell,
         )
         right_v.addWidget(self.header)
+
+        self.draft_bar = QWidget(right_shell)
+        row = QHBoxLayout(self.draft_bar)
+        row.addStretch()
+        self.resume_draft = NeoButton("", self.draft_bar, command=lambda: self.navigate("quest_form"))
+        self.discard_draft = NeoButton("", self.draft_bar, variant="secondary", command=self._discard_draft)
+        row.addWidget(self.resume_draft)
+        row.addWidget(self.discard_draft)
+        self._translate_draft_bar()
+        self.draft_bar.hide()
+        right_v.addWidget(self.draft_bar)
 
         self.router = ScreenRouter(
             state_token_provider=self.quest_service.get_state_token,
@@ -256,16 +273,38 @@ class QtBadQuesterApp(QMainWindow):
     # Live Theme Preference Application
     # ------------------------------------------------------------------
 
-    def apply_theme_preference(self, mode: str) -> None:
-        """Apply 'cream' (#FAF7F0) or 'paper' (#FFFFFF) live without rebuilding screens."""
+    def preview_theme(self, mode: str) -> None:
+        """Flush the visible palette before a potentially slow atomic save."""
         normalized = self.theme_manager.apply(mode)
         for screen in self.router.screens.values():
             screen.apply_theme(normalized)
-        state_tok = self.quest_service.get_state_token()
-        self.router.retheme_cached_screens(self._last_state_token, state_tok)
-        self._last_state_token = state_tok
-        self._last_shell_token = build_shell_cache_token(state_tok)
-        self.update()
+        self.repaint()
+
+    def apply_theme_preference(
+        self, mode: str, *, revision: tuple[int, int, int] | None = None,
+    ) -> None:
+        """Repaint the shell and promote only screens backed by equivalent data."""
+        previous = self._last_state_token
+        state = revision if revision is not None else self.quest_service.get_state_token()
+        if mode != self.theme_manager.mode:
+            self.preview_theme(mode)
+        normalized = self.theme_manager.mode
+        if previous != state and not self.quest_service.theme_only_change(previous, state):
+            # Repaint previews immediately, but leave unrelated edits pending.
+            # Navigation or the watcher will refresh from the new revision.
+            return
+        if previous != state:
+            self._stored_theme = normalized
+            timeline = self.screens.get("timeline")
+            if timeline is not None:
+                timeline.promote_theme_revision(previous, state)
+        self.router.retheme_cached_screens(previous, state)
+        if self._dashboard_key == (previous, date.today()) and previous != state:
+            player = replace(self._dashboard.player, theme_preference=normalized)
+            self._dashboard = replace(self._dashboard, player=player)
+            self._dashboard_key = (state, date.today())
+        self._last_state_token = state
+        self._last_shell_token = build_shell_cache_token(state)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         painter = QPainter(self)
@@ -276,18 +315,51 @@ class QtBadQuesterApp(QMainWindow):
     # Navigation, Caching, Live Reload & Shell Status
     # ------------------------------------------------------------------
 
-    def _current_shell_token(self) -> tuple[object, ...]:
-        return build_shell_cache_token(self.quest_service.get_state_token())
-
     def mark_screen_clean(self, screen_name: str) -> None:
         self.router.mark_clean(screen_name)
+
+    def _translate_draft_bar(self) -> None:
+        for button, key in ((self.resume_draft, "resume_draft"), (self.discard_draft, "discard_draft")):
+            button.setFont(QtFonts.label_md())
+            button.set_text(i18n.core.SHELL[key])
+
+    def _discard_draft(self) -> bool:
+        if not self.confirm_action(
+            lambda: i18n.core.SHELL["discard_title"],
+            lambda: i18n.core.SHELL["discard_warning"],
+            confirm_text=lambda: i18n.core.SHELL["discard_draft"],
+        ):
+            return False
+        self.clear_suspended_draft()
+        return True
+
+    def clear_suspended_draft(self) -> None:
+        if not self.draft_bar.isHidden():
+            self.draft_bar.hide()
+            self.screens["quest_form"].discard_draft()
 
     def navigate(self, screen_name: str, **context: object) -> None:
         if screen_name not in self.SCREEN_NAMES:
             raise ValueError(f"Unknown screen {screen_name!r}.")
 
-        if self._current_shell_token() != self._last_shell_token:
-            self.refresh_shell_status()
+        revision = self.quest_service.get_state_token()
+        if build_shell_cache_token(revision) != self._last_shell_token:
+            previous = self._last_state_token
+            # Navigation can beat the watcher debounce. A changed digest with
+            # the same local write counter is an external edit.
+            if (self._file_watcher is not None and previous and revision != previous
+                    and revision[0] == previous[0]):
+                self._on_external_data_changed()
+            else:
+                self.refresh_shell_status()
+        if screen_name == "quest_form" and not self.draft_bar.isHidden():
+            if context and not self._discard_draft():
+                return
+            if not context:
+                context["resume_draft"] = True
+                self.draft_bar.hide()
+        elif self.current_screen_name == "quest_form" and screen_name != "quest_form":
+            self.draft_bar.setVisible(self.screens["quest_form"].has_unsaved_changes())
         self.sidebar.set_active_screen(screen_name)
         self.router.navigate(screen_name, **context)
 
@@ -309,8 +381,21 @@ class QtBadQuesterApp(QMainWindow):
             self._dashboard_key = key
         return self._dashboard
 
-    def refresh_shell_status(self) -> None:
+    def refresh_shell_status(self, *, language: str | None = None) -> None:
         snapshot = self.dashboard_snapshot()
+        # A local write can incorporate external preferences before the watcher fires.
+        # Compare saved values so unrelated writes also preserve an unsaved UI preview.
+        theme = snapshot.player.theme_preference
+        if theme != self._stored_theme and theme != self.theme_manager.mode:
+            self.preview_theme(theme)
+        if snapshot.language != self._stored_language:
+            language = snapshot.language
+        if language is not None and language != i18n.language:
+            self._retranslate_shell(language, snapshot)
+        else:
+            self._update_shell_status(snapshot)
+
+    def _update_shell_status(self, snapshot: DashboardSnapshot) -> None:
         player = snapshot.player
         progress = snapshot.summary.level_progress
         streak = snapshot.summary.streak
@@ -338,39 +423,89 @@ class QtBadQuesterApp(QMainWindow):
         state_tok = self._dashboard_key[0]
         if state_tok != self._last_state_token:
             self.router.invalidate_all()
+        self._stored_language = snapshot.language
+        self._stored_theme = player.theme_preference
         self._last_state_token = state_tok
         self._last_shell_token = build_shell_cache_token(state_tok)
+
+    def apply_language(self, language: str) -> None:
+        """Relocalize the shell and current page, leaving inactive pages lazy."""
+        if language != i18n.language:
+            self.refresh_shell_status(language=language)
+
+    def _retranslate_shell(self, language: str, snapshot: DashboardSnapshot) -> None:
+        updates_enabled = self.updatesEnabled()
+        self.setUpdatesEnabled(False)
+        try:
+            configure_application(QApplication.instance(), language)
+            self.theme_manager.apply(self.theme_manager.mode, force=True)
+            self.setWindowTitle(i18n.core.SHELL["app_name"])
+            # Keep the router, page state, watcher and timers attached to this window.
+            central = self.centralWidget()
+            sidebar = Sidebar(on_navigate=self.navigate, parent=central)
+            header = TopHeader(on_profile_click=lambda: self.navigate("settings"),
+                               parent=self.header.parentWidget())
+            for old, new in ((self.sidebar, sidebar), (self.header, header)):
+                old.parentWidget().layout().replaceWidget(old, new)
+                old.hide()
+                old.deleteLater()
+                new.show()
+            self.sidebar, self.header = sidebar, header
+            self.sidebar.set_active_screen(self.current_screen_name)
+            self.toast.retranslate()
+            self._translate_draft_bar()
+            if self._modal is not None:
+                self._modal.retranslate()
+            self.router.invalidate_all()
+            self._update_shell_status(snapshot)
+            current = self.screens.get(self.current_screen_name)
+            if current is None:
+                return
+            scroll = current.scroll.verticalScrollBar()
+            position = scroll.value()
+            current.retranslate()
+            self.router.mark_clean(self.current_screen_name)
+            QTimer.singleShot(0, current, lambda: scroll.setValue(position))
+        finally:
+            self.setUpdatesEnabled(updates_enabled)
 
     def _on_external_data_changed(self) -> None:
         """Handle external edits to `data.json` (e.g., future local MCP server).
 
         Adjustment 3a: never wipe unsaved form inputs while the user is on `quest_form`.
         """
-        self._last_shell_token = None
-        self.router.invalidate_all()
         try:
-            self.refresh_shell_status()
-            player = self._dashboard.player
+            player, language, revision = self.quest_service.reload_preferences()
+            previous_language = i18n.language
+            if (language == previous_language
+                    and self.quest_service.theme_only_change(self._last_state_token, revision)):
+                self.apply_theme_preference(player.theme_preference, revision=revision)
+                return
+
+            # Reconcile from the dashboard snapshot that the shell actually observes.
             if self.sound_manager.enabled != player.sound_enabled:
                 self.sound_manager.set_enabled(player.sound_enabled)
-            if self.theme_manager.mode != player.theme_preference:
-                self.apply_theme_preference(player.theme_preference)
+            self.refresh_shell_status()
+            changed = previous_language != i18n.language
         except QuestServiceError as exc:
-            self.show_toast(str(exc), kind="error", title="Couldn’t reload your data")
+            self.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.core.SHELL['reload_error'])
             return
 
         if self.current_screen_name == "quest_form":
             self.show_toast(
-                "The save file changed elsewhere. Your unsaved edits are still here.",
-                kind="info", title="Data updated",
+                i18n.core.SHELL['external_change'],
+                kind="info", title=i18n.core.SHELL['data_updated'],
                 duration_ms=5500,
             )
             return
 
         current = self.router.screens.get(self.current_screen_name)
-        if current is not None:
+        if current is not None and not changed:
+            scroll = current.scroll.verticalScrollBar()
+            position = scroll.value()
             current.refresh()
             self.router.mark_clean(self.current_screen_name)
+            QTimer.singleShot(0, current, lambda: scroll.setValue(position))
 
     # ------------------------------------------------------------------
     # Shared Quest Actions, Confirmation Modal, and Toasts
@@ -378,16 +513,17 @@ class QtBadQuesterApp(QMainWindow):
 
     def confirm_action(
         self,
-        title: str,
-        message: str,
+        title: str | Callable[[], str],
+        message: str | Callable[[], str],
         *,
-        confirm_text: str = "CONFIRM",
+        confirm_text: str | Callable[[], str] | None = None,
         variant: str = "destructive",
-        eyebrow: str = "CONFIRMATION REQUIRED",
+        eyebrow: str | Callable[[], str] | None = None,
     ) -> bool:
         """Prompt user confirmation using in-window Neo-Brutalist modal (or test handler)."""
         if self.confirm_handler is not None:
-            return bool(self.confirm_handler(title, message))
+            return bool(self.confirm_handler(title() if callable(title) else title,
+                                             message() if callable(message) else message))
         return self.modal.exec_modal(
             title=title,
             message=message,
@@ -411,23 +547,23 @@ class QtBadQuesterApp(QMainWindow):
 
     def complete_normal_quest_action(self, quest_id: str) -> bool:
         outcome = self._actions.complete_normal(quest_id)
+        self._apply_action_outcome(outcome)
         if outcome.ok:
             self.refresh_shell_status()
-        self._apply_action_outcome(outcome)
         return outcome.ok
 
     def toggle_subtask_action(self, quest_id: str, subtask_id: str) -> bool:
         outcome = self._actions.toggle_subtask(quest_id, subtask_id)
+        self._apply_action_outcome(outcome)
         if outcome.ok:
             self.refresh_shell_status()
-        self._apply_action_outcome(outcome)
         return outcome.ok
 
     def complete_daily_quest_action(self, daily_quest_id: str) -> bool:
         outcome = self._actions.complete_daily(daily_quest_id)
+        self._apply_action_outcome(outcome)
         if outcome.ok:
             self.refresh_shell_status()
-        self._apply_action_outcome(outcome)
         return outcome.ok
 
     def check_startup_notifications(self) -> None:
@@ -474,19 +610,19 @@ class QtBadQuesterApp(QMainWindow):
         try:
             awards = self.achievement_service.evaluate_and_unlock()
         except QuestServiceError as exc:
-            self.show_toast(str(exc), kind="error", title="Couldn’t update achievements")
+            self.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.core.SHELL['achievement_error'])
         try:
             if changed or awards:
                 self.refresh_current_screen()
             if awards and self._dashboard.player.notify_xp_milestone:
                 ids = tuple(award.achievement_id for award in awards)
                 if self.toast.isHidden() or self.toast.kind == "error":
-                    self.show_toast("", title="Achievements unlocked", kind="level_up", medals=ids)
+                    self.show_toast("", title=i18n.achievements.TEXT['unlocks'], kind="level_up", medals=ids)
                 else:
                     self.toast.show_medals(ids)
                 self.sound_manager.play("achievement_unlock")
         except QuestServiceError as exc:
-            self.show_toast(str(exc), kind="error", title="Couldn’t refresh your data")
+            self.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.core.SHELL['refresh_error'])
         self._briefing_timer.start(250 if self.toast.isHidden() else 8000)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802

@@ -15,6 +15,7 @@ from src.services import (
     StatisticsService,
 )
 from src.storage import JsonManager
+from src.ui_shared.i18n import quests_ar as qa
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase
 
 if HAS_PYSIDE6:
@@ -52,21 +53,18 @@ class TestQtE2EAndRecovery(QtAppTestCase):
         self.assertIsNotNone(form.title_edit)
         self.assertIsNotNone(form.error_label)
 
-        save_btn = next(
-            b
-            for b in form.findChildren(NeoButton)
-            if "CREATE" in b.text().upper() or "SAVE" in b.text().upper()
-        )
+        save_btn = form.findChild(NeoButton, "save_quest")
+        self.assertIsNotNone(save_btn)
 
         form.title_edit.setText("")  # type: ignore[union-attr]
         save_btn.click()
         self.qapp.processEvents()
-        self.assertIn("Give your quest a title", form.field_errors[form.title_edit].text())
+        self.assertEqual(form.field_errors[form.title_edit].text(), qa.text("Give your quest a title, like “Read chapter 1”."))
 
         form.title_edit.setText("    ")  # type: ignore[union-attr]
         save_btn.click()
         self.qapp.processEvents()
-        self.assertIn("Give your quest a title", form.field_errors[form.title_edit].text())
+        self.assertEqual(form.field_errors[form.title_edit].text(), qa.text("Give your quest a title, like “Read chapter 1”."))
 
         # Simulate mid-session disk corruption: completing a quest shows ERROR toast & preserves bytes
         corrupted = "{broken_mid_session"
@@ -78,8 +76,7 @@ class TestQtE2EAndRecovery(QtAppTestCase):
         self.assertEqual(self.data_path.read_text(encoding="utf-8"), corrupted)
 
     def test_default_main_uses_qt_and_recovers_from_corruption_via_backup(self) -> None:
-        """Default main() (no --ui flag) launches Qt, guards corrupted saves, and restores backups."""
-        self.assertEqual(app_entry.DEFAULT_UI, "qt")
+        """main() launches Qt, guards corrupted saves, and restores backups."""
         fresh_path = Path(self._tmp_dir.name) / "default_qt_data.json"
 
         # 1. First run creates data.json via default Qt path
@@ -113,7 +110,7 @@ class TestQtE2EAndRecovery(QtAppTestCase):
         )
         self.assertEqual(bad_rc, 1)
         self.assertEqual(len(errors), 1)
-        self.assertIn("NOT overwritten", errors[0][1])
+        self.assertIn("save was not overwritten", errors[0][1])
         self.assertEqual(fresh_path.read_text(encoding="utf-8"), bad_payload)
 
         # 4. Restore backup -> default main() boots cleanly & preserves all progress

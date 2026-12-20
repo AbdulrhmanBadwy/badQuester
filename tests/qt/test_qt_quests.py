@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from src.models import Quest
+from src.ui_shared.i18n import quests_ar as qa
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase, pump_until
 
 if HAS_PYSIDE6:
@@ -24,9 +25,9 @@ class TestQtQuestsScreen(QtAppTestCase):
         self.quest_service.deactivate_daily_quest(habit.id)
         self.app.navigate("quests")
         screen = self.app.screens["quests"]
-        for tab, label in (("all", "ALL (0)"), ("daily", "DAILY (0)"),
-                           ("normal", "ACTIVE (0)"), ("history", "COMPLETED (0)"),
-                           ("archived", "ARCHIVED (1)")):
+        for tab, label in (("all", qa.template("all_count", 0)), ("daily", qa.template("daily_count", 0)),
+                           ("normal", qa.template("active_count", 0)), ("history", qa.template("completed_count", 0)),
+                           ("archived", qa.template("archived_count", 1))):
             screen.tabs.select(tab)
             self.assertEqual(screen.tabs._buttons[tab].text(), label)
             self.assertEqual([c.title_label.text() for c in screen.rendered_cards],
@@ -34,10 +35,10 @@ class TestQtQuestsScreen(QtAppTestCase):
         self.quest_service.create_daily_quest("Read", "Reading", "Medium")
         screen.refresh()
         screen.tabs.select("daily")
-        self.assertEqual(screen.tabs._buttons["daily"].text(), "DAILY (1)")
+        self.assertEqual(screen.tabs._buttons["daily"].text(), qa.template("daily_count", 1))
         self.assertEqual([c.title_label.text() for c in screen.rendered_cards], ["Read"])
-        self.assertEqual(screen.daily_status_combo.findText("Inactive Only"), -1)
-        screen.daily_status_combo.setCurrentText("Completed Today")
+        self.assertEqual(screen.daily_status_combo.findData("Inactive Only"), -1)
+        screen.daily_status_combo.setCurrentIndex(screen.daily_status_combo.findData("Completed Today"))
         self.assertFalse(screen.rendered_cards)
 
     def test_overdue_card_surface_and_deferred_teardown(self) -> None:
@@ -60,6 +61,7 @@ class TestQtQuestsScreen(QtAppTestCase):
             self.assertIs(card.parentWidget(), screen.list_container)
 
     def test_progressive_streaming_generation_guard_and_clean_cache_reuse(self) -> None:
+        self.app.show()
         for idx in range(14):
             self.quest_service.create_quest(
                 title=f"Streamed Quest {idx + 1}",
@@ -75,6 +77,9 @@ class TestQtQuestsScreen(QtAppTestCase):
         self.assertEqual(QuestsScreen.ASYNC_CARD_BATCH_SIZE, 12)
         self.assertEqual(len(quests_screen.rendered_cards), QuestsScreen.INITIAL_SYNC_CARDS)
 
+        self.app.navigate("dashboard")
+        self.assertFalse(quests_screen._batch_timer.isActive())
+        self.app.navigate("quests", tab="normal")
         # Remaining 8 fit in a single asynchronous batch of 12
         done = pump_until(lambda: len(quests_screen.rendered_cards) == 14, timeout_s=2.5)
         self.assertTrue(done, f"Expected 14 streamed cards, got {len(quests_screen.rendered_cards)}")
@@ -115,7 +120,7 @@ class TestQtQuestsScreen(QtAppTestCase):
         self.assertEqual(len(qs.rendered_cards), 4)
 
         # Category filter narrows to Programming (1)
-        qs.category_combo.setCurrentText("Programming")
+        qs.category_combo.setCurrentIndex(qs.category_combo.findData("Programming"))
         self.qapp.processEvents()
         self.assertEqual(len(qs.rendered_cards), 1)
         self.assertEqual(qs.rendered_cards[0].title_label.text(), "Alpha Code")
@@ -144,7 +149,7 @@ class TestQtQuestsScreen(QtAppTestCase):
         sounds.reset_priority_lock()
         sounds.clear_history()
         card = next(c for c in qs.rendered_cards if c.title_label.text() == q2.title)
-        next(b for b in card.action_buttons if b.text() == "ARCHIVE").invoke()
+        next(b for b in card.action_buttons if b.objectName() == "quest_action_archive").invoke()
         self.assertEqual(sounds.history, ["delete"])
         qs.tabs.select("archived")
         self.assertEqual(len(qs.rendered_cards), 1)
@@ -156,7 +161,7 @@ class TestQtQuestsScreen(QtAppTestCase):
         self.assertEqual(len(qs.rendered_cards), 1)
         sounds.reset_priority_lock()
         sounds.clear_history()
-        hide = next(b for b in qs.rendered_cards[0].action_buttons if b.text() == "HIDE")
+        hide = next(b for b in qs.rendered_cards[0].action_buttons if b.objectName() == "quest_action_hide")
         self.app.confirm_handler = lambda _t, _m: False
         hide.invoke()
         self.assertEqual(sounds.history, [])

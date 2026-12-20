@@ -100,8 +100,10 @@ class TestQtAchievementsScreen(QtAppTestCase):
             self.assertEqual(sum(c.isVisible() for c in screen.track_cards), count)
             self.assertEqual(screen.empty.isVisible(), not count)
 
-        for mode in ("paper", "cream"):
+        from src.ui_shared.palette import ThemePalette
+        for mode in ("dark", "light"):
             self.app.apply_theme_preference(mode)
+            colors = ThemePalette.colors()
             for card in screen.track_cards:
                 card.button.click()
                 self.qapp.processEvents()
@@ -109,20 +111,20 @@ class TestQtAchievementsScreen(QtAppTestCase):
                 self.assertLessEqual(screen.scroll.content.width(), screen.scroll.viewport().width())
                 for widget in (card, screen.dialog):
                     for label in widget.findChildren(QLabel):
-                        self.assertIn(label.palette().windowText().color(), (QColor(INK), QColor(MUTED_INK)))
+                        self.assertIn(label.palette().windowText().color(), (QColor(colors.ink), QColor(colors.muted)), label.text())
                         self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
                 screen.dialog.reject()
 
             toast = self.app.toast
             toast.show_toast("Quest completed", kind="level_up")
             toast.show_medals(("field_operative", "zero_overdue"))
-            self.assertIn("FIELD OPERATIVE", toast.text)
+            self.assertIn("عميل ميداني", toast.text)
             toast.next_button.click()
-            self.assertIn("ZERO OVERDUE", toast.text)
-            self.assertIn("+40 XP", toast.text)
+            self.assertIn("بلا تأخير", toast.text)
+            self.assertIn("+٤٠ نقطة خبرة", toast.text)
             self.assertTrue(self.app.rect().contains(toast.geometry()))
             for label in (toast.title_label, toast.message_label):
-                self.assertEqual(label.palette().windowText().color(), QColor(INK))
+                self.assertEqual(label.palette().windowText().color(), QColor(colors.ink))
             toast.hide_toast()
 
     def test_interactive_startup_backfills_once_and_respects_preferences(self) -> None:

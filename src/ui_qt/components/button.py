@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from typing import Callable
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
 
 from src.ui_qt.painting.neo import paint_neo_box
+from src.ui_qt.painting.text import draw_text, text_height
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
@@ -48,7 +50,7 @@ class NeoButton(QAbstractButton):
         self._hovered = False
         self._press_sound_played = False
 
-        self.setText(text.upper())
+        self.setText(text)
         self.setFont(font if font is not None else QtFonts.label_md())
         self.setEnabled(bool(enabled))
         self.setCursor(
@@ -72,7 +74,7 @@ class NeoButton(QAbstractButton):
         return self._shadow_offset
 
     def set_text(self, text: str) -> None:
-        self.setText(text.upper())
+        self.setText(text)
         self.updateGeometry()
         self.update()
 
@@ -90,7 +92,7 @@ class NeoButton(QAbstractButton):
             self.update()
 
     def invoke(self) -> None:
-        """Programmatically trigger the button action if enabled (Tk BrutalistButton parity)."""
+        """Programmatically trigger the button action if enabled."""
         if not self.isEnabled():
             return
         if self._click_sound is not None:
@@ -100,7 +102,7 @@ class NeoButton(QAbstractButton):
     def sizeHint(self) -> QSize:  # noqa: N802
         fm = QFontMetrics(self.font())
         text_w = fm.horizontalAdvance(self.text())
-        text_h = fm.height()
+        text_h = text_height(self.font(), self.text())
         w = text_w + 2 * self._padx + 2 * BORDER_WIDTH + self._shadow_offset + 2
         h = text_h + 2 * self._pady + 2 * BORDER_WIDTH + self._shadow_offset
         return QSize(max(44, w), max(30, h))
@@ -151,7 +153,7 @@ class NeoButton(QAbstractButton):
         off = self._shadow_offset
 
         if not self.isEnabled():
-            disabled_rect = QRect(0, 0, max(0, self.width() - off), max(0, self.height() - off))
+            disabled_rect = QRect(off if self.isRightToLeft() else 0, 0, max(0, self.width() - off), max(0, self.height() - off))
             inner = paint_neo_box(
                 painter,
                 disabled_rect,
@@ -159,15 +161,18 @@ class NeoButton(QAbstractButton):
                 shadow=0,
                 border_width=BORDER_WIDTH,
             )
-            fg = QColor(MUTED_INK)
+            fg = QColor(ThemePalette.colors().muted)
         else:
-            default_bg, default_fg, hover_bg, hover_fg = self.VARIANTS[self._variant]
+            default_bg, default_fg, hover_bg, hover_fg = (
+                ThemePalette.button(self._variant) if self._variant in BUTTON_VARIANTS
+                else self.VARIANTS[self._variant]
+            )
             bg = hover_bg if self._hovered else default_bg
             fg = QColor(hover_fg if self._hovered else default_fg)
             inner = paint_neo_box(
                 painter,
                 self.rect(),
-                bg,
+                QColor(bg),
                 shadow=off,
                 border_width=BORDER_WIDTH,
                 pressed=self.isDown(),
@@ -175,5 +180,5 @@ class NeoButton(QAbstractButton):
 
         painter.setFont(self.font())
         painter.setPen(fg)
-        painter.drawText(inner, Qt.AlignmentFlag.AlignCenter, self.text())
+        draw_text(painter, inner, Qt.AlignmentFlag.AlignCenter, self.text())
         painter.end()

@@ -6,14 +6,18 @@ from dataclasses import dataclass, field, replace
 from html import escape
 import re
 
+from src.ui_qt.theme.style import ThemeStyle
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEasingCurve, QPoint, QRect, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen, QPolygon
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from src.models.achievement import ACHIEVEMENT_BY_ID
-from src.ui_qt.painting.medals import METALS, draw_medal
+from src.ui_qt.painting.medals import draw_medal
 from src.ui_qt.painting.neo import paint_neo_box
 from src.ui_qt.theme.fonts import QtFonts
+from src.ui_shared.formatting import format_xp
+from src.ui_shared import i18n
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
     BORDER_WIDTH, CARD_BG, CARD_SHADOW_OFFSET, ERROR_BG, ERROR_RED, INK,
@@ -44,10 +48,11 @@ class NeoToast(QWidget):
     MAX_PENDING = 8
     dismissed = Signal()
     STYLES = {
-        "success": ("Done", SUCCESS_BG, SUCCESS_GREEN),
-        "error": ("Something went wrong", ERROR_BG, ERROR_RED),
-        "level_up": ("Level up", PRIMARY_YELLOW, INK),
-        "info": ("Update", CARD_BG, SECONDARY_BLUE),
+        "success": ('done', SUCCESS_BG, SUCCESS_GREEN),
+        "error": ('something_wrong', ERROR_BG, ERROR_RED),
+        "level_up": ('level_up', PRIMARY_YELLOW, INK),
+        "warning": ('warning', CARD_BG, PRIMARY_YELLOW),
+        "info": ('update', CARD_BG, SECONDARY_BLUE),
     }
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -61,16 +66,16 @@ class NeoToast(QWidget):
         self._timer.timeout.connect(self.hide_toast)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(66, 14, 12 + CARD_SHADOW_OFFSET, 14 + CARD_SHADOW_OFFSET)
+        layout.setContentsMargins(12 + CARD_SHADOW_OFFSET, 14, 66, 14 + CARD_SHADOW_OFFSET)
         layout.setSpacing(12)
         self.copy_layout = QVBoxLayout()
         self.copy_layout.setSpacing(3)
         self.title_label = QLabel(self)
-        self.title_label.setFont(QtFonts.label_md())
+        self.title_label.setFont(QtFonts.content("label_md"))
         self.message_label = QLabel(self)
         self.message_label.setFont(QtFonts.body_md())
         for label in (self.title_label, self.message_label):
-            label.setStyleSheet(f"color: {INK}; background: transparent")
+            ThemeStyle(label, lambda c: f"color: {c.ink}; background: transparent")
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
             policy = label.sizePolicy()
@@ -87,23 +92,25 @@ class NeoToast(QWidget):
         self._pop.setDuration(480)
         self._pop.setEasingCurve(QEasingCurve.Type.OutBack)
         self._pop.valueChanged.connect(lambda _: self.update())
-        self.next_button = QPushButton(">", self)
-        self.next_button.setAccessibleName("Next medal")
+        self.next_button = QPushButton("<", self)
+        self.next_button.setAccessibleName(i18n.core.SHELL['next_medal'])
         self.next_button.setFixedSize(28, 28)
-        self.next_button.setStyleSheet(f"background: {CARD_BG}; color: {INK}; border: 2px solid {INK}")
+
         self.next_button.clicked.connect(self._advance)
         self.next_button.hide()
         layout.addWidget(self.next_button)
         self.dismiss_label = QPushButton("×", self)
-        self.dismiss_label.setAccessibleName("Dismiss notification")
-        self.dismiss_label.setToolTip("Dismiss notification")
+        self.dismiss_label.setAccessibleName(i18n.core.SHELL['dismiss_notification'])
+        self.dismiss_label.setToolTip(i18n.core.SHELL['dismiss_notification'])
         self.dismiss_label.setFixedSize(28, 28)
         self.dismiss_label.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.dismiss_label.setStyleSheet(
-            f"QPushButton {{ background: {CARD_BG}; color: {INK}; border: 2px solid {INK};"
-            " border-radius: 0px; font: bold 18px 'Segoe UI'; padding: 0; }"
-            f"QPushButton:hover, QPushButton:focus {{ background: {INK}; color: {CARD_BG}; }}"
-        )
+        self.dismiss_label.setFont(QtFonts.content("headline_sm"))
+        for button in (self.next_button, self.dismiss_label):
+            ThemeStyle(button, lambda c:
+                f"QPushButton {{background: {c.card}; color: {c.ink}; border: 2px solid {c.border};"
+                " border-radius: 0px; font-weight: 400; letter-spacing: 0px; padding: 0; }"
+                f"QPushButton:hover, QPushButton:focus {{background: {c.yellow}; color: {c.on_bright};}}"
+            )
         self.dismiss_label.clicked.connect(self._dismiss)
         layout.addWidget(self.dismiss_label, 0, Qt.AlignmentFlag.AlignTop)
         self.hide()
@@ -115,6 +122,20 @@ class NeoToast(QWidget):
     @property
     def text(self) -> str:
         return f"{self.title_label.text()}\n{self._message}"
+
+    def retranslate(self) -> None:
+        """Expire old status copy, retaining browsable rewards by canonical ID."""
+        awards = [n for n in (self._current, *self._pending) if n and n.medals]
+        self.clear()
+        self.title_label.setFont(QtFonts.content("label_md"))
+        self.message_label.setFont(QtFonts.body_md())
+        self.next_button.setAccessibleName(i18n.core.SHELL["next_medal"])
+        self.dismiss_label.setAccessibleName(i18n.core.SHELL["dismiss_notification"])
+        self.dismiss_label.setToolTip(i18n.core.SHELL["dismiss_notification"])
+        for notice in awards:
+            self.show_toast("", kind=notice.kind, title=i18n.achievements.TEXT["unlocks"],
+                            medals=notice.medals, duration_ms=notice.duration_ms)
+        self.position_overlay()
 
     def position_overlay(self) -> None:
         parent = self.parentWidget()
@@ -141,7 +162,13 @@ class NeoToast(QWidget):
         height = margins.top() + margins.bottom() + self.copy_layout.spacing()
         height += sum(label.heightForWidth(available) for label in (self.title_label, self.message_label))
         height = max(68, height)
-        self.setGeometry(parent.width() - width - margin, parent.height() - height - margin, width, height)
+        x = margin if self.isRightToLeft() else parent.width() - width - margin
+        leading, trailing = 66, 12 + CARD_SHADOW_OFFSET
+        if self.isRightToLeft():
+            leading, trailing = trailing, leading
+        layout.setContentsMargins(leading, 14, trailing, 14 + CARD_SHADOW_OFFSET)
+        self.next_button.setText("<" if self.isRightToLeft() else ">")
+        self.setGeometry(x, parent.height() - height - margin, width, height)
 
     def show_medals(self, ids: tuple[str, ...]) -> None:
         """Turn the current completion message into a single browsable award toast."""
@@ -153,9 +180,9 @@ class NeoToast(QWidget):
             return
         self._index = (self._index + 1) % len(self._unlocks)
         medal = ACHIEVEMENT_BY_ID[self._unlocks[self._index]]
-        counter = f" · {self._index + 1}/{len(self._unlocks)}" if len(self._unlocks) > 1 else ""
-        self._message = (f"{self._base}\nBadge unlocked · {medal.title}\n"
-                         f"{medal.rank} · +{medal.xp_reward} XP{counter}").strip()
+        counter = i18n.core.digits(f" · {self._index + 1}/{len(self._unlocks)}") if len(self._unlocks) > 1 else ""
+        self._message = (f"{self._base}\n{i18n.core.SHELL['badge_unlocked']} · {i18n.achievements.achievement_title(medal.id)}\n"
+                          f"{i18n.achievements.RANKS[medal.tier]} · {format_xp(medal.xp_reward, signed=True)}{counter}").strip()
         self.setAccessibleName(self.text)
         self.position_overlay()
         self._pop.stop()
@@ -173,7 +200,7 @@ class NeoToast(QWidget):
     ) -> bool:
         """Protect errors and celebrations while allowing fresh routine status updates."""
         kind = kind if kind in self.STYLES else "success"
-        notice = _Notice(message, kind, (title or self.STYLES[kind][0]).upper(), medals, duration_ms)
+        notice = _Notice(message, kind, title or i18n.core.SHELL[self.STYLES[kind][0]], medals, duration_ms)
         current = self._current
         if notice == current or notice in self._pending:
             return False
@@ -229,10 +256,24 @@ class NeoToast(QWidget):
             self._display(self._pending.pop(0))
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        colors = ThemePalette.colors()
         _, background, accent = self.STYLES[self.kind]
+        border = colors.border
+        if ThemePalette.mode() == "dark":
+            background, accent = {
+                "success": (colors.success_bg, colors.green),
+                "error": (colors.error_bg, colors.red),
+                "info": (colors.blue_bg, colors.blue),
+                "warning": (colors.card, colors.yellow),
+                "level_up": (colors.card, colors.yellow),
+            }[self.kind]
+            border = accent
+            if self._unlocks:
+                background = colors.card
+                border = colors.tiers[ACHIEVEMENT_BY_ID[self._unlocks[self._index]].tier]
         with QPainter(self) as painter:
-            paint_neo_box(painter, self.rect(), background, shadow=CARD_SHADOW_OFFSET)
-            icon = QRect(14, 14, 38, 38)
+            paint_neo_box(painter, self.rect(), QColor(background), shadow=CARD_SHADOW_OFFSET, border_color=border)
+            icon = QRect(self.width() - 52 if self.isRightToLeft() else 14, 14, 38, 38)
             if self._unlocks:
                 medal = ACHIEVEMENT_BY_ID[self._unlocks[self._index]]
                 size = round(43 * self._pop.currentValue())
@@ -240,21 +281,22 @@ class NeoToast(QWidget):
                 rect.moveCenter(icon.center())
                 draw_medal(painter, rect, medal.tier, medal.icon_kind)
                 painter.setPen(QPen(QColor(INK), 1))
-                painter.setBrush(QColor(METALS[medal.tier]))
+                painter.setBrush(QColor(colors.tiers[medal.tier]))
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing)
                 for x, y in ((10, 16), (54, 10), (55, 52)):
                     painter.save()
-                    painter.translate(x, y)
+                    painter.translate(self.width() - x if self.isRightToLeft() else x, y)
                     painter.scale(self._pop.currentValue(), self._pop.currentValue())
                     painter.drawPolygon(QPolygon([QPoint(a, b) for a, b in (
                         (0, -6), (2, -2), (6, 0), (2, 2), (0, 6), (-2, 2), (-6, 0), (-2, -2),
                     )]))
                     painter.restore()
                 return
-            paint_neo_box(painter, icon, accent, border_width=BORDER_WIDTH)
+            paint_neo_box(painter, icon, QColor(accent), border_width=BORDER_WIDTH)
             painter.translate(icon.center())
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            color = QColor(PRIMARY_YELLOW if self.kind == "level_up" else CARD_BG)
+            color = QColor(colors.on_bright if accent == colors.yellow or ThemePalette.mode() == "dark"
+                           else PRIMARY_YELLOW if self.kind == "level_up" else CARD_BG)
             painter.setPen(QPen(color, 3))
             if self.kind == "success":
                 painter.drawPolyline(QPolygon([QPoint(-8, 0), QPoint(-2, 6), QPoint(9, -6)]))

@@ -1,5 +1,6 @@
 """Reusable high-resolution medal artwork. Only the fill clip changes with progress."""
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QPixmapCache, QPolygon
 
@@ -10,7 +11,7 @@ METALS = ("#E59A63", "#C1CBD6", PRIMARY_YELLOW, "#60D9FF", "#BD94FF")
 
 
 def _art(tier: int, icon: str, gray: bool) -> QPixmap:
-    key = f"badquester/medal/{tier}/{icon}/{gray}"
+    key = f"badquester/medal/{ThemePalette.mode()}/{tier}/{icon}/{gray}"
     cached = QPixmapCache.find(key)
     if cached is not None:
         return cached
@@ -19,8 +20,9 @@ def _art(tier: int, icon: str, gray: bool) -> QPixmap:
     with QPainter(pixmap) as p:
         p.scale(3, 3)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        ink = MUTED_INK if gray else INK
-        metal = QColor(SECONDARY_BG if gray else METALS[tier])
+        colors = ThemePalette.colors()
+        ink = colors.muted if gray else colors.on_bright
+        metal = QColor(colors.secondary if gray else colors.tiers[tier])
         p.setPen(QPen(QColor(ink), 2.5))
         p.setBrush(metal.darker(120))
         p.drawPolygon(QPolygon([QPoint(x, y) for x, y in (
@@ -40,7 +42,7 @@ def _art(tier: int, icon: str, gray: bool) -> QPixmap:
             p.drawEllipse(QPoint(32, 29), 16, 16)
         draw_achievement_icon(p, QRect(20, 17, 24, 24), icon, ink)
         if tier >= 2:
-            p.setBrush(QColor(CARD_BG if gray else PRIMARY_YELLOW))
+            p.setBrush(QColor(colors.card if gray else colors.yellow))
             draw_achievement_icon(p, QRect(22, 40, 20, 20), "star", ink)
         if tier == 4:
             p.drawPolygon(QPolygon([QPoint(x, y) for x, y in (

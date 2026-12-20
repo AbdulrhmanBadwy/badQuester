@@ -116,6 +116,40 @@ class TestModels(unittest.TestCase):
 
 
 class TestJsonManager(unittest.TestCase):
+    def test_large_theme_write_preserves_collections_and_checks_revision(self) -> None:
+        manager = JsonManager(self.data_path)
+        data = manager.load()
+        data.player.name = 'مهمة "player"' * 12000
+        manager.save(data)
+        for theme in ("dark", "light"):
+            result = manager.try_update_display(theme=theme)
+            self.assertIsNotNone(result)
+            data.player.theme_preference = theme
+            self.assertEqual(JsonManager(self.data_path).load(), data)
+        manager.try_update_display(language="ar")
+        data.settings["language"] = "ar"
+        self.assertEqual(JsonManager(self.data_path).load(), data)
+        other = JsonManager(self.data_path)
+        updated = other.load()
+        updated.player.name = "External"
+        other.save(updated)
+        self.assertIsNone(manager.try_update_display(theme="dark"))
+        self.assertEqual(manager.load().player.name, "External")
+
+    def test_legacy_themes_are_normalized_without_writing(self) -> None:
+        for version in (1, 2):
+            for value in ("cream", "paper", "light", "dark"):
+                manager = JsonManager(self.data_path)
+                data = manager.initialize_if_missing()
+                payload = manager.load().to_dict()
+                payload["schema_version"] = version
+                payload["player"]["theme_preference"] = value
+                self.data_path.write_text(json.dumps(payload), encoding="utf-8")
+                before = self.data_path.read_bytes()
+                loaded = JsonManager(self.data_path).load()
+                self.assertEqual(self.data_path.read_bytes(), before)
+                self.assertEqual(loaded.player.theme_preference, "dark" if value == "dark" else "light")
+
     """Tests for JsonManager persistence, validation, and corruption safety."""
 
     def test_frozen_build_stores_data_in_user_roaming_profile(self) -> None:
@@ -207,7 +241,7 @@ class TestJsonManager(unittest.TestCase):
         self.assertEqual(loaded.schema_version, 2)
         self.assertEqual(loaded.player.name, "Player")
         self.assertEqual(loaded.player.created_at, "2026-12-07T10:00:00")
-        self.assertEqual(loaded.player.theme_preference, "cream")
+        self.assertEqual(loaded.player.theme_preference, "light")
         self.assertEqual([q.to_dict() for q in loaded.quests], spec_sample["quests"])
         self.assertEqual([qh.to_dict() for qh in loaded.quest_history], spec_sample["quest_history"])
         self.assertEqual([dq.to_dict() for dq in loaded.daily_quests], spec_sample["daily_quests"])

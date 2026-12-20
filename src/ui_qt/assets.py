@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtWidgets import QLabel, QWidget
 
 from src.ui_shared.assets import resolve_asset_path
 
@@ -68,3 +69,14 @@ def load_pixmap(
 
     _PIXMAP_CACHE[key] = raw
     return raw
+
+
+def brand_emblem(parent: QWidget, size: int) -> QLabel:
+    """Display the original BQ artwork without translating or mirroring it."""
+    label = QLabel(parent)
+    label.setObjectName("brandEmblem")
+    label.setAccessibleName("BQ")
+    label.setFixedSize(size, size)
+    label.setPixmap(load_pixmap("icons", "badquester.png", width=size, height=size,
+                                dpr=parent.devicePixelRatioF()))
+    return label

@@ -19,10 +19,10 @@ class TestQtDesignContract(unittest.TestCase):
     """Enforces hard Neo-Brutalist & performance invariants across all `src/ui_qt/` files."""
 
     def test_three_layer_import_isolation(self) -> None:
-        backend = ("PySide6", "tkinter", "src.ui", "src.ui_qt", "src.ui_shared")
+        backend = ("PySide6", "shiboken6", "tkinter", "_tkinter", "src.ui", "src.ui_qt", "src.ui_shared")
         rules = {
-            "ui_qt": ("src.storage",),
-            "ui_shared": ("src.storage", "PySide6", "tkinter"),
+            "ui_qt": ("src.storage", "json", "tkinter", "_tkinter", "src.ui"),
+            "ui_shared": ("src.storage", "json", "PySide6", "shiboken6", "tkinter", "_tkinter", "src.ui", "src.ui_qt"),
             "models": backend,
             "services": backend,
             "storage": backend,
@@ -44,6 +44,24 @@ class TestQtDesignContract(unittest.TestCase):
                         for prefix in forbidden:
                             if name == prefix or name.startswith(prefix + "."):
                                 self.fail(f"{path}:{node.lineno}: forbidden import {name}")
+
+    def test_qt_only_sources_registry_and_bundle_exclusions(self) -> None:
+        from src.ui_shared.screens import SCREEN_NAMES, SCREEN_REGISTRY
+
+        self.assertFalse(list((PROJECT_ROOT / "src" / "ui").rglob("*.py")))
+        self.assertEqual(len(SCREEN_NAMES), 8)
+        self.assertEqual(len(set(SCREEN_NAMES)), 8)
+        self.assertEqual(sum(spec.key == "timeline" for spec in SCREEN_REGISTRY), 1)
+        self.assertFalse((UI_QT_DIR / "registry.py").exists())
+
+        tree = ast.parse((PROJECT_ROOT / "badQuester.spec").read_text(encoding="utf-8"))
+        excludes = next(
+            ast.literal_eval(node.value)
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "EXCLUDES" for target in node.targets)
+        )
+        self.assertTrue({"tkinter", "_tkinter", "tcl", "tk"}.issubset(excludes))
 
     def test_no_drop_shadow_effects_qtmultimedia_rounded_corners_or_winid(self) -> None:
         py_files = list(UI_QT_DIR.rglob("*.py"))

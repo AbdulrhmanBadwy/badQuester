@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 
 from src.services.statistics_service import StatisticsSummary
 from src.ui_shared.tokens import INK, PRIMARY_YELLOW, SECONDARY_BG, SECONDARY_BLUE
+from src.ui_shared import i18n
+
 
 
 @dataclass(frozen=True)
@@ -31,9 +34,9 @@ def build_weekly_activity_bars(summary: StatisticsSummary) -> list[BarSpec]:
             bar_color = PRIMARY_YELLOW
         bars.append(
             BarSpec(
-                label=point.day_label,
+                label=i18n.core.WEEKDAYS[date.fromisoformat(point.iso_date).weekday()],
                 value=point.count,
-                value_text=str(point.count),
+                value_text=i18n.core.number(point.count),
                 fill_color=bar_color,
                 emphasize_label=point.is_today,
             )
@@ -53,9 +56,9 @@ def build_xp_history_bars(summary: StatisticsSummary) -> list[BarSpec]:
             bar_color = SECONDARY_BLUE
         bars.append(
             BarSpec(
-                label=point.week_label,
+                label=i18n.overview.template('week', point.iso_week) if point.iso_week else i18n.overview.template('week', len(bars) + 1),
                 value=point.xp,
-                value_text=f"{point.xp:,}",
+                value_text=i18n.core.number(point.xp),
                 fill_color=bar_color,
                 emphasize_label=point.is_current_week,
             )

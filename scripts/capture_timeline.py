@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from src.services import AchievementService, QuestService, StatisticsService, StreakService, XPService
 from src.storage import JsonManager
 from src.ui_qt.app import QtBadQuesterApp
+from src.ui_qt.localization import configure_arabic_application
 from src.ui_shared.formatting import format_header_dateline, greeting_for_time
 
 OUTPUT = ROOT / "build" / "timeline-verification"
@@ -79,7 +80,7 @@ def run(path: Path) -> None:
     window.sidebar.streak_label.setText("1D STREAK")
     window.header.dateline_label.setText(format_header_dateline(NOW))
     window.header.greeting_label.setText(greeting_for_time("Player", NOW))
-    for mode in ("paper", "cream"):
+    for mode in ("dark", "light"):
         window.apply_theme_preference(mode)
         for width, height in ((820, 600), (1280, 800)):
             window.resize(width, height)
@@ -92,12 +93,12 @@ def run(path: Path) -> None:
             screen.dialog.difficulty.setCurrentText("Medium")
             screen.dialog.submit.setFocus()
             capture(window, f"{mode}-quick-schedule-{width}")
-            if mode == "cream" and width == 1280:
+            if mode == "light" and width == 1280:
                 capture(window, "quick-schedule")
             screen.dialog.reject()
             screen.preview(screen.entries[0])
             capture(window, f"{mode}-quest-preview-{width}")
-            if mode == "cream" and width == 1280:
+            if mode == "light" and width == 1280:
                 capture(window, "quest-preview")
             screen.dialog.reject()
     for view in ("Month", "Gantt"):
@@ -122,6 +123,7 @@ def run(path: Path) -> None:
 
 if __name__ == "__main__":
     app = QApplication([])
+    configure_arabic_application(app)
     (OUTPUT / "review").mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as tmp, patch("src.ui_qt.screens.timeline.date", FixtureDate):
         run(Path(tmp) / "fixture.json")

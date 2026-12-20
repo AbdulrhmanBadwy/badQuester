@@ -6,7 +6,11 @@ from datetime import datetime, timedelta
 import unittest
 
 from src.ui_shared.charts import build_weekly_activity_bars, build_xp_history_bars
-from src.ui_shared.tokens import CREAM_BG, INK, PAPER_BG
+from src.ui_shared.tokens import CREAM_BG, INK, DARK_BG
+from src.ui_shared.formatting import format_xp
+from src.ui_shared.i18n.ar import SHELL, digits, number
+from src.ui_shared.i18n.overview_ar import days, template, text
+from src.ui_shared.i18n.quests_ar import text as quest_text
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase, pump_until
 
 if HAS_PYSIDE6:
@@ -34,7 +38,7 @@ class TestQtStatisticsScreen(QtAppTestCase):
         self.assertEqual(self.app.current_screen_name, "quest_details")
         self.assertEqual(self.app.screens["quest_details"].quest_id, daily.id)
         details = self.app.screens["quest_details"]
-        next(b for b in details.findChildren(NeoButton) if b.text() == "<- BACK TO STATISTICS").click()
+        next(b for b in details.findChildren(NeoButton) if b.text() == quest_text("<- BACK TO STATISTICS")).click()
         self.assertEqual(self.app.current_screen_name, "statistics")
 
     def test_new_quest_returns_to_statistics_on_cancel_and_save(self) -> None:
@@ -44,7 +48,7 @@ class TestQtStatisticsScreen(QtAppTestCase):
         screen.findChild(NeoButton, "focusAction").click()
         self.assertEqual(self.app.current_screen_name, "quest_form")
         form = self.app.screens["quest_form"]
-        next(b for b in form.findChildren(NeoButton) if b.text() == "<- BACK TO STATISTICS").click()
+        next(b for b in form.findChildren(NeoButton) if b.text() == quest_text("<- BACK TO STATISTICS")).click()
         self.assertEqual(self.app.current_screen_name, "statistics")
 
         screen.findChild(NeoButton, "focusAction").click()
@@ -60,7 +64,7 @@ class TestQtStatisticsScreen(QtAppTestCase):
         self.app.show()
         self.app.navigate("statistics")
         screen = self.app.screens["statistics"]
-        for theme in ("paper", "cream"):
+        for theme in ("dark", "light"):
             self.app.apply_theme_preference(theme)
             for width in (820, 866, 1024, 1025, 1026, 1027, 1066, 1280, 1285, 1286, 1287, 1366, 1920):
                 self.app.resize(width, 600 if width < 1024 else 1080)
@@ -71,7 +75,7 @@ class TestQtStatisticsScreen(QtAppTestCase):
                 with self.subTest(theme=theme, width=width):
                     if width == 820:
                         bg = screen.scroll.viewport().grab().toImage().pixelColor(2, 2)
-                        self.assertEqual(bg.name().upper(), PAPER_BG if theme == "paper" else CREAM_BG)
+                        self.assertEqual(bg.name().upper(), DARK_BG if theme == "dark" else CREAM_BG)
                     self.assertLessEqual(content.minimumSizeHint().width(), viewport)
                     self.assertLessEqual(content.width(), viewport)
                     self.assertEqual(screen.scroll.horizontalScrollBar().maximum(), 0)
@@ -100,18 +104,18 @@ class TestQtStatisticsScreen(QtAppTestCase):
         # Shell status parity with test_shell_status_and_statistics_screen_reflect_live_progress
         self.assertEqual(self.app.chip_name_label.text(), "Alex Mercer")
         self.assertEqual(self.app.avatar_label.text(), "AM")
-        self.assertEqual(self.app.sidebar.xp_label.text(), "50 XP")
-        self.assertEqual(self.app.sidebar.pct_label.text(), "50%")
-        self.assertEqual(self.app.sidebar.streak_label.text(), "1D STREAK")
+        self.assertEqual(self.app.sidebar.xp_label.text(), format_xp(50))
+        self.assertEqual(self.app.sidebar.pct_label.text(), f"{digits(50)}٪")
+        self.assertEqual(self.app.sidebar.streak_label.text(), SHELL['streak'].format(days=number(1)))
 
         stats_screen: StatisticsScreen = self.app.screens["statistics"]  # type: ignore[assignment]
         summary = self.stats_service.get_statistics_summary(recent_limit=5)
 
-        self.assertEqual(stats_screen.kpi_values["TOTAL XP"], "50")
-        self.assertEqual(stats_screen.kpi_values["LEVEL"], "LVL 1")
-        self.assertEqual(stats_screen.kpi_values["COMPLETED"], "1")
-        self.assertEqual(stats_screen.kpi_values["STREAK"], "1D")
-        self.assertEqual(stats_screen.kpi_values["BEST STREAK"], "1D")
+        self.assertEqual(stats_screen.kpi_values["TOTAL XP"], digits(50))
+        self.assertEqual(stats_screen.kpi_values["LEVEL"], template('level', 1))
+        self.assertEqual(stats_screen.kpi_values["COMPLETED"], digits(1))
+        self.assertEqual(stats_screen.kpi_values["STREAK"], days(1))
+        self.assertEqual(stats_screen.kpi_values["BEST STREAK"], days(1))
 
         assert stats_screen.weekly_chart is not None
         assert stats_screen.xp_chart is not None
@@ -122,6 +126,7 @@ class TestQtStatisticsScreen(QtAppTestCase):
         chart_img = stats_screen.weekly_chart.grab().toImage()
         self.assertEqual(len(stats_screen.weekly_chart.last_bar_rects), 7)
         first_bar = stats_screen.weekly_chart.last_bar_rects[0]
+        self.assertGreater(first_bar.x(), stats_screen.weekly_chart.last_bar_rects[-1].x())
         self.assertEqual(
             chart_img.pixelColor(first_bar.x(), first_bar.y()).name().upper(),
             INK,

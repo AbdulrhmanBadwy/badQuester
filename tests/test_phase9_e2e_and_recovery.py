@@ -15,12 +15,8 @@ from src.services import (
     QuestService,
     QuestValidationError,
     StatisticsService,
-    StreakService,
-    XPService,
 )
 from src.storage import JsonManager
-from src.ui.app import BadQuesterApp
-from src.ui.screens import QuestFormScreen
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,7 +32,7 @@ class TestPhase9ArchitectureAndRecovery(unittest.TestCase):
         self._tmp_dir.cleanup()
 
     def test_strict_architecture_layer_isolation(self) -> None:
-        """Verify strict layer boundaries across backend, ui_shared, ui (Tk), and ui_qt (PySide6)."""
+        """Verify strict layer boundaries across backend, ui_shared, and ui_qt (PySide6)."""
 
         def imported_modules(py_file: Path) -> set[str]:
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
@@ -56,23 +52,19 @@ class TestPhase9ArchitectureAndRecovery(unittest.TestCase):
             # (folders_under_src, forbidden_prefixes, must_exist)
             (
                 ("services", "models", "storage"),
-                ("tkinter", "PySide6", "shiboken6", "src.ui", "src.ui_qt", "src.ui_shared"),
+                ("tkinter", "_tkinter", "PySide6", "shiboken6", "src.ui", "src.ui_qt", "src.ui_shared"),
                 True,
             ),
             (
                 ("ui_shared",),
-                ("tkinter", "PySide6", "shiboken6", "src.ui", "src.ui_qt", "src.storage", "json"),
-                True,
-            ),
-            (
-                ("ui",),
-                ("PySide6", "shiboken6", "src.ui_qt", "src.storage", "json"),
+                ("tkinter", "_tkinter", "PySide6", "shiboken6", "src.ui", "src.ui_qt", "src.storage", "json"),
                 True,
             ),
             (
                 ("ui_qt",),
                 (
                     "tkinter",
+                    "_tkinter",
                     "src.ui",
                     "src.storage",
                     "json",
@@ -142,7 +134,7 @@ class TestPhase9ArchitectureAndRecovery(unittest.TestCase):
         )
         self.assertEqual(bad_exit, 1)
         self.assertEqual(len(captured_errors), 1)
-        self.assertIn("NOT overwritten", captured_errors[0][1])
+        self.assertIn("save was not overwritten", captured_errors[0][1])
         self.assertEqual(self.data_path.read_text(encoding="utf-8"), corrupted_payload)
 
         # 4. Restore from exported backup and verify full application restart preserves all progress
@@ -166,13 +158,10 @@ class TestPhase9ArchitectureAndRecovery(unittest.TestCase):
             q_active.id,
         )
 
-    def test_invalid_operations_and_repeated_ui_validation_resilience(self) -> None:
+    def test_invalid_operations_resilience(self) -> None:
         """Verify invalid cross-entity operations and runtime storage errors are handled safely."""
         storage = JsonManager(self.data_path)
         qs = QuestService(storage)
-        xps = XPService(storage)
-        sts = StreakService(storage)
-        stats = StatisticsService(storage)
 
         q = qs.create_quest("Normal Mission", "Personal", "Easy")
         dq = qs.create_daily_quest("Daily Mission", "Health", "Easy")
@@ -192,34 +181,6 @@ class TestPhase9ArchitectureAndRecovery(unittest.TestCase):
             qs.get_active_quests(category="NotACategory")
         with self.assertRaises(QuestValidationError):
             qs.get_daily_quests(difficulty="Impossible")
-
-        # UI repeated form validation errors & runtime corruption safety
-        app = BadQuesterApp(
-            quest_service=qs,
-            xp_service=xps,
-            streak_service=sts,
-            statistics_service=stats,
-        )
-        try:
-            app.navigate("quest_form", mode="create", quest_type="Normal")
-            form: QuestFormScreen = app.screens["quest_form"]  # type: ignore[assignment]
-
-            # Multiple consecutive invalid submissions pack error banner cleanly without crashing
-            form.title_var.set("")
-            form._handle_save()
-            form.title_var.set("    ")
-            form._handle_save()
-            self.assertIn("VALIDATION ERROR", form.error_label.cget("text"))  # type: ignore[union-attr]
-
-            # Simulate mid-session file corruption: completing quest shows ERROR toast instead of crashing
-            self.data_path.write_text("{broken_mid_session", encoding="utf-8")
-            ok = app.complete_normal_quest_action(q.id)
-            self.assertFalse(ok)
-            self.assertIn("ERROR //", app._toast_label.cget("text"))
-            self.assertEqual(self.data_path.read_text(encoding="utf-8"), "{broken_mid_session")
-        finally:
-            if app.winfo_exists():
-                app.destroy()
 
 
 if __name__ == "__main__":

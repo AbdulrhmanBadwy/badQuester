@@ -5,6 +5,9 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING, Callable
 
+from src.ui_qt.theme.manager import ThemeManager
+from src.ui_qt.theme.style import ThemeStyle
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
@@ -39,6 +42,7 @@ from src.ui_shared.formatting import (
     format_xp,
 )
 from src.ui_shared.layout import is_compact_detail_layout
+from src.ui_shared import i18n
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
     BORDER_WIDTH,
@@ -66,7 +70,7 @@ class _InkRule(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(INK))
+        painter.fillRect(self.rect(), QColor(ThemePalette.colors().border))
         painter.end()
 
 
@@ -79,7 +83,7 @@ class _CompletionMark(QWidget):
         painter = QPainter(self)
         paint_neo_box(painter, self.rect(), SUCCESS_GREEN, shadow=0)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(CARD_BG), 4))
+        painter.setPen(QPen(QColor(ThemePalette.colors().on_blue), 4))
         painter.drawLine(13, 24, 21, 32)
         painter.drawLine(21, 32, 35, 16)
         painter.end()
@@ -122,25 +126,26 @@ class _SubtaskRow(QWidget):
             on_toggle=(lambda _v: on_toggle()) if (editable and on_toggle is not None) else None,
             enabled=editable,
         )
+        self.checkbox.setAccessibleName(subtask.title)
         row_l.addWidget(self.checkbox)
 
-        self.title_label = QLabel(subtask.title, self)
+        self.title_label = QuestTitle(subtask.title, self)
         self.title_label.setFont(
-            QtFonts.body_sm_strike() if subtask.is_completed else QtFonts.label_md()
+            QtFonts.body_sm_strike() if subtask.is_completed else QtFonts.content("label_md")
         )
         self.title_label.setWordWrap(True)
         row_l.addWidget(self.title_label, 1)
 
         row_l.addWidget(
             NeoBadge(
-                f"+{subtask.xp_share} XP",
+                i18n.quests.template("xp", subtask.xp_share),
                 self,
                 variant="white" if subtask.is_completed else "yellow",
             )
         )
         row_l.addWidget(
             NeoBadge(
-                "DONE" if subtask.is_completed else "PENDING",
+                i18n.quests.text("DONE" if subtask.is_completed else "PENDING"),
                 self,
                 variant="white" if subtask.is_completed else "neutral",
             )
@@ -245,9 +250,9 @@ class QuestDetailsScreen(BaseScreen):
         self._compact_meta = is_compact_detail_layout(effective_width)
 
         back_label = (
-            f"<- BACK TO {self.return_to.upper()}"
+            i18n.quests.template("back", i18n.core.label(self.return_to))
             if self.return_to in ("dashboard", "timeline", "statistics")
-            else "<- BACK TO QUEST MANAGEMENT"
+            else i18n.quests.text("<- BACK TO QUEST MANAGEMENT")
         )
         layout.addWidget(
             NeoButton(
@@ -291,10 +296,10 @@ class QuestDetailsScreen(BaseScreen):
         self.rendered_view = "missing"
         layout.addWidget(
             NeoPageHeader(
-                eyebrow="MISSION DOSSIER",
-                title_prefix="QUEST",
-                accent_word="DETAILS",
-                subtitle="Select an active normal quest or daily quest from Quest Management to inspect it.",
+                eyebrow=i18n.quests.text("MISSION DOSSIER"),
+                title_prefix=i18n.quests.text("DETAILS"),
+                accent_word=i18n.quests.text("QUEST"),
+                subtitle=i18n.quests.text("Select an active normal quest or daily quest from Quest Management to inspect it."),
                 parent=container,
             )
         )
@@ -302,21 +307,21 @@ class QuestDetailsScreen(BaseScreen):
         cl = QVBoxLayout(card)
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(8)
-        t = QLabel("NO ACTIVE QUEST SELECTED", card)
-        t.setFont(QtFonts.headline_sm())
+        t = QLabel(i18n.quests.text("NO ACTIVE QUEST SELECTED"), card)
+        t.setFont(QtFonts.content("headline_sm"))
         cl.addWidget(t)
         d = QLabel(
-            "Choose any quest card on the Dashboard or Quest Management screen to inspect its full details.",
+            i18n.quests.text("Choose any quest card on the Dashboard or Quest Management screen to inspect its full details."),
             card,
         )
         d.setFont(QtFonts.body_md())
-        d.setProperty("role", "muted")
+        ThemeManager.mute(d)
         d.setWordWrap(True)
         cl.addWidget(d)
         cl.addSpacing(4)
         cl.addWidget(
             NeoButton(
-                "OPEN QUEST MANAGEMENT ->",
+                i18n.quests.text("OPEN QUEST MANAGEMENT ->"),
                 card,
                 command=lambda: self.app.navigate("quests"),
                 variant="primary",
@@ -358,16 +363,16 @@ class QuestDetailsScreen(BaseScreen):
         badges_row = NeoFlowLayout(h_spacing=8, v_spacing=6, margins=(0, 0, 0, 2))
         badges_row.addWidget(
             NeoBadge(
-                f"{quest.difficulty} DIFFICULTY",
+                i18n.quests.template("difficulty", i18n.core.label(quest.difficulty)),
                 dossier,
                 variant=difficulty_badge_variant(quest.difficulty),
             )
         )
-        badges_row.addWidget(NeoBadge(quest.category, dossier, variant="neutral"))
-        badges_row.addWidget(NeoBadge("NORMAL QUEST", dossier, variant="white"))
-        badges_row.addWidget(NeoBadge(st_lbl, dossier, variant=st_var))
+        badges_row.addWidget(NeoBadge(i18n.core.label(quest.category), dossier, variant="neutral"))
+        badges_row.addWidget(NeoBadge(i18n.quests.text("NORMAL QUEST"), dossier, variant="white"))
+        badges_row.addWidget(NeoBadge(i18n.quests.text(st_lbl), dossier, variant=st_var))
         reward = NeoBadge(
-            f"{format_xp(quest.xp_reward, signed=True)} REWARD",
+            i18n.quests.template("reward", format_xp(quest.xp_reward, signed=True)),
             dossier, variant="yellow", padx=10, pady=4,
         )
         reward.setFont(QtFonts.mono_md())
@@ -376,27 +381,27 @@ class QuestDetailsScreen(BaseScreen):
         top.addWidget(reward, 0, Qt.AlignmentFlag.AlignTop)
         dl.addLayout(top)
 
-        title_lbl = QuestTitle(quest.title.upper(), dossier)
-        title_lbl.setFont(QtFonts.display_lg())
+        title_lbl = QuestTitle(quest.title, dossier)
+        title_lbl.setFont(QtFonts.content("display_lg"))
         title_lbl.setWordWrap(True)
         dl.addWidget(title_lbl)
 
         has_desc = bool(quest.description and quest.description.strip())
         desc_lbl = QLabel(
-            quest.description.strip() if has_desc else "No description provided for this quest.",
+            quest.description if has_desc else i18n.quests.text("No description provided for this quest."),
             dossier,
         )
         desc_lbl.setFont(QtFonts.body_lg())
         if not has_desc:
-            desc_lbl.setProperty("role", "muted")
+            ThemeManager.mute(desc_lbl)
         desc_lbl.setWordWrap(True)
         dl.addWidget(desc_lbl)
 
-        deadline_display = format_editorial_date(quest.deadline) if quest.deadline else "NO DEADLINE"
+        deadline_display = format_editorial_date(quest.deadline) if quest.deadline else i18n.quests.text("NO DEADLINE")
         subtask_display = (
-            f"{quest.completed_subtasks_count} / {quest.total_subtasks_count} DONE"
+            i18n.quests.template("done_count", quest.completed_subtasks_count, quest.total_subtasks_count)
             if quest.subtasks
-            else "SINGLE STEP"
+            else i18n.quests.text("SINGLE STEP")
         )
         self._add_metadata_grid(
             dossier,
@@ -404,7 +409,7 @@ class QuestDetailsScreen(BaseScreen):
             items=[
                 ("CREATED", format_editorial_date(quest.created_at)),
                 ("DEADLINE", deadline_display),
-                ("PROGRESS", f"{int(round(quest.progress_percentage))}%"),
+                ("PROGRESS", i18n.quests.template("percent", int(round(quest.progress_percentage)))),
                 ("SUBTASKS", subtask_display),
             ],
             compact=self._compact_meta,
@@ -414,22 +419,26 @@ class QuestDetailsScreen(BaseScreen):
         if quest.deadline is not None:
             elapsed = quest.timeline_elapsed_percentage(today_date) or 0.0
             is_urg = urgency in ("overdue", "due_soon")
-            tl_hdr = QHBoxLayout()
+            # Two full English dates can exceed the compact viewport on Windows.
+            tl_hdr = QVBoxLayout() if self._compact_meta else QHBoxLayout()
             tl_hdr.setContentsMargins(0, 4, 0, 0)
             start_lbl = (
-                f"START {format_editorial_date(quest.start_date)}"
+                i18n.quests.template("start", format_editorial_date(quest.start_date))
                 if quest.start_date
-                else f"CREATED {format_editorial_date(quest.created_at)}"
+                else i18n.quests.template("created", format_editorial_date(quest.created_at))
             )
-            tl_left = QLabel(f"TIMELINE · {start_lbl}", dossier)
-            tl_left.setFont(QtFonts.mono_sm())
-            tl_left.setProperty("role", "muted")
+            tl_left = QLabel(i18n.quests.template("timeline", start_lbl), dossier)
+            tl_left.setFont(QtFonts.content("mono_sm"))
+            tl_left.setWordWrap(True)
+            ThemeManager.mute(tl_left)
             tl_right = QLabel(due_caption, dossier)
-            tl_right.setFont(QtFonts.mono_sm())
+            tl_right.setFont(QtFonts.content("mono_sm"))
+            tl_right.setWordWrap(True)
             if is_urg:
-                tl_right.setStyleSheet(f"color: {ERROR_RED}; background: transparent;")
+                ThemeStyle(tl_right, lambda c: f"color: {c.red}; background: transparent;")
             tl_hdr.addWidget(tl_left)
-            tl_hdr.addStretch(1)
+            if not self._compact_meta:
+                tl_hdr.addStretch(1)
             tl_hdr.addWidget(tl_right)
             dl.addLayout(tl_hdr)
             dl.addWidget(
@@ -459,26 +468,21 @@ class QuestDetailsScreen(BaseScreen):
         al = QVBoxLayout(actions_card)
         al.setContentsMargins(0, 0, 0, 0)
         al.setSpacing(12)
-        al.addWidget(NeoEyebrow("MISSION ACTIONS", actions_card), 0, Qt.AlignmentFlag.AlignLeft)
+        al.addWidget(NeoEyebrow(i18n.quests.text("MISSION ACTIONS"), actions_card), 0, Qt.AlignmentFlag.AlignLeading)
         al.addWidget(_InkRule(actions_card))
 
         lp = self.app.xp_service.get_level_progress()
         rem_xp = quest.remaining_xp
         transition = self.app.xp_service.calculate_level_transition(lp.total_xp, rem_xp)
         if quest.subtasks and quest.earned_subtask_xp > 0:
-            projection = (
-                f"Earned +{quest.earned_subtask_xp} XP from subtasks so far. "
-                f"Completing awards the remaining +{rem_xp} XP "
-                f"(Total: {format_xp(transition.new_total_xp)} · Level {transition.new_level})."
-            )
+            projection = i18n.quests.template("projection_split", quest.earned_subtask_xp, rem_xp,
+                                     format_xp(transition.new_total_xp), transition.new_level)
         else:
-            projection = (
-                f"Completing this quest awards +{quest.xp_reward} XP "
-                f"(Total: {format_xp(transition.new_total_xp)} · Level {transition.new_level})."
-            )
+            projection = i18n.quests.template("projection", quest.xp_reward,
+                                     format_xp(transition.new_total_xp), transition.new_level)
         proj_lbl = QLabel(projection, actions_card)
         proj_lbl.setFont(QtFonts.body_md())
-        proj_lbl.setProperty("role", "muted")
+        ThemeManager.mute(proj_lbl)
         proj_lbl.setWordWrap(True)
         al.addWidget(proj_lbl)
 
@@ -494,9 +498,10 @@ class QuestDetailsScreen(BaseScreen):
         if quest.is_archived:
             btn_row.addWidget(
                 NeoButton(
-                    "RESTORE QUEST ->",
+                    i18n.quests.text("RESTORE QUEST ->"),
                     actions_card,
                     command=lambda: self._unarchive_item(quest.id),
+                    click_sound=None,
                     variant="primary",
                     padx=18,
                     pady=9,
@@ -505,7 +510,7 @@ class QuestDetailsScreen(BaseScreen):
         else:
             btn_row.addWidget(
                 NeoButton(
-                    "COMPLETE QUEST ->",
+                    i18n.quests.text("COMPLETE QUEST ->"),
                     actions_card,
                     command=lambda: self._complete_normal(quest.id),
                     click_sound=None,
@@ -517,7 +522,7 @@ class QuestDetailsScreen(BaseScreen):
             )
             btn_row.addWidget(
                 NeoButton(
-                    "EDIT QUEST",
+                    i18n.quests.text("EDIT QUEST"),
                     actions_card,
                     command=lambda: self.app.navigate(
                         "quest_form",
@@ -533,7 +538,7 @@ class QuestDetailsScreen(BaseScreen):
             )
             btn_row.addWidget(
                 NeoButton(
-                    "ARCHIVE",
+                    i18n.quests.text("ARCHIVE"),
                     actions_card,
                     command=lambda: self._archive_item(quest.id),
                     click_sound=None,
@@ -547,7 +552,7 @@ class QuestDetailsScreen(BaseScreen):
             btn_row.addStretch(1)
         btn_row.addWidget(
             NeoButton(
-                "DELETE QUEST",
+                i18n.quests.text("DELETE QUEST"),
                 actions_card,
                 command=lambda: self._delete_normal(quest.id, quest.title),
                 click_sound=None,
@@ -580,13 +585,13 @@ class QuestDetailsScreen(BaseScreen):
         b_top = QHBoxLayout()
         b_top.setContentsMargins(0, 0, 0, 0)
         b_top.addWidget(_CompletionMark(banner))
-        b_top.addWidget(NeoEyebrow("MISSION ACCOMPLISHED", banner, square_color=SUCCESS_GREEN))
+        b_top.addWidget(NeoEyebrow(i18n.quests.text("MISSION ACCOMPLISHED"), banner, square_color=SUCCESS_GREEN))
         b_top.addStretch(1)
-        b_top.addWidget(NeoBadge(f"TOTAL: {format_xp(lp.total_xp)}", banner, variant="white"))
+        b_top.addWidget(NeoBadge(i18n.quests.template("total", format_xp(lp.total_xp)), banner, variant="white"))
         bl.addLayout(b_top)
 
         awarded = self._celebration_xp if self._celebration_xp is not None else rec.xp_awarded
-        b_head = QLabel(f"QUEST COMPLETED · +{awarded} XP AWARDED", banner)
+        b_head = QLabel(i18n.quests.template("awarded", awarded), banner)
         b_head.setFont(QtFonts.headline_lg())
         b_head.setWordWrap(True)
         bl.addWidget(b_head)
@@ -599,13 +604,13 @@ class QuestDetailsScreen(BaseScreen):
 
         badges_row = NeoFlowLayout(h_spacing=8, v_spacing=6, margins=(0, 0, 0, 2))
         badges_row.addWidget(
-            NeoBadge(rec.difficulty, dossier, variant=difficulty_badge_variant(rec.difficulty))
+            NeoBadge(i18n.core.label(rec.difficulty), dossier, variant=difficulty_badge_variant(rec.difficulty))
         )
-        badges_row.addWidget(NeoBadge(rec.category, dossier, variant="neutral"))
-        badges_row.addWidget(NeoBadge("COMPLETED", dossier, variant="ink_white"))
+        badges_row.addWidget(NeoBadge(i18n.core.label(rec.category), dossier, variant="neutral"))
+        badges_row.addWidget(NeoBadge(i18n.quests.text("COMPLETED"), dossier, variant="ink_white"))
         badges_row.addWidget(
             NeoBadge(
-                f"{format_xp(rec.xp_awarded, signed=True)} EARNED",
+                i18n.quests.template("earned", format_xp(rec.xp_awarded, signed=True)),
                 dossier,
                 variant="yellow",
                 padx=10,
@@ -614,8 +619,8 @@ class QuestDetailsScreen(BaseScreen):
         )
         dl.addLayout(badges_row)
 
-        t_lbl = QuestTitle(rec.title.upper(), dossier)
-        t_lbl.setFont(QtFonts.display_lg())
+        t_lbl = QuestTitle(rec.title, dossier)
+        t_lbl.setFont(QtFonts.content("display_lg"))
         t_lbl.setWordWrap(True)
         dl.addWidget(t_lbl)
 
@@ -631,12 +636,12 @@ class QuestDetailsScreen(BaseScreen):
             items=[
                 ("CREATED", format_editorial_date(rec.created_at)),
                 ("COMPLETED", format_editorial_date(rec.completed_at)),
-                ("PROGRESS", "100%"),
+                ("PROGRESS", i18n.quests.template("percent", 100)),
                 (
                     "SUBTASKS",
-                    f"{len(rec.subtasks)} / {len(rec.subtasks)} DONE"
+                    i18n.quests.template("done_count", len(rec.subtasks), len(rec.subtasks))
                     if rec.subtasks
-                    else "SINGLE STEP",
+                    else i18n.quests.text("SINGLE STEP"),
                 ),
             ],
             compact=self._compact_meta,
@@ -668,15 +673,15 @@ class QuestDetailsScreen(BaseScreen):
 
         hdr = QHBoxLayout()
         hdr.setContentsMargins(0, 0, 0, 0)
-        hdr.addWidget(NeoEyebrow("SUBTASKS CHECKLIST", st_card))
+        hdr.addWidget(NeoEyebrow(i18n.quests.text("SUBTASKS CHECKLIST"), st_card))
         hdr.addStretch(1)
         done_count = sum(1 for s in subtasks if s.is_completed)
         hint = QLabel(
-            "CLICK TO TOGGLE" if editable else f"{done_count} / {len(subtasks)} COMPLETED",
+            i18n.quests.text("CLICK TO TOGGLE") if editable else i18n.quests.template("done_count", done_count, len(subtasks)),
             st_card,
         )
-        hint.setFont(QtFonts.mono_sm())
-        hint.setProperty("role", "muted")
+        hint.setFont(QtFonts.content("mono_sm"))
+        ThemeManager.mute(hint)
         hdr.addWidget(hint)
         sl.addLayout(hdr)
         sl.addWidget(_InkRule(st_card))
@@ -737,14 +742,14 @@ class QuestDetailsScreen(BaseScreen):
 
         badges_row = NeoFlowLayout(h_spacing=8, v_spacing=6, margins=(0, 0, 0, 2))
         badges_row.addWidget(
-            NeoBadge(dq.difficulty, dossier, variant=difficulty_badge_variant(dq.difficulty))
+            NeoBadge(i18n.core.label(dq.difficulty), dossier, variant=difficulty_badge_variant(dq.difficulty))
         )
-        badges_row.addWidget(NeoBadge(dq.category, dossier, variant="neutral"))
-        badges_row.addWidget(NeoBadge("DAILY QUEST", dossier, variant="ink"))
-        badges_row.addWidget(NeoBadge(status_text, dossier, variant=status_variant))
+        badges_row.addWidget(NeoBadge(i18n.core.label(dq.category), dossier, variant="neutral"))
+        badges_row.addWidget(NeoBadge(i18n.quests.text("DAILY QUEST"), dossier, variant="ink"))
+        badges_row.addWidget(NeoBadge(i18n.quests.text(status_text), dossier, variant=status_variant))
         badges_row.addWidget(
             NeoBadge(
-                f"{format_xp(dq.xp_reward, signed=True)} / DAY",
+                i18n.quests.template("per_day", format_xp(dq.xp_reward, signed=True)),
                 dossier,
                 variant="yellow",
                 padx=10,
@@ -753,19 +758,19 @@ class QuestDetailsScreen(BaseScreen):
         )
         dl.addLayout(badges_row)
 
-        t_lbl = QuestTitle(dq.title.upper(), dossier)
-        t_lbl.setFont(QtFonts.display_lg())
+        t_lbl = QuestTitle(dq.title, dossier)
+        t_lbl.setFont(QtFonts.content("display_lg"))
         t_lbl.setWordWrap(True)
         dl.addWidget(t_lbl)
 
         has_desc = bool(dq.description and dq.description.strip())
         d_lbl = QLabel(
-            dq.description.strip() if has_desc else "No description provided for this daily quest.",
+            dq.description if has_desc else i18n.quests.text("No description provided for this daily quest."),
             dossier,
         )
         d_lbl.setFont(QtFonts.body_lg())
         if not has_desc:
-            d_lbl.setProperty("role", "muted")
+            ThemeManager.mute(d_lbl)
         d_lbl.setWordWrap(True)
         dl.addWidget(d_lbl)
 
@@ -773,10 +778,10 @@ class QuestDetailsScreen(BaseScreen):
             dossier,
             dl,
             items=[
-                ("QUEST ID", dq.id),
-                ("QUEST TYPE", "DAILY (RECURRING)"),
+                ("QUEST ID", i18n.quests.ltr(dq.id)),
+                ("QUEST TYPE", i18n.quests.text("DAILY (RECURRING)")),
                 ("CREATED", format_editorial_date(dq.created_at)),
-                ("TOTAL CHECK-INS", f"{len(completions)} DAYS"),
+                ("TOTAL CHECK-INS", i18n.quests.template("days", len(completions))),
             ],
             compact=self._compact_meta,
         )
@@ -786,19 +791,19 @@ class QuestDetailsScreen(BaseScreen):
         al = QVBoxLayout(actions_card)
         al.setContentsMargins(0, 0, 0, 0)
         al.setSpacing(12)
-        al.addWidget(NeoEyebrow("DAILY MISSION ACTIONS", actions_card), 0, Qt.AlignmentFlag.AlignLeft)
+        al.addWidget(NeoEyebrow(i18n.quests.text("DAILY MISSION ACTIONS"), actions_card), 0, Qt.AlignmentFlag.AlignLeading)
         al.addWidget(_InkRule(actions_card))
 
         if not dq.is_active:
-            helper = "This daily quest is currently deactivated. Reactivate it to complete or edit it."
+            helper = i18n.quests.text("This daily quest is currently deactivated. Reactivate it to complete or edit it.")
         elif done_today:
-            helper = "Completed for today! This daily quest will become available again tomorrow at local midnight."
+            helper = i18n.quests.text("Completed for today! This daily quest will become available again tomorrow at local midnight.")
         else:
-            helper = f"Available today — completing awards +{dq.xp_reward} XP and logs today's streak."
+            helper = i18n.quests.template("available", dq.xp_reward)
 
         h_lbl = QLabel(helper, actions_card)
         h_lbl.setFont(QtFonts.body_md())
-        h_lbl.setProperty("role", "muted")
+        ThemeManager.mute(h_lbl)
         h_lbl.setWordWrap(True)
         al.addWidget(h_lbl)
 
@@ -812,7 +817,7 @@ class QuestDetailsScreen(BaseScreen):
             btn_row.setSpacing(10)
 
         can_complete = dq.is_active and not done_today
-        complete_text = "COMPLETED TODAY" if done_today else "COMPLETE TODAY ->"
+        complete_text = i18n.quests.text("COMPLETED TODAY" if done_today else "COMPLETE TODAY ->")
         btn_row.addWidget(
             NeoButton(
                 complete_text,
@@ -828,7 +833,7 @@ class QuestDetailsScreen(BaseScreen):
         )
         btn_row.addWidget(
             NeoButton(
-                "EDIT QUEST",
+                i18n.quests.text("EDIT QUEST"),
                 actions_card,
                 command=lambda: self.app.navigate(
                     "quest_form",
@@ -849,7 +854,7 @@ class QuestDetailsScreen(BaseScreen):
         if dq.is_active:
             btn_row.addWidget(
                 NeoButton(
-                    "DEACTIVATE QUEST",
+                    i18n.quests.text("DEACTIVATE QUEST"),
                     actions_card,
                     command=lambda: self._deactivate_daily(dq.id, dq.title),
                     click_sound=None,
@@ -861,9 +866,10 @@ class QuestDetailsScreen(BaseScreen):
         else:
             btn_row.addWidget(
                 NeoButton(
-                    "REACTIVATE QUEST",
+                    i18n.quests.text("REACTIVATE QUEST"),
                     actions_card,
                     command=lambda: self._reactivate_daily(dq.id),
+                    click_sound=None,
                     variant="primary",
                     padx=14,
                     pady=9,
@@ -893,10 +899,10 @@ class QuestDetailsScreen(BaseScreen):
             cell = QVBoxLayout()
             cell.setContentsMargins(0, 0, 0, 0)
             cell.setSpacing(2)
-            l_lbl = QLabel(label, parent)
+            l_lbl = QLabel(i18n.quests.text(label), parent)
             l_lbl.setFont(QtFonts.label_eyebrow())
-            l_lbl.setProperty("role", "muted")
-            v_lbl = QLabel(value.upper(), parent)
+            ThemeManager.mute(l_lbl)
+            v_lbl = QLabel(value, parent)
             v_lbl.setFont(QtFonts.mono_md())
             v_lbl.setWordWrap(True)
             cell.addWidget(l_lbl)
@@ -936,28 +942,28 @@ class QuestDetailsScreen(BaseScreen):
             item = self.app.quest_service.archive_quest(quest_id)
             play_ui_sound("delete")
             self.app.refresh_shell_status()
-            self.app.show_toast(item.title, title="Quest archived")
+            self.app.show_toast(item.title, title=i18n.quests.text("Quest archived"))
             self.refresh()
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _unarchive_item(self, quest_id: str) -> None:
         try:
             item = self.app.quest_service.unarchive_quest(quest_id)
             self.app.refresh_shell_status()
-            self.app.show_toast(item.title, title="Quest restored")
+            play_ui_sound("click")
+            self.app.show_toast(item.title, title=i18n.quests.text("Quest restored"))
             self.refresh()
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _delete_normal(self, quest_id: str, title: str) -> None:
         confirmed = self.app.confirm_action(
-            f'Delete "{title}"?',
-            f"Permanently delete active quest '{title}'?\n\n"
-            "No history XP will be awarded.",
-            confirm_text="DELETE QUEST",
+            lambda: i18n.quests.template("delete_title", title),
+            lambda: i18n.quests.template("delete_body", title),
+            confirm_text=lambda: i18n.quests.text("DELETE QUEST"),
             variant="destructive",
-            eyebrow="DESTRUCTIVE ACTION",
+            eyebrow=lambda: i18n.quests.text("DESTRUCTIVE ACTION"),
         )
         if not confirmed:
             return
@@ -966,10 +972,10 @@ class QuestDetailsScreen(BaseScreen):
             self.quest_id = None
             play_ui_sound("delete")
             self.app.refresh_shell_status()
-            self.app.show_toast(title, title="Quest deleted")
+            self.app.show_toast(title, title=i18n.quests.text("Quest deleted"))
             self._go_back()
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _complete_daily(self, daily_quest_id: str) -> None:
         if self.app.complete_daily_quest_action(daily_quest_id):
@@ -977,12 +983,11 @@ class QuestDetailsScreen(BaseScreen):
 
     def _deactivate_daily(self, daily_quest_id: str, title: str) -> None:
         confirmed = self.app.confirm_action(
-            f'Deactivate "{title}"?',
-            f"Deactivate daily quest '{title}'?\n\n"
-            "Previous completion records and XP remain preserved.",
-            confirm_text="DEACTIVATE",
+            lambda: i18n.quests.template("pause_title", title),
+            lambda: i18n.quests.template("pause_body", title),
+            confirm_text=lambda: i18n.quests.text("DEACTIVATE"),
             variant="destructive",
-            eyebrow="DAILY HABIT STATUS",
+            eyebrow=lambda: i18n.quests.text("DAILY HABIT STATUS"),
         )
         if not confirmed:
             return
@@ -990,19 +995,20 @@ class QuestDetailsScreen(BaseScreen):
             self.app.quest_service.deactivate_daily_quest(daily_quest_id)
             play_ui_sound("delete")
             self.app.refresh_shell_status()
-            self.app.show_toast(title, title="Daily quest paused")
+            self.app.show_toast(title, title=i18n.quests.text("Daily quest paused"))
             self.refresh()
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _reactivate_daily(self, daily_quest_id: str) -> None:
         try:
             dq = self.app.quest_service.reactivate_daily_quest(daily_quest_id)
             self.app.refresh_shell_status()
-            self.app.show_toast(dq.title, title="Daily quest reactivated")
+            play_ui_sound("click")
+            self.app.show_toast(dq.title, title=i18n.quests.text("Daily quest reactivated"))
             self.refresh()
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _go_back(self) -> None:
         if self.return_to in ("dashboard", "timeline", "statistics"):

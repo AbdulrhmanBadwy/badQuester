@@ -1,5 +1,7 @@
 """Keyboard-contained in-window card shared by detail overlays."""
 
+from src.ui_qt.theme.style import ThemeStyle
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QCloseEvent, QColor, QKeySequence, QPainter, QPaintEvent, QShortcut
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
@@ -7,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QSizePolicy, QVBoxLayou
 from src.ui_qt.components.button import NeoButton
 from src.ui_qt.components.neo_card import NeoCard
 from src.ui_shared.tokens import BORDER_WIDTH, GUTTER_MD, INK
+from src.ui_shared import i18n
 
 
 class FocusOverlay(QWidget):
@@ -46,12 +49,12 @@ class CardDialog(FocusOverlay):
         self.header = QHBoxLayout()
         self.body.addLayout(self.header)
         self.close_button = NeoButton("[X]", variant="yellow_hover", padx=7, pady=4, command=self.reject)
-        self.close_button.setAccessibleName("Close")
+        self.close_button.setAccessibleName(i18n.core.SHELL['close'])
         self.header.addStretch()
         self.header.addWidget(self.close_button)
         divider = QWidget()
         divider.setFixedHeight(BORDER_WIDTH)
-        divider.setStyleSheet(f"background-color: {INK}")
+        ThemeStyle(divider, lambda c: f"background-color: {c.border}")
         self.body.addWidget(divider)
         self.actions = QHBoxLayout()
         self.initial_focus = self.close_button
@@ -78,7 +81,7 @@ class CardDialog(FocusOverlay):
         super().closeEvent(event)
 
     def paintEvent(self, event: QPaintEvent) -> None:
-        scrim = QColor(INK)
+        scrim = QColor(ThemePalette.colors().shadow)
         scrim.setAlphaF(0.5)
         with QPainter(self) as painter:
             painter.fillRect(self.rect(), scrim)

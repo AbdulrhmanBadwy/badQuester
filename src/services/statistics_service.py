@@ -11,6 +11,7 @@ from src.models.player import Player
 from src.models.quest import Quest, DIFFICULTY_XP, QUEST_CATEGORIES
 from src.services.achievement_service import AchievementService, AchievementSummary
 from src.services.progress_review import ProgressReview, build_review
+from src.services.monthly_archive_service import MonthlyArchiveSettings
 from src.services.quest_service import QuestServiceError
 from src.services.streak_service import StreakInfo, StreakService
 from src.services.xp_service import LevelProgress, XPService
@@ -52,6 +53,7 @@ class WeeklyXPPoint:
     xp: int
     is_current_week: bool
     is_peak: bool
+    iso_week: int = 0
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,7 @@ class StatisticsSummary:
     achievement_summary: AchievementSummary | None = None
     overdue_quests_count: int = 0
     due_soon_quests_count: int = 0
+    best_streak_end: date | None = None
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,8 @@ class DashboardSnapshot:
     active: tuple[Quest, ...]
     daily: tuple[DailyQuest, ...]
     checked_in: frozenset[str]
+    language: str = "en"
+    monthly: MonthlyArchiveSettings = field(default_factory=lambda: MonthlyArchiveSettings(True, None))
 
 
 class StatisticsService:
@@ -309,6 +314,7 @@ class StatisticsService:
                     xp=raw_values[idx],
                     is_current_week=(idx == 5),
                     is_peak=(idx == peak_idx),
+                    iso_week=iso_week,
                 )
             )
         return points, peak_xp
@@ -316,13 +322,19 @@ class StatisticsService:
     @staticmethod
     def calculate_best_streak_label(data: AppData) -> str:
         """Return 'MMM YYYY' for when the longest streak ended, or 'ALL-TIME' if empty."""
+        best_end = StatisticsService.calculate_best_streak_end(data)
+        return best_end.strftime("%b %Y").upper() if best_end else "ALL-TIME"
+
+    @staticmethod
+    def calculate_best_streak_end(data: AppData) -> date | None:
+        """Expose the same best-run endpoint without presentation formatting."""
         unique_dates = StreakService.collect_unique_completion_dates(
             quest_history=data.quest_history,
             daily_completions=data.daily_completions,
             active_quests=data.quests,
         )
         if not unique_dates:
-            return "ALL-TIME"
+            return None
 
         longest = 1
         best_end = unique_dates[0]
@@ -337,7 +349,7 @@ class StatisticsService:
                 current_run = 1
                 if longest == 1:
                     best_end = unique_dates[idx]
-        return best_end.strftime("%b %Y").upper()
+        return best_end
 
     @classmethod
     def calculate_summary_from_data(
@@ -400,7 +412,8 @@ class StatisticsService:
 
         weekly_activity, weekly_avg = cls.calculate_weekly_activity(data, today=ref_today)
         xp_history, xp_peak = cls.calculate_xp_history_6_weeks(data, today=ref_today)
-        best_streak_label = cls.calculate_best_streak_label(data)
+        best_streak_end = cls.calculate_best_streak_end(data)
+        best_streak_label = best_streak_end.strftime("%b %Y").upper() if best_streak_end else "ALL-TIME"
 
         return StatisticsSummary(
             review=build_review(data, ref_today, counts, xp_by_date, active_dates),
@@ -420,6 +433,7 @@ class StatisticsService:
             completion_rate=completion_rate,
             completions_last_30_days=completions_last_30_days,
             best_streak_label=best_streak_label,
+            best_streak_end=best_streak_end,
             weekly_activity=weekly_activity,
             weekly_activity_avg=weekly_avg,
             xp_history_6_weeks=xp_history,
@@ -449,6 +463,8 @@ class StatisticsService:
             tuple(q for q in data.quests if not q.is_archived),
             tuple(q for q in data.daily_quests if q.is_active),
             frozenset(r.daily_quest_id for r in data.daily_completions if r.completed_date == stamp),
+            data.settings.get("language", "en"),
+            MonthlyArchiveSettings.from_data(data),
         )
 
     def get_statistics_summary(

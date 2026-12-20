@@ -6,7 +6,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Callable
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QPainter, QPaintEvent
+from PySide6.QtGui import QHideEvent, QPainter, QPaintEvent, QShowEvent
 from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.ui_qt.theme.manager import ThemeManager
 from src.models import DIFFICULTY_XP, QUEST_CATEGORIES, DailyQuest, Quest, QuestHistoryRecord
 from src.services import QuestServiceError
 from src.ui_qt.components import (
@@ -31,6 +32,7 @@ from src.ui_qt.painting import draw_nav_icon, paint_neo_box
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.formatting import format_deadline_caption
+from src.ui_shared import i18n
 from src.ui_shared.layout import (
     ASYNC_CARD_BATCH_SIZE,
     INITIAL_SYNC_CARDS,
@@ -93,6 +95,7 @@ class QuestsScreen(BaseScreen):
         self._destroyed: bool = False
 
         self.rendered_cards: list[QuestCard] = []
+        self._rendered_search = ""
 
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
@@ -112,6 +115,28 @@ class QuestsScreen(BaseScreen):
 
         self.destroyed.connect(self._mark_destroyed)
         self._build_static_chrome()
+        self._language = i18n.language
+
+    def _translate_controls(self) -> None:
+        if self._language == i18n.language:
+            return
+        names = ("category_combo", "difficulty_combo", "sort_combo", "daily_status_combo")
+        selections = {name: getattr(self, name).currentData() for name in names}
+        search = self.search_edit.text()
+        self._search_timer.stop()
+        self._cancel_pending_card_batches()
+        self.scroll.clear_content()
+        self.rendered_cards.clear()
+        self._build_static_chrome()
+        self.search_edit.blockSignals(True)
+        self.search_edit.setText(search)
+        self.search_edit.blockSignals(False)
+        for name, value in selections.items():
+            combo = getattr(self, name)
+            combo.blockSignals(True)
+            combo.setCurrentIndex(combo.findData(value))
+            combo.blockSignals(False)
+        self._language = i18n.language
 
     def _mark_destroyed(self) -> None:
         self._destroyed = True
@@ -129,14 +154,11 @@ class QuestsScreen(BaseScreen):
 
         # 1. Stitch Header Banner
         self.header = NeoPageHeader(
-            eyebrow="QUEST DIRECTORY",
-            title_prefix="YOUR",
-            accent_word="QUESTS",
-            subtitle=(
-                "Manage active missions, recurring daily habits, completed history, "
-                "and archived quests in Grid or List view."
-            ),
-            cta_text="+ NEW QUEST",
+            eyebrow=i18n.quests.text("QUEST DIRECTORY"),
+            title_prefix=i18n.quests.text("YOUR"),
+            accent_word=i18n.quests.text("QUESTS"),
+            subtitle=i18n.quests.text("Manage active missions, recurring daily habits, completed history, and archived quests in Grid or List view."),
+            cta_text=i18n.quests.text("+ NEW QUEST"),
             cta_command=self._open_create_for_current_tab,
             parent=container,
         )
@@ -151,11 +173,11 @@ class QuestsScreen(BaseScreen):
 
         self.tabs = NeoTabs(
             [
-                ("all", "ALL (0)"),
-                ("normal", "ACTIVE (0)"),
-                ("daily", "DAILY (0)"),
-                ("history", "COMPLETED (0)"),
-                ("archived", "ARCHIVED (0)"),
+                ("all", i18n.quests.template("all_count", 0)),
+                ("normal", i18n.quests.template("active_count", 0)),
+                ("daily", i18n.quests.template("daily_count", 0)),
+                ("history", i18n.quests.template("completed_count", 0)),
+                ("archived", i18n.quests.template("archived_count", 0)),
             ],
             on_select=self._on_tab_selected,
             parent=self._controls_host,
@@ -171,8 +193,8 @@ class QuestsScreen(BaseScreen):
 
         self.view_tabs = NeoTabs(
             [
-                ("grid", "GRID", "grid"),
-                ("list", "LIST", "list"),
+                ("grid", i18n.quests.text("GRID"), "grid"),
+                ("list", i18n.quests.text("LIST"), "list"),
             ],
             on_select=self._on_view_mode_selected,
             parent=self._right_controls,
@@ -184,7 +206,7 @@ class QuestsScreen(BaseScreen):
 
         rc_l.addWidget(
             NeoButton(
-                "+ NORMAL",
+                i18n.quests.text("+ NORMAL"),
                 self._right_controls,
                 command=lambda: self.app.navigate(
                     "quest_form", mode="create", quest_type="Normal", return_to="quests"
@@ -196,7 +218,7 @@ class QuestsScreen(BaseScreen):
         )
         rc_l.addWidget(
             NeoButton(
-                "+ DAILY",
+                i18n.quests.text("+ DAILY"),
                 self._right_controls,
                 command=lambda: self.app.navigate(
                     "quest_form", mode="create", quest_type="Daily", return_to="quests"
@@ -217,35 +239,40 @@ class QuestsScreen(BaseScreen):
         self._filter_grid.setVerticalSpacing(10)
 
         self._search_box = self._make_filter_cell(self.filter_card, "SEARCH")
-        self.search_edit = NeoLineEdit("", self._search_box, placeholder="Search quests...")
+        self.search_edit = NeoLineEdit("", self._search_box, placeholder=i18n.quests.text("Search quests..."))
+        self.search_edit.setAccessibleName(i18n.quests.text("SEARCH"))
         self.search_edit.textChanged.connect(lambda _t: self._search_timer.start())
         self._search_box.layout().addWidget(self.search_edit)
 
         self._cat_box = self._make_filter_cell(self.filter_card, "CATEGORY")
-        self.category_combo = NeoComboBox(["All Categories", *QUEST_CATEGORIES], self._cat_box)
-        self.category_combo.currentTextChanged.connect(self._on_filter_combo_selected)
+        self.category_combo = NeoComboBox([], self._cat_box)
+        i18n.quests.combo_items(self.category_combo, ["All Categories", *QUEST_CATEGORIES])
+        self.category_combo.currentIndexChanged.connect(self._on_filter_combo_selected)
         self._cat_box.layout().addWidget(self.category_combo)
 
         self._diff_box = self._make_filter_cell(self.filter_card, "DIFFICULTY")
         self.difficulty_combo = NeoComboBox(
-            ["All Difficulties", *DIFFICULTY_XP.keys()],
+            [],
             self._diff_box,
         )
-        self.difficulty_combo.currentTextChanged.connect(self._on_filter_combo_selected)
+        i18n.quests.combo_items(self.difficulty_combo, ["All Difficulties", *DIFFICULTY_XP.keys()])
+        self.difficulty_combo.currentIndexChanged.connect(self._on_filter_combo_selected)
         self._diff_box.layout().addWidget(self.difficulty_combo)
 
         self._sort_box = self._make_filter_cell(self.filter_card, "SORT BY")
-        self.sort_combo = NeoComboBox(list(self.SORT_OPTIONS), self._sort_box)
-        self.sort_combo.currentTextChanged.connect(self._on_filter_combo_selected)
+        self.sort_combo = NeoComboBox([], self._sort_box)
+        i18n.quests.combo_items(self.sort_combo, self.SORT_OPTIONS)
+        self.sort_combo.currentIndexChanged.connect(self._on_filter_combo_selected)
         self._sort_box.layout().addWidget(self.sort_combo)
 
         self._daily_status_box = self._make_filter_cell(self.filter_card, "TODAY'S STATUS")
-        self.daily_status_combo = NeoComboBox(list(self.DAILY_STATUS_OPTIONS), self._daily_status_box)
-        self.daily_status_combo.currentTextChanged.connect(self._on_filter_combo_selected)
+        self.daily_status_combo = NeoComboBox([], self._daily_status_box)
+        i18n.quests.combo_items(self.daily_status_combo, self.DAILY_STATUS_OPTIONS)
+        self.daily_status_combo.currentIndexChanged.connect(self._on_filter_combo_selected)
         self._daily_status_box.layout().addWidget(self.daily_status_combo)
 
         self._reset_btn = NeoButton(
-            "RESET",
+            i18n.quests.text("RESET"),
             self.filter_card,
             command=self._reset_filters,
             variant="secondary",
@@ -276,7 +303,7 @@ class QuestsScreen(BaseScreen):
         bl = QVBoxLayout(box)
         bl.setContentsMargins(0, 0, 0, 0)
         bl.setSpacing(4)
-        lbl = QLabel(label_text, box)
+        lbl = QLabel(i18n.quests.text(label_text), box)
         lbl.setFont(QtFonts.label_eyebrow())
         bl.addWidget(lbl)
         return box
@@ -286,10 +313,12 @@ class QuestsScreen(BaseScreen):
     # ------------------------------------------------------------------
 
     def _on_search_debounced(self) -> None:
+        if self.app.current_screen_name != self.SCREEN_KEY or self._language != i18n.language:
+            return
         self._render_list()
         self.app.mark_screen_clean(self.SCREEN_KEY)
 
-    def _on_filter_combo_selected(self, _text: str) -> None:
+    def _on_filter_combo_selected(self, _index: int) -> None:
         play_ui_sound("click")
         self._render_list()
         self.app.mark_screen_clean(self.SCREEN_KEY)
@@ -328,13 +357,13 @@ class QuestsScreen(BaseScreen):
             self._controls_layout.takeAt(0)
 
         if self._compact_controls:
-            self._controls_layout.addWidget(self.tabs, 0, 0, Qt.AlignmentFlag.AlignLeft)
-            self._controls_layout.addWidget(self._right_controls, 1, 0, Qt.AlignmentFlag.AlignLeft)
+            self._controls_layout.addWidget(self.tabs, 0, 0, Qt.AlignmentFlag.AlignLeading)
+            self._controls_layout.addWidget(self._right_controls, 1, 0, Qt.AlignmentFlag.AlignLeading)
             self._controls_layout.setColumnStretch(0, 1)
             self._controls_layout.setColumnStretch(1, 0)
         else:
-            self._controls_layout.addWidget(self.tabs, 0, 0, Qt.AlignmentFlag.AlignLeft)
-            self._controls_layout.addWidget(self._right_controls, 0, 1, Qt.AlignmentFlag.AlignRight)
+            self._controls_layout.addWidget(self.tabs, 0, 0, Qt.AlignmentFlag.AlignLeading)
+            self._controls_layout.addWidget(self._right_controls, 0, 1, Qt.AlignmentFlag.AlignTrailing)
             self._controls_layout.setColumnStretch(0, 1)
             self._controls_layout.setColumnStretch(1, 0)
 
@@ -410,7 +439,9 @@ class QuestsScreen(BaseScreen):
                 return resolved
         return fallback
 
-    def cache_key(self, **context: object) -> tuple[object, ...]:
+    def cache_key(self, **context: object) -> tuple[object, ...] | None:
+        if self._language != i18n.language or self.search_edit.text() != self._rendered_search:
+            return None
         width = self.scroll.viewport_width()
         target_tab = self._resolve_tab_key(context.get("tab"), self.active_tab)
         cols = quests_grid_columns(width, self.view_mode)
@@ -422,13 +453,14 @@ class QuestsScreen(BaseScreen):
             quests_compact_filters(width),
             width < 660,
             self.search_edit.text(),
-            self.category_combo.currentText(),
-            self.difficulty_combo.currentText(),
-            self.daily_status_combo.currentText(),
-            self.sort_combo.currentText(),
+            self.category_combo.currentData(),
+            self.difficulty_combo.currentData(),
+            self.daily_status_combo.currentData(),
+            self.sort_combo.currentData(),
         )
 
     def on_show(self, **context: object) -> None:
+        self._translate_controls()
         resolved = self._resolve_tab_key(context.get("tab"), self.active_tab)
         if resolved != self.active_tab:
             self.active_tab = resolved
@@ -438,6 +470,7 @@ class QuestsScreen(BaseScreen):
         self.scroll.scroll_to_top()
 
     def refresh(self) -> None:
+        self._translate_controls()
         self._update_tab_counts()
         self._sync_filter_controls()
         self._render_list()
@@ -496,22 +529,22 @@ class QuestsScreen(BaseScreen):
         )
 
         all_count = normal_count + active_daily + history_count
-        self.tabs.update_label("all", f"ALL ({all_count})")
-        self.tabs.update_label("normal", f"ACTIVE ({normal_count})")
-        self.tabs.update_label("daily", f"DAILY ({active_daily})")
-        self.tabs.update_label("history", f"COMPLETED ({history_count})")
-        self.tabs.update_label("archived", f"ARCHIVED ({archived_count})")
+        self.tabs.update_label("all", i18n.quests.template("all_count", all_count))
+        self.tabs.update_label("normal", i18n.quests.template("active_count", normal_count))
+        self.tabs.update_label("daily", i18n.quests.template("daily_count", active_daily))
+        self.tabs.update_label("history", i18n.quests.template("completed_count", history_count))
+        self.tabs.update_label("archived", i18n.quests.template("archived_count", archived_count))
 
     # ------------------------------------------------------------------
     # Filtering & Sorting Helpers
     # ------------------------------------------------------------------
 
     def _selected_category(self) -> str | None:
-        val = self.category_combo.currentText()
+        val = self.category_combo.currentData()
         return None if val == "All Categories" else val
 
     def _selected_difficulty(self) -> str | None:
-        val = self.difficulty_combo.currentText()
+        val = self.difficulty_combo.currentData()
         return None if val == "All Difficulties" else val
 
     def _matches_search(self, title: str, description: str = "") -> bool:
@@ -521,7 +554,7 @@ class QuestsScreen(BaseScreen):
         return query in title.lower() or query in description.lower()
 
     def _sort_normal_quests(self, quests: list[Quest]) -> list[Quest]:
-        mode = self.sort_combo.currentText()
+        mode = self.sort_combo.currentData()
         if mode == "Difficulty":
             return sorted(
                 quests,
@@ -541,7 +574,7 @@ class QuestsScreen(BaseScreen):
         daily_quests: list[DailyQuest],
         completed_today_ids: set[str],
     ) -> list[DailyQuest]:
-        mode = self.sort_combo.currentText()
+        mode = self.sort_combo.currentData()
         if mode == "Difficulty":
             return sorted(
                 daily_quests,
@@ -580,6 +613,8 @@ class QuestsScreen(BaseScreen):
                 w.deleteLater()
 
     def _render_list(self) -> None:
+        self._search_timer.stop()
+        self._rendered_search = self.search_edit.text()
         self._cancel_pending_card_batches()
         self._clear_list_container()
 
@@ -633,6 +668,18 @@ class QuestsScreen(BaseScreen):
             )
             self._batch_timer.start()
 
+    def hideEvent(self, event: QHideEvent) -> None:
+        self._search_timer.stop()
+        self._batch_timer.stop()
+        super().hideEvent(event)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self.search_edit.text() != self._rendered_search:
+            self._search_timer.start()
+        if self._pending_batch_state is not None:
+            self._batch_timer.start()
+
     def _on_batch_tick(self) -> None:
         state = self._pending_batch_state
         if self._destroyed or state is None:
@@ -672,8 +719,8 @@ class QuestsScreen(BaseScreen):
         meta_str = due_caption if due_caption else QuestCard.created_meta(quest.created_at)
         if quest.subtasks:
             prog_pct = quest.progress_percentage
-            prog_lbl = f"{int(round(prog_pct))}% COMPLETE"
-            sub_str = f"{quest.completed_subtasks_count}/{quest.total_subtasks_count} SUBTASKS"
+            prog_lbl = i18n.quests.template("percent_complete", int(round(prog_pct)))
+            sub_str = i18n.quests.template("subtasks", quest.completed_subtasks_count, quest.total_subtasks_count)
             fill_col = ERROR_RED if urgency == "overdue" else PRIMARY_YELLOW
         elif quest.deadline is not None and not quest.is_archived:
             prog_pct = quest.timeline_elapsed_percentage(today_date) or 0.0
@@ -688,7 +735,7 @@ class QuestsScreen(BaseScreen):
 
         if quest.is_archived:
             actions = [
-                ("RESTORE", "primary", lambda q_id=qid: self._handle_unarchive(q_id), True),
+                ("RESTORE", "primary", lambda q_id=qid: self._handle_unarchive(q_id), True, None),
                 (
                     "OPEN ->",
                     "secondary",
@@ -777,7 +824,7 @@ class QuestsScreen(BaseScreen):
             prog_pct = 0.0
             prog_lbl = "DEACTIVATED"
             actions = [
-                ("REACTIVATE", "primary", lambda d_id=dq_id: self._handle_reactivate_daily(d_id), True),
+                ("REACTIVATE", "primary", lambda d_id=dq_id: self._handle_reactivate_daily(d_id), True, None),
                 (
                     "OPEN ->",
                     "secondary",
@@ -882,10 +929,10 @@ class QuestsScreen(BaseScreen):
 
     def _make_history_card(self, parent: QWidget, rec: QuestHistoryRecord) -> QuestCard:
         rid = rec.id
-        sub_str = f"{len(rec.subtasks)}/{len(rec.subtasks)} SUBTASKS" if rec.subtasks else ""
+        sub_str = i18n.quests.template("subtasks", len(rec.subtasks), len(rec.subtasks)) if rec.subtasks else ""
         if rec.is_archived:
             actions = [
-                ("RESTORE", "primary", lambda r_id=rid: self._handle_unarchive(r_id), True),
+                ("RESTORE", "primary", lambda r_id=rid: self._handle_unarchive(r_id), True, None),
                 (
                     "REVIEW ->",
                     "secondary",
@@ -979,7 +1026,7 @@ class QuestsScreen(BaseScreen):
             and (diff is None or rec.difficulty == diff)
             and self._matches_search(rec.title, rec.description)
         ]
-        sort_mode = self.sort_combo.currentText()
+        sort_mode = self.sort_combo.currentData()
         if sort_mode == "Difficulty":
             history_records.sort(key=lambda r: self.DIFFICULTY_RANK.get(r.difficulty, 9))
         elif sort_mode == "Deadline":
@@ -1049,7 +1096,7 @@ class QuestsScreen(BaseScreen):
         )
 
     def _render_daily_quests(self) -> None:
-        status_mode = self.daily_status_combo.currentText()
+        status_mode = self.daily_status_combo.currentData()
         all_daily = self.app.quest_service.get_daily_quests(
             include_inactive=False,
             category=self._selected_category(),
@@ -1107,9 +1154,9 @@ class QuestsScreen(BaseScreen):
             and (diff_filter is None or rec.difficulty == diff_filter)
             and self._matches_search(rec.title, rec.description)
         ]
-        if self.sort_combo.currentText() == "Difficulty":
+        if self.sort_combo.currentData() == "Difficulty":
             filtered.sort(key=lambda r: self.DIFFICULTY_RANK.get(r.difficulty, 9))
-        elif self.sort_combo.currentText() == "XP Reward":
+        elif self.sort_combo.currentData() == "XP Reward":
             filtered.sort(key=lambda r: -r.xp_awarded)
 
         if not filtered:
@@ -1194,20 +1241,20 @@ class QuestsScreen(BaseScreen):
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(8)
         cl.addWidget(_EmptyQuestIcon(card), 0, Qt.AlignmentFlag.AlignHCenter)
-        t = QLabel(headline.upper(), card)
+        t = QLabel(i18n.quests.text(headline), card)
         t.setAlignment(Qt.AlignmentFlag.AlignCenter)
         t.setWordWrap(True)
         t.setFont(QtFonts.headline_md())
         cl.addWidget(t)
-        d = QLabel(body, card)
+        d = QLabel(i18n.quests.text(body), card)
         d.setAlignment(Qt.AlignmentFlag.AlignCenter)
         d.setFont(QtFonts.body_md())
-        d.setProperty("role", "muted")
+        ThemeManager.mute(d)
         d.setWordWrap(True)
         cl.addWidget(d)
         cl.addSpacing(6)
         cl.addWidget(
-            NeoButton(cta_text, card, command=cta_cmd, variant="primary", shadow_offset=4),
+            NeoButton(i18n.quests.text(cta_text), card, command=cta_cmd, variant="primary", shadow_offset=4),
             0,
             Qt.AlignmentFlag.AlignHCenter,
         )
@@ -1223,12 +1270,11 @@ class QuestsScreen(BaseScreen):
 
     def _handle_delete_normal(self, quest_id: str, title: str) -> None:
         confirmed = self.app.confirm_action(
-            f'Delete "{title}"?',
-            f"Permanently delete active quest '{title}'?\n\n"
-            "No history XP will be awarded for deleted quests.",
-            confirm_text="DELETE QUEST",
+            lambda: i18n.quests.template("delete_title", title),
+            lambda: i18n.quests.template("delete_body", title),
+            confirm_text=lambda: i18n.quests.text("DELETE QUEST"),
             variant="destructive",
-            eyebrow="DESTRUCTIVE ACTION",
+            eyebrow=lambda: i18n.quests.text("DESTRUCTIVE ACTION"),
         )
         if not confirmed:
             return
@@ -1236,29 +1282,30 @@ class QuestsScreen(BaseScreen):
             self.app.quest_service.delete_quest(quest_id)
             play_ui_sound("delete")
             self.app.refresh_shell_status()
-            self.app.show_toast(title, title="Quest deleted")
+            self.app.show_toast(title, title=i18n.quests.text("Quest deleted"))
             self.refresh()
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _handle_archive(self, quest_or_record_id: str) -> None:
         try:
             item = self.app.quest_service.archive_quest(quest_or_record_id)
             play_ui_sound("delete")
             self.app.refresh_shell_status()
-            self.app.show_toast(item.title, title="Quest archived")
+            self.app.show_toast(item.title, title=i18n.quests.text("Quest archived"))
             self.refresh()
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _handle_unarchive(self, quest_or_record_id: str) -> None:
         try:
             item = self.app.quest_service.unarchive_quest(quest_or_record_id)
             self.app.refresh_shell_status()
-            self.app.show_toast(item.title, title="Quest restored")
+            play_ui_sound("click")
+            self.app.show_toast(item.title, title=i18n.quests.text("Quest restored"))
             self.refresh()
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _handle_complete_daily(self, daily_quest_id: str) -> None:
         if self.app.complete_daily_quest_action(daily_quest_id):
@@ -1266,12 +1313,11 @@ class QuestsScreen(BaseScreen):
 
     def _handle_deactivate_daily(self, daily_quest_id: str, title: str) -> None:
         confirmed = self.app.confirm_action(
-            f'Deactivate "{title}"?',
-            f"Deactivate daily quest '{title}'?\n\n"
-            "Previous completion records, streaks, and XP remain preserved.",
-            confirm_text="DEACTIVATE",
+            lambda: i18n.quests.template("pause_title", title),
+            lambda: i18n.quests.template("pause_body", title),
+            confirm_text=lambda: i18n.quests.text("DEACTIVATE"),
             variant="destructive",
-            eyebrow="DAILY HABIT STATUS",
+            eyebrow=lambda: i18n.quests.text("DAILY HABIT STATUS"),
         )
         if not confirmed:
             return
@@ -1279,28 +1325,28 @@ class QuestsScreen(BaseScreen):
             self.app.quest_service.deactivate_daily_quest(daily_quest_id)
             play_ui_sound("delete")
             self.app.refresh_shell_status()
-            self.app.show_toast(title, title="Daily quest paused")
+            self.app.show_toast(title, title=i18n.quests.text("Daily quest paused"))
             self.refresh()
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _handle_reactivate_daily(self, daily_quest_id: str) -> None:
         try:
             dq = self.app.quest_service.reactivate_daily_quest(daily_quest_id)
             self.app.refresh_shell_status()
-            self.app.show_toast(dq.title, title="Daily quest reactivated")
+            play_ui_sound("click")
+            self.app.show_toast(dq.title, title=i18n.quests.text("Daily quest reactivated"))
             self.refresh()
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _handle_hide_history(self, record_id: str, title: str) -> None:
         confirmed = self.app.confirm_action(
-            "Hide Completed Quest?",
-            f"Hide '{title}' from visible Completed History?\n\n"
-            "Your earned XP, level, streak, and statistics remain 100% preserved.",
-            confirm_text="HIDE RECORD",
+            lambda: i18n.quests.text("Hide Completed Quest?"),
+            lambda: i18n.quests.template("hide_body", title),
+            confirm_text=lambda: i18n.quests.text("HIDE RECORD"),
             variant="primary",
-            eyebrow="HISTORY VISIBILITY",
+            eyebrow=lambda: i18n.quests.text("HISTORY VISIBILITY"),
         )
         if not confirmed:
             return
@@ -1308,9 +1354,9 @@ class QuestsScreen(BaseScreen):
             self.app.quest_service.hide_history_record(record_id)
             play_ui_sound("delete")
             self.app.show_toast(
-                f"{title} · Your XP is unchanged.", title="Hidden from history",
+                i18n.quests.template("hidden", title), title=i18n.quests.text("Hidden from history"),
                 kind="success",
             )
             self.refresh()
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")

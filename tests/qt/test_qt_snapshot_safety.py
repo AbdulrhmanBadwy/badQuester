@@ -39,7 +39,10 @@ class TestQtSnapshotSafety(QtAppTestCase):
             self.assertEqual(other.get_quest(q.id).description, "External")
             if conflict:
                 self.assertEqual(self.app.current_screen_name, "quest_form")
-                self.assertIn("title changed", form.error_label.text())
+                self.assertIn("تغيّر عنوان المهمة في مكان آخر.", form.error_label.text())
+                self.assertIn("ما زالت مسودتك هنا", form.error_label.text())
+                self.assertIn("أعد فتح المهمة", form.error_label.text())
+                self.assertNotIn("أدخل عنوانًا غير فارغ", form.error_label.text())
                 self.assertEqual(form.title_edit.text(), "Draft")
                 self.assertEqual(other.get_quest(q.id).title, "Remote")
             else:

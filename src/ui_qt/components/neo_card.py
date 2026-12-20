@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent
 from PySide6.QtGui import QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import QFrame, QWidget
@@ -23,11 +24,15 @@ class NeoCard(QFrame):
         shadow_offset: int = CARD_SHADOW_OFFSET,
         border_width: int = BORDER_WIDTH,
         border_color: str = INK,
+        dark_bg: str | None = None,
+        dark_border: str | None = None,
     ) -> None:
         super().__init__(parent)
         self._graph_grid = graph_grid
-        self._surface_bg = QColor(bg)
-        self._border_color = QColor(border_color)
+        self._dark_bg = dark_bg
+        self._dark_border = dark_border
+        self._surface_bg = bg
+        self._border_color = None if border_color == INK else border_color
         self._shadow_offset = max(0, int(shadow_offset))
         self._border_width = max(0, int(border_width))
 
@@ -47,9 +52,9 @@ class NeoCard(QFrame):
         bw = self._border_width
         off = self._shadow_offset
         self.setContentsMargins(
-            bw + self._pad_x,
+            bw + self._pad_x + (off if self.isRightToLeft() else 0),
             bw + self._pad_y,
-            bw + self._pad_x + off,
+            bw + self._pad_x + (0 if self.isRightToLeft() else off),
             bw + self._pad_y + off,
         )
 
@@ -63,11 +68,13 @@ class NeoCard(QFrame):
 
     @property
     def surface_bg(self) -> str:
-        return self._surface_bg.name().upper()
+        if self._dark_bg and ThemePalette.mode() == "dark":
+            return self._dark_bg
+        return ThemePalette.surface(self._surface_bg).upper()
 
     def set_surface_bg(self, color: str) -> None:
         """Update the card's inner fill color and repaint."""
-        self._surface_bg = QColor(color)
+        self._surface_bg = color
         self.update()
 
     def set_shadow_offset(self, offset: int) -> None:
@@ -77,7 +84,7 @@ class NeoCard(QFrame):
 
     def event(self, ev: QEvent) -> bool:
         handled = super().event(ev)
-        if ev.type() in (QEvent.Type.Polish, QEvent.Type.StyleChange):
+        if ev.type() in (QEvent.Type.Polish, QEvent.Type.StyleChange, QEvent.Type.LayoutDirectionChange):
             self._sync_margins()
         return handled
 
@@ -87,13 +94,13 @@ class NeoCard(QFrame):
         inner = paint_neo_box(
             painter,
             self.rect(),
-            self._surface_bg,
+            QColor(self.surface_bg),
             shadow=self._shadow_offset,
             border_width=self._border_width,
-            border_color=self._border_color,
+            border_color=(self._dark_border or self._border_color) if ThemePalette.mode() == "dark" else self._border_color,
         )
         if self._graph_grid:
-            grid = QColor(INK)
+            grid = QColor(ThemePalette.colors().border)
             grid.setAlpha(15)
             for x in range(inner.left() + 24, inner.right(), 24):
                 painter.fillRect(x, inner.top(), 1, inner.height(), grid)

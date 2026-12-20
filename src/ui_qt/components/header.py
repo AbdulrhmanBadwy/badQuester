@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Callable
 
+from src.ui_shared.palette import ThemePalette
+from src.ui_qt.theme.manager import ThemeManager
 from PySide6.QtCore import QEvent, QRect, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
@@ -11,6 +13,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWi
 from src.ui_qt.painting.neo import paint_neo_box
 from src.ui_qt.theme.fonts import QtFonts
 from src.ui_shared.formatting import format_header_dateline, greeting_for_time, player_initials
+from src.ui_shared import i18n
 from src.ui_shared.layout import show_header_online_badge
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
@@ -34,7 +37,7 @@ class _OnlineStatusBadge(QWidget):
         super().__init__(parent)
         self._bg = SECONDARY_BG
         self._dot_color = SUCCESS_GREEN
-        self._text = "SYSTEM ONLINE"
+        self._text = i18n.core.SHELL['system_online']
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10 + BORDER_WIDTH, 7 + BORDER_WIDTH, 10 + BORDER_WIDTH, 7 + BORDER_WIDTH)
@@ -42,26 +45,31 @@ class _OnlineStatusBadge(QWidget):
 
         self._dot = QWidget(self)
         self._dot.setFixedSize(9, 9)
-        self._dot.setStyleSheet(f"background-color: {SUCCESS_GREEN}; border: 1px solid {INK};")
+        ThemeManager.instance().changed.connect(self._sync_dot)
+        self._sync_dot()
         layout.addWidget(self._dot)
 
         self.label = QLabel(self._text, self)
-        self.label.setFont(QtFonts.mono_sm())
+        self.label.setFont(QtFonts.content("mono_sm"))
         layout.addWidget(self.label)
 
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    def _sync_dot(self) -> None:
+        color = ThemePalette.surface(self._dot_color)
+        self._dot.setStyleSheet(f"background: {color}; border: 1px solid {ThemePalette.colors().border};")
 
     def set_status(self, *, streak_at_risk: bool, current_streak: int) -> None:
         if streak_at_risk:
             self._bg = ERROR_BG
             self._dot_color = ERROR_RED
-            self._text = f"STREAK AT RISK ({current_streak}D)"
+            self._text = i18n.core.SHELL['streak_risk'].format(days=i18n.core.number(current_streak))
         else:
             self._bg = SECONDARY_BG
             self._dot_color = SUCCESS_GREEN
-            self._text = "SYSTEM ONLINE"
+            self._text = i18n.core.SHELL['system_online']
         self.label.setText(self._text)
-        self._dot.setStyleSheet(f"background-color: {self._dot_color}; border: 1px solid {INK};")
+        self._sync_dot()
         self.updateGeometry()
         self.update()
 
@@ -90,15 +98,15 @@ class _ProfileChip(QWidget):
         off = CONTROL_SHADOW_OFFSET
         layout = QHBoxLayout(self)
         layout.setContentsMargins(
-            10 + BORDER_WIDTH,
-            5 + BORDER_WIDTH,
             10 + BORDER_WIDTH + off,
+            5 + BORDER_WIDTH,
+            10 + BORDER_WIDTH,
             5 + BORDER_WIDTH + off,
         )
         layout.setSpacing(8)
 
-        self.avatar_label = QLabel("PL", self)
-        self.avatar_label.setFont(QtFonts.mono_sm())
+        self.avatar_label = QLabel(i18n.core.SHELL['monogram'], self)
+        self.avatar_label.setFont(QtFonts.content("mono_sm"))
         self.avatar_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.avatar_label.setFixedSize(32, 32)
         self.avatar_label.setStyleSheet(f"background-color: {INK}; color: {PRIMARY_YELLOW};")
@@ -108,20 +116,22 @@ class _ProfileChip(QWidget):
         text_col.setContentsMargins(0, 0, 2, 0)
         text_col.setSpacing(0)
 
-        self.name_label = QLabel("Player", self)
-        self.name_label.setFont(QtFonts.label_md())
+        self.name_label = QLabel(i18n.core.SHELL['player'], self)
+        self.name_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.name_label.setFont(QtFonts.content("label_md"))
         text_col.addWidget(self.name_label)
 
-        self.level_label = QLabel("LVL 1", self)
-        self.level_label.setFont(QtFonts.mono_sm())
+        self.level_label = QLabel(i18n.core.SHELL['operator_level'].format(level=i18n.core.number(1)), self)
+        self.level_label.setFont(QtFonts.content("mono_sm"))
         text_col.addWidget(self.level_label)
 
         layout.addLayout(text_col)
+        ThemeManager.instance().changed.connect(self._sync_text_colors)
 
     def update_profile(self, *, name: str, level: int) -> None:
         self.avatar_label.setText(player_initials(name))
         self.name_label.setText(name)
-        self.level_label.setText(f"LVL {level}")
+        self.level_label.setText(i18n.core.SHELL['operator_level'].format(level=i18n.core.number(level)))
         self.updateGeometry()
         self.update()
 
@@ -138,7 +148,7 @@ class _ProfileChip(QWidget):
         super().leaveEvent(event)
 
     def _sync_text_colors(self) -> None:
-        fg = ON_PRIMARY_YELLOW if self._hovered else INK
+        fg = ON_PRIMARY_YELLOW if self._hovered else ThemePalette.colors().ink
         self.name_label.setStyleSheet(f"color: {fg}; background: transparent;")
         self.level_label.setStyleSheet(f"color: {fg}; background: transparent;")
 
@@ -183,11 +193,12 @@ class TopHeader(QWidget):
         left.setSpacing(2)
 
         self.dateline_label = QLabel(format_header_dateline(), self)
-        self.dateline_label.setFont(QtFonts.mono_sm())
+        self.dateline_label.setFont(QtFonts.content("mono_sm"))
         left.addWidget(self.dateline_label)
 
-        self.greeting_label = QLabel("GOOD DAY, PLAYER", self)
-        self.greeting_label.setFont(QtFonts.headline_sm())
+        self.greeting_label = QLabel(greeting_for_time(i18n.core.SHELL['player']), self)
+        self.greeting_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.greeting_label.setFont(QtFonts.content("headline_sm"))
         left.addWidget(self.greeting_label)
 
         layout.addLayout(left, 1)
@@ -234,9 +245,9 @@ class TopHeader(QWidget):
         del event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        painter.fillRect(self.rect(), QColor(CARD_BG))
+        painter.fillRect(self.rect(), QColor(ThemePalette.colors().card))
         painter.fillRect(
             QRect(0, self.height() - BORDER_WIDTH, self.width(), BORDER_WIDTH),
-            QColor(INK),
+            QColor(ThemePalette.colors().border),
         )
         painter.end()

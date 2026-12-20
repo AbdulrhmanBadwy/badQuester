@@ -6,6 +6,10 @@ from html import escape
 import re
 from typing import Callable
 
+from src.ui_qt.theme.style import ThemeStyle
+from src.ui_shared.palette import ThemePalette
+from src.ui_qt.theme.manager import ThemeManager
+from src.ui_shared.palette import DARK, ThemePalette
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
@@ -16,6 +20,7 @@ from src.ui_qt.components.flow_layout import NeoFlowLayout
 from src.ui_qt.components.neo_card import NeoCard
 from src.ui_qt.components.progress import NeoProgressBar
 from src.ui_qt.painting import paint_neo_box
+from src.ui_qt.painting.text import draw_text, text_height
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.formatting import (
     difficulty_badge_variant,
@@ -23,6 +28,7 @@ from src.ui_shared.formatting import (
     format_xp,
 )
 from src.ui_shared.sound import play_ui_sound
+from src.ui_shared import i18n
 from src.ui_shared.tokens import (
     BADGE_STYLES,
     BORDER_WIDTH,
@@ -58,8 +64,9 @@ class _BadgeStrip(QWidget):
         self._badge_metrics_cache: tuple[list[tuple[str, str, int]], int, int, int] | None = None
         self._hfw_cache: dict[int, int] = {}
         super().__init__(parent)
-        self._badges: list[tuple[str, str]] = [(t.upper(), v) for t, v in badges]
-        self.setFont(QtFonts.mono_sm())
+        self._badges: list[tuple[str, str]] = [(i18n.quests.text(t), v) for t, v in badges]
+        self.setAccessibleName(" · ".join(t for t, _v in self._badges))
+        self.setFont(QtFonts.content("mono_sm"))
         self._badge_metrics()
         sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         sp.setHeightForWidth(True)
@@ -67,7 +74,8 @@ class _BadgeStrip(QWidget):
 
     def _compute_badge_metrics(self) -> tuple[list[tuple[str, str, int]], int, int, int]:
         fm = QFontMetrics(self.font())
-        row_h = max(20, fm.height() + 2 * self.PAD_Y + 2 * BORDER_WIDTH)
+        ink_h = max((text_height(self.font(), text) for text, _ in self._badges), default=fm.height())
+        row_h = max(20, ink_h + 2 * self.PAD_Y + 2 * BORDER_WIDTH)
         items: list[tuple[str, str, int]] = []
         total_w = 0
         widest_w = 20
@@ -97,10 +105,11 @@ class _BadgeStrip(QWidget):
         return self._badge_metrics_cache
 
     def set_badges(self, badges: list[tuple[str, str]]) -> None:
-        normalized = [(text.upper(), variant) for text, variant in badges]
+        normalized = [(i18n.quests.text(text), variant) for text, variant in badges]
         if normalized == self._badges:
             return
         self._badges = normalized
+        self.setAccessibleName(" · ".join(t for t, _v in normalized))
         self._invalidate_badge_metrics()
         self.updateGeometry()
         self.update()
@@ -158,11 +167,11 @@ class _BadgeStrip(QWidget):
             if x > 0 and x + bw > max_w:
                 x = 0
                 y += row_h + self.ROW_GAP
-            bg, fg = BADGE_STYLES.get(variant, BADGE_STYLES["neutral"])
-            rect = QRect(x, y, bw, row_h)
-            inner = paint_neo_box(painter, rect, bg, shadow=0, border_width=BORDER_WIDTH)
+            bg, fg = ThemePalette.badge(variant)
+            rect = QRect(max_w - x - bw if self.isRightToLeft() else x, y, bw, row_h)
+            inner = paint_neo_box(painter, rect, QColor(bg), shadow=0, border_width=BORDER_WIDTH)
             painter.setPen(QColor(fg))
-            painter.drawText(inner, Qt.AlignmentFlag.AlignCenter, text)
+            draw_text(painter, inner, Qt.AlignmentFlag.AlignCenter, text)
             x += bw + self.GAP
 
         painter.end()
@@ -179,19 +188,20 @@ class _ProgressMetaRow(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._left = left_text.upper()
-        self._right = right_text.upper()
-        self._right_color = QColor(ERROR_RED if right_urgent else MUTED_INK)
-        self.setFont(QtFonts.mono_sm())
+        self._left = i18n.quests.text(left_text)
+        self._right = right_text
+        self.setAccessibleName(" · ".join(t for t in (self._left, self._right) if t))
+        self._right_urgent = right_urgent
+        self.setFont(QtFonts.content("mono_sm"))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self) -> QSize:  # noqa: N802
         fm = QFontMetrics(self.font())
-        return QSize(120, fm.height() + 2)
+        return QSize(120, max(text_height(self.font(), self._left), text_height(self.font(), self._right), fm.height()) + 2)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         fm = QFontMetrics(self.font())
-        return QSize(60, fm.height() + 2)
+        return QSize(60, self.sizeHint().height())
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
@@ -200,21 +210,22 @@ class _ProgressMetaRow(QWidget):
         fm = QFontMetrics(self.font())
         rect = self.rect()
         gap = 8
-        right_w = fm.horizontalAdvance(self._right) if self._right else 0
+        right_w = min(fm.horizontalAdvance(self._right), rect.width() // 2) if self._right else 0
         left_max = max(0, rect.width() - (right_w + gap if self._right else 0))
 
         if self._left and left_max > 12:
             left_txt = fm.elidedText(self._left, Qt.TextElideMode.ElideRight, left_max)
-            painter.setPen(QColor(INK))
-            painter.drawText(
-                QRect(rect.x(), rect.y(), left_max, rect.height()),
-                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            painter.setPen(QColor(ThemePalette.colors().ink))
+            draw_text(painter,
+                QRect(rect.right() - left_max + 1 if self.isRightToLeft() else rect.x(), rect.y(), left_max, rect.height()),
+                Qt.AlignmentFlag.AlignVCenter | (Qt.AlignmentFlag.AlignRight if self.isRightToLeft() else Qt.AlignmentFlag.AlignLeft),
                 left_txt,
             )
         if self._right:
-            right_txt = fm.elidedText(self._right, Qt.TextElideMode.ElideRight, rect.width())
-            painter.setPen(self._right_color)
-            painter.drawText(rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, right_txt)
+            right_txt = fm.elidedText(self._right, Qt.TextElideMode.ElideRight, right_w)
+            colors = ThemePalette.colors()
+            painter.setPen(QColor(colors.red if self._right_urgent else colors.muted))
+            draw_text(painter, rect, Qt.AlignmentFlag.AlignVCenter | (Qt.AlignmentFlag.AlignLeft if self.isRightToLeft() else Qt.AlignmentFlag.AlignRight), right_txt)
         painter.end()
 
 
@@ -227,7 +238,7 @@ class _InkRule(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(INK))
+        painter.fillRect(self.rect(), QColor(ThemePalette.colors().ink))
         painter.end()
 
 
@@ -264,7 +275,7 @@ class ClickableTitle(QuestTitle):
     ) -> None:
         super().__init__(text, parent)
         self._on_open = on_open
-        self.setFont(QtFonts.headline_sm())
+        self.setFont(QtFonts.content("headline_sm"))
         self.setWordWrap(True)
         if on_open is not None:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -318,7 +329,9 @@ class QuestCard(NeoCard):
             surface_bg = CARD_BG
 
         pad = (16, 12) if layout_mode == "list" else 16
-        super().__init__(parent, bg=surface_bg, padding=pad)
+        super().__init__(parent, bg=surface_bg, padding=pad,
+                         dark_bg=DARK.card if surface_bg == ERROR_BG else None,
+                         dark_border=DARK.red if surface_bg == ERROR_BG else None)
         self._white_accents = surface_bg in (SUCCESS_BG, ERROR_BG)
         self._on_open = on_open
         self.action_buttons: list[NeoButton] = []
@@ -418,7 +431,7 @@ class QuestCard(NeoCard):
                 desc_copy = desc_copy[:127] + "..."
             desc_lbl = QLabel(desc_copy, self)
             desc_lbl.setFont(QtFonts.body_md())
-            desc_lbl.setProperty("role", "muted")
+            ThemeManager.mute(desc_lbl)
             desc_lbl.setWordWrap(True)
             root.addWidget(desc_lbl)
 
@@ -430,7 +443,7 @@ class QuestCard(NeoCard):
                 progress_label
                 if progress_label
                 else (
-                    f"PROGRESS: {int(round(progress_percentage))}%"
+                    i18n.quests.template("card_progress", int(round(progress_percentage)))
                     if progress_percentage is not None
                     else ""
                 )
@@ -463,10 +476,10 @@ class QuestCard(NeoCard):
         status_row = QHBoxLayout()
         status_row.setContentsMargins(0, 2, 0, 0)
         status_row.setSpacing(8)
-        status_row.addWidget(NeoBadge(status_label, self, variant=status_variant))
+        status_row.addWidget(NeoBadge(i18n.quests.text(status_label), self, variant=status_variant))
         if subtask_summary:
             sub_lbl = QLabel(subtask_summary.upper(), self)
-            sub_lbl.setFont(QtFonts.mono_sm())
+            sub_lbl.setFont(QtFonts.content("mono_sm"))
             sub_lbl.setWordWrap(True)
             status_row.addWidget(sub_lbl, 1)
         else:
@@ -490,7 +503,7 @@ class QuestCard(NeoCard):
     ) -> NeoButton:
         text, variant, callback, enabled = action[:4]
         btn = NeoButton(
-            text,
+            i18n.quests.text(text),
             self,
             command=callback,
             click_sound=action[4] if len(action) == 5 else "click",
@@ -501,6 +514,8 @@ class QuestCard(NeoCard):
             enabled=enabled,
         )
         self.action_buttons.append(btn)
+        btn.setObjectName("quest_action_" + text.lower().replace(" ->", "").replace(" ", "_"))
+        btn.setAccessibleName(i18n.quests.text(text))
         return btn
 
     def _build_list_layout(
@@ -561,12 +576,12 @@ class QuestCard(NeoCard):
             meta_parts.append(meta_text.upper())
         if meta_parts:
             meta_lbl = QLabel(" · ".join(meta_parts), self)
-            meta_lbl.setFont(QtFonts.mono_sm())
+            meta_lbl.setFont(QtFonts.content("mono_sm"))
             meta_lbl.setWordWrap(True)
             if meta_urgent:
-                meta_lbl.setStyleSheet(f"color: {ERROR_RED}; background: transparent;")
+                ThemeStyle(meta_lbl, lambda c: f"color: {c.red}; background: transparent;")
             else:
-                meta_lbl.setProperty("role", "muted")
+                ThemeManager.mute(meta_lbl)
             root.addWidget(meta_lbl)
 
         # Optional Row 3: Slim progress bar
@@ -600,9 +615,9 @@ class QuestCard(NeoCard):
     @staticmethod
     def created_meta(created_at: str) -> str:
         """Format creation date metadata for card footer."""
-        return f"CREATED {format_editorial_date(created_at)}"
+        return i18n.quests.template("created", format_editorial_date(created_at))
 
     @staticmethod
     def completed_meta(completed_at: str) -> str:
         """Format completion date metadata for card footer."""
-        return f"DONE {format_editorial_date(completed_at)}"
+        return i18n.quests.template("completed", format_editorial_date(completed_at))

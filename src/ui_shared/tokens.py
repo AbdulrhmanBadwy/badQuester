@@ -82,3 +82,5 @@ BADGE_STYLES: dict[str, tuple[str, str]] = {
     "ink": (INK, PRIMARY_YELLOW),
     "ink_white": (INK, ON_INK),
 }
+
+DARK_BG: str = "#121216"

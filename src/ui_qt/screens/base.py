@@ -63,8 +63,12 @@ class BaseScreen(QWidget):
     def refresh(self) -> None:
         """Rebuild or update screen content from services."""
 
+    def retranslate(self) -> None:
+        """Rebuild localized content while keeping screen state and drafts."""
+        self.refresh()
+
     def apply_theme(self, mode: str) -> None:
-        """Respond to live Cream / Paper theme changes."""
+        """Respond to live Light / Dark theme changes."""
         del mode
         self.update()
         self.scroll.viewport().update()

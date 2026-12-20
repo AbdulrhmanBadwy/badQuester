@@ -1,4 +1,4 @@
-"""Pure responsive layout breakpoints and card streaming constants shared by Tk and Qt."""
+"""Pure responsive layout breakpoints and card streaming constants."""
 
 from __future__ import annotations
 

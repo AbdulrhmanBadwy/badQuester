@@ -1,7 +1,18 @@
-#define AppName "badQuester"
+﻿#define AppName "المتخاذل"
 #define AppGuid "{76E829A2-6FB4-4B3C-B8E7-B512D7D1E6C0}"
 #ifndef AppVersion
   #define AppVersion "3.3.0"
+#endif
+#ifndef BundleDir
+  #define BundleDir "..\dist\badQuester"
+#endif
+#ifdef IncludeLocalPalestine
+  #if GetEnv("CI") != "" || GetEnv("GITHUB_ACTIONS") != ""
+    #error Private Palestine font bundles are never permitted in CI.
+  #endif
+  #if !FileExists(SourcePath + "..\assets\fonts\Palestine-Regular.otf")
+    #error Private build requires assets/fonts/Palestine-Regular.otf.
+  #endif
 #endif
 
 [Setup]
@@ -11,13 +22,13 @@ AppVersion={#AppVersion}
 AppPublisher=AbdulrhmanBadwy
 VersionInfoVersion={#AppVersion}.0
 DefaultDirName={localappdata}\Programs\badQuester
-DefaultGroupName=badQuester
+DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
 CloseApplications=force
-CloseApplicationsFilter=*.exe
+CloseApplicationsFilter=badQuester.exe
 AppMutex=AbdulrhmanBadwy.badQuester.Mutex
 RestartApplications=no
 PrivilegesRequired=lowest
@@ -31,26 +42,35 @@ WizardSmallImageFile=generated\small-100.bmp,generated\small-125.bmp,generated\s
 WizardImageStretch=no
 ArchitecturesInstallIn64BitMode=x64compatible
 
-[Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
+[Languages]
+Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
 
-[InstallDelete]
-; Clean stale runtime DLLs from older onedir builds (user data lives safely in %APPDATA%\badQuester)
-Type: filesandordirs; Name: "{app}\_internal"
+[Tasks]
+Name: "desktopicon"; Description: "إنشاء اختصار على سطح المكتب"; GroupDescription: "اختصارات إضافية:"; Flags: unchecked
 
 [Files]
-Source: "..\dist\badQuester\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Only the three bundled Stitch faces are included in public packages.
+Source: "{#BundleDir}\*"; DestDir: "{app}"; Excludes: "Palestine-Regular.otf,*.otf,*.ttc,*.woff,*.woff2"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifdef IncludeLocalPalestine
+; Explicit private opt-in: only this author-supplied source, never system fonts.
+Source: "..\assets\fonts\Palestine-Regular.otf"; DestDir: "{app}\_internal\assets\fonts"; Flags: ignoreversion
+#endif
 
 [Icons]
-Name: "{autoprograms}\badQuester"; Filename: "{app}\badQuester.exe"; AppUserModelID: "AbdulrhmanBadwy.badQuester"
-Name: "{autodesktop}\badQuester"; Filename: "{app}\badQuester.exe"; Tasks: desktopicon; AppUserModelID: "AbdulrhmanBadwy.badQuester"
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\badQuester.exe"; AppUserModelID: "AbdulrhmanBadwy.badQuester"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\badQuester.exe"; Tasks: desktopicon; AppUserModelID: "AbdulrhmanBadwy.badQuester"
 
 [Messages]
-WelcomeLabel1=INSTALL badQuester
-WelcomeLabel2=Your personal quest command center.%n%nQuests, XP, streaks and achievements are stored locally in %%APPDATA%%\badQuester.
-FinishedHeadingLabel=MISSION READY
+SetupWindowTitle=تثبيت المتخاذل
+UninstallAppFullTitle=إزالة المتخاذل
+WelcomeLabel1=تثبيت المتخاذل
+WelcomeLabel2=مركز مهامك الشخصي.%n%nتُحفظ مهامك وخبراتك وسلاسل إنجازك محليًا في %%APPDATA%%\badQuester.
+FinishedHeadingLabel=المتخاذل جاهز
+FinishedLabel=اكتمل تثبيت المتخاذل. يمكنك الآن بدء مهامك.
+ConfirmUninstall=هل تريد إزالة المتخاذل ومكوناته؟ ستبقى بياناتك الشخصية محفوظة.
+UninstalledAll=تمت إزالة المتخاذل. لم تُحذف بياناتك الشخصية.
 
 [Run]
-Filename: "{app}\badQuester.exe"; Description: "Launch badQuester"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\badQuester.exe"; Description: "تشغيل المتخاذل"; Flags: nowait postinstall skipifsilent
 
 #include "neo_theme.iss"

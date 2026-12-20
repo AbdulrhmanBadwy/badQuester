@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-VALID_THEME_PREFERENCES: tuple[str, ...] = ("cream", "paper")
+VALID_THEME_PREFERENCES: tuple[str, ...] = ("light", "dark")
 
 
 def format_local_datetime(dt: datetime | None = None) -> str:
@@ -41,13 +41,15 @@ class Player:
     handle: str = "@operator"
     role_title: str = "Tactical Architect"
     email: str = ""
-    theme_preference: str = "cream"
+    theme_preference: str = "light"
     notify_daily_briefing: bool = True
     notify_streak_alert: bool = True
     notify_xp_milestone: bool = True
     sound_enabled: bool = True
 
     def __post_init__(self) -> None:
+        if self.theme_preference in ('cream', 'paper'):
+            self.theme_preference = 'light'
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Player 'name' must be a non-empty string.")
         self.name = self.name.strip()
@@ -106,7 +108,7 @@ class Player:
             handle=data.get("handle", "@operator"),
             role_title=data.get("role_title", "Tactical Architect"),
             email=data.get("email", ""),
-            theme_preference=data.get("theme_preference", "cream"),
+            theme_preference=data.get("theme_preference", "light"),
             notify_daily_briefing=data.get("notify_daily_briefing", True),
             notify_streak_alert=data.get("notify_streak_alert", True),
             notify_xp_milestone=data.get("notify_xp_milestone", True),

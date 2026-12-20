@@ -71,6 +71,7 @@ class FocusQuest:
     quest_type: str
     title: str
     reason: str
+    reason_key: str = ""
 
 
 @dataclass(frozen=True)
@@ -129,18 +130,19 @@ def _focus(
     urgent = min(quests, key=lambda q: (q.deadline or "9999-12-31", _opened(q)), default=None)
     if urgent and urgent.urgency_state(today) in ("overdue", "due_soon"):
         reason = {0: "Due today", 1: "Due tomorrow"}.get(urgent.days_until_deadline(today), "Overdue")
-        return FocusQuest(urgent.id, "Normal", urgent.title, reason)
+        key = {0: "due_today", 1: "due_tomorrow"}.get(urgent.days_until_deadline(today), "overdue")
+        return FocusQuest(urgent.id, "Normal", urgent.title, reason, key)
     oldest = min((q for q in quests if q.id in stale), key=_opened, default=None)
     if oldest:
-        return FocusQuest(oldest.id, "Normal", oldest.title, "Open over 7 days")
+        return FocusQuest(oldest.id, "Normal", oldest.title, "Open over 7 days", "stale")
     pending = max((h for h in habits if h.pending), key=lambda h: h.misses, default=None)
     if pending:
-        return FocusQuest(pending.quest_id, "Daily", pending.title, "Daily routine")
+        return FocusQuest(pending.quest_id, "Daily", pending.title, "Daily routine", "daily")
     if neglected:
         target = min((q for q in quests if q.category == neglected.name), key=_opened)
-        return FocusQuest(target.id, "Normal", target.title, target.category)
+        return FocusQuest(target.id, "Normal", target.title, target.category, "category")
     if urgent:
-        return FocusQuest(urgent.id, "Normal", urgent.title, "Open quest")
+        return FocusQuest(urgent.id, "Normal", urgent.title, "Open quest", "open")
     return None
 
 

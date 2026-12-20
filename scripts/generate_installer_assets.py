@@ -7,6 +7,10 @@ Outputs 14 deterministic 24-bpp BMP files into `installer/generated/`:
 
 Usage:
   python scripts/generate_installer_assets.py [--out installer/generated] [--check]
+  python scripts/generate_installer_assets.py --check --check-icons
+
+Checks compare exact bytes using the current Qt/font environment. Generate and
+check with the same fonts; the optional local Palestine face is never copied.
 """
 
 from __future__ import annotations
@@ -14,6 +18,7 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path
+import hashlib
 import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -23,11 +28,12 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from PySide6.QtCore import QBuffer, QIODevice, QRect, Qt
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QImage, QPainter
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPainterPath, QTransform
 from PySide6.QtWidgets import QApplication
 
-from src.ui_shared.app_identity import APP_NAME, APP_VERSION
+from src.ui_shared.app_identity import APP_VERSION
 from src.ui_shared.tokens import CARD_BG, CREAM_BG, INK, MUTED_INK, PRIMARY_YELLOW
+from src.ui_qt.theme.fonts import QtFonts
 
 DPI_SCALES: tuple[int, ...] = (100, 125, 150, 175, 200, 225, 250)
 
@@ -52,39 +58,36 @@ SMALL_SIZES: dict[int, tuple[int, int]] = {
     250: (138, 140),
 }
 
-_FONTS_INITIALIZED: bool = False
+ICON_DIR = REPO_ROOT / "assets" / "icons"
+# The original files are source assets. Never recreate them from a font.
+ICON_SHA256 = {
+    "badquester.png": "6b923b0a5a587b1c27fd8829f89c468cf7d727f6e17d9395f3257db201993b4d",
+    "badquester.ico": "80edd88e775f68f26310f0fe7f19583e556dff320ef0129b9d78169faa003258",
+}
+BRAND_NAME = "المتخاذل"
 _DISPLAY_FAMILY: str = "Segoe UI"
-_MONO_FAMILY: str = "Consolas"
+_MONO_FAMILY: str = "Segoe UI"
 
 
 def _ensure_qt_and_fonts() -> QApplication:
-    global _FONTS_INITIALIZED, _DISPLAY_FAMILY, _MONO_FAMILY
+    global _DISPLAY_FAMILY, _MONO_FAMILY
     app = QApplication.instance()
     if app is None:
         app = QApplication([])
-    if not _FONTS_INITIALIZED:
-        fonts_dir = REPO_ROOT / "assets" / "fonts"
-        if fonts_dir.is_dir():
-            for ttf in sorted(fonts_dir.glob("*.ttf")):
-                fid = QFontDatabase.addApplicationFont(str(ttf))
-                if fid >= 0:
-                    fams = QFontDatabase.applicationFontFamilies(fid)
-                    for fam in fams:
-                        low = fam.lower()
-                        if "space grotesk" in low:
-                            _DISPLAY_FAMILY = fam
-                        elif "jetbrains mono" in low:
-                            _MONO_FAMILY = fam
-        _FONTS_INITIALIZED = True
+    # Optional, locally licensed Palestine-Regular.otf; never copy or bundle it.
+    # QtFonts preserves the actual family spelling ("Palestine ") and supplies
+    # an Arabic-capable system fallback on release machines without the face.
+    QtFonts.set_language("ar")
+    _DISPLAY_FAMILY = QtFonts.headline_family
+    _MONO_FAMILY = QtFonts.body_family
     return app  # type: ignore[return-value]
 
 
 def _load_brand_icon() -> QImage:
-    icon_path = REPO_ROOT / "assets" / "icons" / "badquester.png"
-    img = QImage(str(icon_path))
-    if img.isNull():
-        raise FileNotFoundError(f"Brand icon not found or unreadable: {icon_path}")
-    return img
+    image = QImage(str(ICON_DIR / "badquester.png"))
+    if image.isNull():
+        raise RuntimeError("Missing or invalid BQ icon in assets/icons/badquester.png")
+    return image
 
 
 def _draw_bordered_box(
@@ -108,15 +111,29 @@ def _draw_bordered_box(
     return inner
 
 
-def _make_pixel_font(family: str, px: int, *, bold: bool = False) -> QFont:
-    font = QFont(family)
+def _make_pixel_font(family: str, px: int) -> QFont:
+    font = QFont()
+    font.setFamilies(QtFonts.families_for_group())
     font.setPixelSize(max(7, int(px)))
-    font.setWeight(QFont.Weight.Bold if bold else QFont.Weight.Medium)
+    font.setWeight(QFont.Weight.Normal)
+    font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
     return font
+
+
+def check_icons() -> list[str]:
+    errors = []
+    for name, expected in ICON_SHA256.items():
+        target = ICON_DIR / name
+        if not target.is_file():
+            errors.append(f"Missing: {target}")
+        elif hashlib.sha256(target.read_bytes()).hexdigest() != expected:
+            errors.append(f"Stale/mismatched: {target}")
+    return errors
 
 
 def render_wizard_banner(scale_pct: int, icon: QImage) -> QImage:
     """Render the vertical Welcome/Finish Neo-Brutalist banner at `scale_pct`% DPI."""
+    _ensure_qt_and_fonts()
     w, h = WIZARD_SIZES[scale_pct]
     scale = scale_pct / 100.0
     b = max(2, round(2 * scale))
@@ -127,6 +144,7 @@ def render_wizard_banner(scale_pct: int, icon: QImage) -> QImage:
     img.fill(QColor(CREAM_BG))
 
     painter = QPainter(img)
+    painter.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
 
     # Full crisp outer ink frame
@@ -182,53 +200,53 @@ def render_wizard_banner(scale_pct: int, icon: QImage) -> QImage:
     cw = card_inner.width() - 2 * c_pad
     cy = card_inner.y() + c_pad
 
-    # Eyebrow: yellow square + QUEST COMMAND CENTER
+    # RTL Arabic eyebrow: shape in logical order; never reverse/mirror glyphs.
     sq = max(5, round(6 * scale))
-    painter.fillRect(QRect(cx, cy + max(1, round(1 * scale)), sq, sq), ink)
+    square_x = cx + cw - sq
+    painter.fillRect(QRect(square_x, cy + max(1, round(1 * scale)), sq, sq), ink)
     if sq >= 4:
         painter.fillRect(
-            QRect(cx + 1, cy + max(1, round(1 * scale)) + 1, sq - 2, sq - 2),
+            QRect(square_x + 1, cy + max(1, round(1 * scale)) + 1, sq - 2, sq - 2),
             QColor(PRIMARY_YELLOW),
         )
 
-    eyebrow_font = _make_pixel_font(_MONO_FAMILY, round(7.2 * scale), bold=True)
+    eyebrow_font = _make_pixel_font(_MONO_FAMILY, round(10 * scale))
     painter.setFont(eyebrow_font)
     efm = QFontMetrics(eyebrow_font)
     painter.setPen(ink)
     painter.drawText(
-        QRect(cx + sq + max(4, round(4 * scale)), cy - 1, cw - sq - 4, efm.height() + 2),
-        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-        "QUEST COMMAND",
-    )
-    cy += efm.height()
-    painter.drawText(
-        QRect(cx, cy, cw, efm.height() + 2),
-        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-        "CENTER",
+        QRect(cx, cy - 1, cw - sq - max(4, round(4 * scale)), efm.height() + 2),
+        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+        "مركز المهام",
     )
     cy += efm.height() + max(5, round(6 * scale))
 
-    # Single-line Bold Wordmark: badQuester (with crisp yellow accent underline)
-    word_px = round(20 * scale)
-    word_font = _make_pixel_font(_DISPLAY_FAMILY, word_px, bold=True)
+    # Real Arabic wordmark, regular weight with zero tracking and centered ink.
+    word_px = round(27 * scale)
+    word_font = _make_pixel_font(_DISPLAY_FAMILY, word_px)
     wfm = QFontMetrics(word_font)
-    while wfm.horizontalAdvance(APP_NAME) > cw and word_px > 9:
+    word_path = QPainterPath()
+    word_path.addText(0, 0, word_font, BRAND_NAME)
+    while word_path.boundingRect().width() > cw and word_px > 9:
         word_px -= 1
-        word_font = _make_pixel_font(_DISPLAY_FAMILY, word_px, bold=True)
+        word_font = _make_pixel_font(_DISPLAY_FAMILY, word_px)
         wfm = QFontMetrics(word_font)
+        word_path = QPainterPath()
+        word_path.addText(0, 0, word_font, BRAND_NAME)
 
     cy += max(4, round(6 * scale))
-    painter.setFont(word_font)
-    painter.setPen(ink)
-    q_w = min(cw, wfm.horizontalAdvance(APP_NAME))
+    word_bounds = word_path.boundingRect()
+    q_w = min(cw, round(word_bounds.width()))
     ul_h = max(4, round(5 * scale))
-    ul_y = cy + wfm.ascent() - max(2, round(2 * scale))
-    painter.fillRect(QRect(cx, ul_y, q_w, ul_h), QColor(PRIMARY_YELLOW))
-    painter.drawText(
-        QRect(cx, cy, cw, wfm.height()),
-        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-        APP_NAME,
-    )
+    ul_y = round(cy + (wfm.height() + word_bounds.height()) / 2) - max(2, round(2 * scale))
+    painter.fillRect(QRect(cx + (cw - q_w) // 2, ul_y, q_w, ul_h), QColor(PRIMARY_YELLOW))
+    # Align the shaped ink bounds, not the advance width or Latin baseline.
+    word_transform = QTransform()
+    word_transform.translate(cx + cw / 2 - word_bounds.center().x(),
+                             cy + wfm.height() / 2 - word_bounds.center().y())
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.fillPath(word_transform.map(word_path), ink)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
     cy += wfm.height() + max(8, round(10 * scale))
 
     # Ink divider rule
@@ -238,7 +256,7 @@ def render_wizard_banner(scale_pct: int, icon: QImage) -> QImage:
 
     # Version badge pill: v3.0.0
     ver_text = f"v{APP_VERSION}"
-    ver_font = _make_pixel_font(_MONO_FAMILY, round(8.5 * scale), bold=True)
+    ver_font = _make_pixel_font(_MONO_FAMILY, round(8.5 * scale))
     vfm = QFontMetrics(ver_font)
     vb_border = max(1, round(1.5 * scale))
     vb_pad_x = max(5, round(6 * scale))
@@ -250,7 +268,7 @@ def render_wizard_banner(scale_pct: int, icon: QImage) -> QImage:
     )
     vb_inner = _draw_bordered_box(
         painter,
-        QRect(cx, cy, vb_w, vb_h),
+        QRect(cx + cw - vb_w, cy, vb_w, vb_h),
         fill=PRIMARY_YELLOW,
         border=vb_border,
         shadow=0,
@@ -260,7 +278,7 @@ def render_wizard_banner(scale_pct: int, icon: QImage) -> QImage:
     painter.drawText(vb_inner, Qt.AlignmentFlag.AlignCenter, ver_text)
 
     # 3. Footer tactical tag on bottom cream field
-    foot_font = _make_pixel_font(_MONO_FAMILY, round(7 * scale), bold=True)
+    foot_font = _make_pixel_font(_MONO_FAMILY, round(8 * scale))
     ffm = QFontMetrics(foot_font)
     painter.setFont(foot_font)
     painter.setPen(QColor(MUTED_INK))
@@ -268,7 +286,7 @@ def render_wizard_banner(scale_pct: int, icon: QImage) -> QImage:
     painter.drawText(
         QRect(b + 4, foot_y, w - 2 * b - 8, max(ffm.height() + 2, h - b - foot_y - 2)),
         Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter,
-        "LOCAL · ZERO CLOUD",
+        "محلي · بلا سحابة",
     )
 
     painter.end()
@@ -381,15 +399,22 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Verify generated BMPs exist and are up to date; exit non-zero if stale.",
     )
+    parser.add_argument("--check-icons", action="store_true",
+                        help="Validate icon bytes without writing; combine with --check for BMPs.")
     args = parser.parse_args(argv)
 
-    if args.check:
-        errors = check_assets(args.out)
+    if args.check or args.check_icons:
+        errors = check_assets(args.out) if args.check else []
+        if args.check_icons:
+            errors.extend(check_icons())
         if errors:
             for err in errors:
                 print(err, file=sys.stderr)
             return 1
-        print(f"OK: all {len(DPI_SCALES) * 2} Neo-Brutalist installer BMPs in {args.out} are up to date.")
+        if args.check:
+            print(f"OK: all {len(DPI_SCALES) * 2} Neo-Brutalist installer BMPs in {args.out} are up to date.")
+        if args.check_icons:
+            print("OK: PNG and Windows ICO brand assets are up to date.")
         return 0
 
     written = generate_assets(args.out)

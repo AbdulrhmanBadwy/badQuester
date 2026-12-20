@@ -5,6 +5,9 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
+from src.ui_qt.theme.manager import ThemeManager
+from src.ui_qt.theme.style import ThemeStyle
+from src.ui_shared.palette import ThemePalette
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QTextCursor
 from PySide6.QtWidgets import (
@@ -34,6 +37,7 @@ from src.ui_qt.painting import paint_neo_box
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.layout import is_compact_detail_layout
+from src.ui_shared import i18n
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
     BORDER_WIDTH,
@@ -59,7 +63,7 @@ class _InkRule(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(INK))
+        painter.fillRect(self.rect(), QColor(ThemePalette.colors().border))
         painter.end()
 
 
@@ -125,6 +129,7 @@ class QuestFormScreen(BaseScreen):
         self.error_label: QLabel | None = None
         self.field_errors: dict[NeoLineEdit, QLabel] = {}
         self._show_errors = False
+        self._initial_values: tuple[object, ...] | None = None
         self.title_edit: NeoLineEdit | None = None
         self.description_edit: NeoPlainTextEdit | None = None
         self.category_combo: NeoComboBox | None = None
@@ -140,7 +145,7 @@ class QuestFormScreen(BaseScreen):
         self.clear_button: NeoButton | None = None
 
     def cache_key(self, **_context: object) -> tuple[object, ...] | None:
-        # Always re-render fresh on navigation (matches Tk behavior)
+        # Always re-render fresh on navigation.
         return None
 
     def _on_viewport_resize(self, width: int) -> None:
@@ -155,9 +160,9 @@ class QuestFormScreen(BaseScreen):
         if self.description_edit is not None:
             self._description_value = self.description_edit.toPlainText()
         if self.category_combo is not None:
-            self._category_value = self.category_combo.currentText()
+            self._category_value = self.category_combo.currentData()
         if self.difficulty_combo is not None:
-            self._difficulty_value = self.difficulty_combo.currentText()
+            self._difficulty_value = self.difficulty_combo.currentData()
         if self.start_date_edit is not None:
             self._start_date_value = self.start_date_edit.text()
         if self.deadline_edit is not None:
@@ -165,7 +170,26 @@ class QuestFormScreen(BaseScreen):
         if self.subtask_inputs:
             self._subtask_values = [ed.toPlainText() for ed in self.subtask_inputs]
 
+    def _draft_values(self) -> tuple[object, ...]:
+        self._snapshot_form_values()
+        return (
+            self.quest_type, self._title_value, self._description_value,
+            self._category_value, self._difficulty_value, self._start_date_value,
+            self._deadline_value, tuple(self._subtask_values), tuple(self._subtask_ids),
+        )
+
+    def has_unsaved_changes(self) -> bool:
+        return self._initial_values is not None and self._draft_values() != self._initial_values
+
+    def discard_draft(self) -> None:
+        self._initial_values = None
+        self._original = None
+        self._handle_clear()
+
     def on_show(self, **context: object) -> None:
+        if context.get("resume_draft") and self._initial_values is not None:
+            self.refresh()
+            return
         self._show_errors = False
         self._original = None
         mode = context.get("mode", "create")
@@ -207,7 +231,7 @@ class QuestFormScreen(BaseScreen):
                     dq = self.app.quest_service.get_daily_quest(self.quest_id)
                     if not dq.is_active:
                         self.app.show_toast(
-                            "Reactivate this daily quest to edit it.",
+                            i18n.quests.text("Reactivate this daily quest to edit it."),
                             kind="error",
                         )
                         self._navigate_back()
@@ -218,7 +242,7 @@ class QuestFormScreen(BaseScreen):
                     self._difficulty_value = dq.difficulty
                     self._description_value = dq.description
             except QuestServiceError as exc:
-                self.app.show_toast(str(exc), kind="error")
+                self.app.show_toast(i18n.core.error_text(exc), kind="error")
                 self._navigate_back()
                 return
         else:
@@ -226,6 +250,7 @@ class QuestFormScreen(BaseScreen):
             self.quest_id = None
 
         self._render_form()
+        self._initial_values = self._draft_values()
         self.scroll.scroll_to_top()
 
     def refresh(self, *, viewport_width: int | None = None) -> None:
@@ -255,7 +280,7 @@ class QuestFormScreen(BaseScreen):
         # Back Bar
         layout.addWidget(
             NeoButton(
-                "<- BACK TO STATISTICS" if self.return_to == "statistics" else "<- CANCEL & RETURN",
+                i18n.quests.text("<- BACK TO STATISTICS" if self.return_to == "statistics" else "<- CANCEL & RETURN"),
                 container,
                 command=self._navigate_back,
                 variant="secondary",
@@ -270,23 +295,20 @@ class QuestFormScreen(BaseScreen):
         if self.mode == "edit":
             layout.addWidget(
                 NeoPageHeader(
-                    eyebrow=f"MISSION EDITOR · {self.quest_type.upper()} QUEST",
-                    title_prefix="EDIT",
-                    accent_word="QUEST",
-                    subtitle="Update mission identity, classification, timeline dates, or subtasks.",
+                    eyebrow=i18n.quests.template("editor", i18n.core.label(self.quest_type)),
+                    title_prefix=i18n.quests.text("EDIT"),
+                    accent_word=i18n.quests.text("QUEST"),
+                    subtitle=i18n.quests.text("Update mission identity, classification, timeline dates, or subtasks."),
                     parent=container,
                 )
             )
         else:
             layout.addWidget(
                 NeoPageHeader(
-                    eyebrow="NEW MISSION BRIEF",
-                    title_prefix="CREATE",
-                    accent_word="NEW QUEST",
-                    subtitle=(
-                        "Define your next structured mission with optional timeline and subtasks, "
-                        "or create a recurring daily habit."
-                    ),
+                    eyebrow=i18n.quests.text("NEW MISSION BRIEF"),
+                    title_prefix=i18n.quests.text("CREATE"),
+                    accent_word=i18n.quests.text("NEW QUEST"),
+                    subtitle=i18n.quests.text("Define your next structured mission with optional timeline and subtasks, or create a recurring daily habit."),
                     parent=container,
                 )
             )
@@ -298,7 +320,7 @@ class QuestFormScreen(BaseScreen):
         self.error_label = QLabel("", self.error_panel)
         self.error_label.setTextFormat(Qt.TextFormat.PlainText)
         self.error_label.setFont(QtFonts.label_md())
-        self.error_label.setStyleSheet(f"color: {ON_ERROR_BG}; background: transparent;")
+        self.error_label.setProperty("role", "error")
         self.error_label.setWordWrap(True)
         ep_layout.addWidget(self.error_label)
         self.error_panel.setVisible(False)
@@ -314,22 +336,22 @@ class QuestFormScreen(BaseScreen):
 
         hdr1 = QHBoxLayout()
         hdr1.setContentsMargins(0, 0, 0, 0)
-        hdr1.addWidget(NeoEyebrow("01 · MISSION IDENTITY", sec1))
+        hdr1.addWidget(NeoEyebrow(i18n.quests.text("01 · MISSION IDENTITY"), sec1))
         hdr1.addStretch(1)
         if self.mode == "edit" and self.quest_id:
-            hdr1.addWidget(NeoBadge(f"ID: {self.quest_id}", sec1, variant="neutral"))
+            hdr1.addWidget(NeoBadge(i18n.quests.template("id", i18n.quests.ltr(self.quest_id)), sec1, variant="neutral"))
         s1.addLayout(hdr1)
         s1.addWidget(_InkRule(sec1))
 
-        qt_lbl = QLabel("QUEST TYPE *", sec1)
+        qt_lbl = QLabel(i18n.quests.text("QUEST TYPE *"), sec1)
         qt_lbl.setFont(QtFonts.label_eyebrow())
         s1.addWidget(qt_lbl)
 
         if self.mode == "create":
             type_tabs = NeoTabs(
                 [
-                    ("Normal", "NORMAL QUEST (ONE-TIME)"),
-                    ("Daily", "DAILY QUEST (RECURRING)"),
+                    ("Normal", i18n.quests.text("NORMAL QUEST (ONE-TIME)")),
+                    ("Daily", i18n.quests.text("DAILY QUEST (RECURRING)")),
                 ],
                 on_select=self._on_type_changed,
                 parent=sec1,
@@ -339,7 +361,7 @@ class QuestFormScreen(BaseScreen):
         else:
             s1.addWidget(
                 NeoBadge(
-                    f"{self.quest_type.upper()} QUEST (LOCKED IN EDIT MODE)",
+                    i18n.quests.template("locked", i18n.core.label(self.quest_type)),
                     sec1,
                     variant="ink" if self.quest_type == "Daily" else "blue",
                     padx=10,
@@ -349,25 +371,27 @@ class QuestFormScreen(BaseScreen):
                 Qt.AlignmentFlag.AlignLeft,
             )
 
-        title_lbl = QLabel("QUEST TITLE *", sec1)
+        title_lbl = QLabel(i18n.quests.text("QUEST TITLE *"), sec1)
         title_lbl.setFont(QtFonts.label_eyebrow())
         s1.addWidget(title_lbl)
 
-        self.title_edit = NeoLineEdit(self._title_value, sec1, placeholder="e.g. Ship API v2 Rate Limiter")
+        self.title_edit = NeoLineEdit(self._title_value, sec1, placeholder=i18n.quests.text("e.g. Ship API v2 Rate Limiter"))
+        self.title_edit.setAccessibleName(i18n.quests.text("QUEST TITLE *"))
         self.title_edit.setFont(QtFonts.body_lg())
         s1.addWidget(self.title_edit)
         self._add_field_error(self.title_edit, s1)
 
-        title_hint = QLabel("Required. Keep mission titles clear and action-oriented.", sec1)
+        title_hint = QLabel(i18n.quests.text("Required. Keep mission titles clear and action-oriented."), sec1)
         title_hint.setFont(QtFonts.body_sm())
-        title_hint.setProperty("role", "muted")
+        ThemeManager.mute(title_hint)
         s1.addWidget(title_hint)
 
-        desc_lbl = QLabel("DESCRIPTION & ACCEPTANCE CRITERIA (OPTIONAL)", sec1)
+        desc_lbl = QLabel(i18n.quests.text("DESCRIPTION & ACCEPTANCE CRITERIA (OPTIONAL)"), sec1)
         desc_lbl.setFont(QtFonts.label_eyebrow())
         s1.addWidget(desc_lbl)
 
         self.description_edit = NeoPlainTextEdit(self._description_value, sec1)
+        self.description_edit.setAccessibleName(desc_lbl.text())
         self.description_edit.setFixedHeight(104)
         s1.addWidget(self.description_edit)
 
@@ -381,7 +405,7 @@ class QuestFormScreen(BaseScreen):
         s2.setContentsMargins(0, 0, 0, 0)
         s2.setSpacing(12)
 
-        s2.addWidget(NeoEyebrow("02 · CLASSIFICATION & XP REWARD", sec2), 0, Qt.AlignmentFlag.AlignLeft)
+        s2.addWidget(NeoEyebrow(i18n.quests.text("02 · CLASSIFICATION & XP REWARD"), sec2), 0, Qt.AlignmentFlag.AlignLeading)
         s2.addWidget(_InkRule(sec2))
 
         cls_grid = QGridLayout()
@@ -392,38 +416,43 @@ class QuestFormScreen(BaseScreen):
         cat_col = QVBoxLayout()
         cat_col.setContentsMargins(0, 0, 0, 0)
         cat_col.setSpacing(6)
-        cat_lbl = QLabel("CATEGORY *", sec2)
+        cat_lbl = QLabel(i18n.quests.text("CATEGORY *"), sec2)
         cat_lbl.setFont(QtFonts.label_eyebrow())
-        self.category_combo = NeoComboBox(list(QUEST_CATEGORIES), sec2)
-        cat_idx = self.category_combo.findText(self._category_value)
+        self.category_combo = NeoComboBox([], sec2)
+        i18n.quests.combo_items(self.category_combo, QUEST_CATEGORIES)
+        self.category_combo.setAccessibleName(cat_lbl.text())
+        cat_idx = self.category_combo.findData(self._category_value)
         if cat_idx >= 0:
             self.category_combo.setCurrentIndex(cat_idx)
-        self.category_combo.currentTextChanged.connect(self._on_category_changed)
+        self.category_combo.currentIndexChanged.connect(self._on_category_changed)
         cat_col.addWidget(cat_lbl)
         cat_col.addWidget(self.category_combo)
 
         diff_col = QVBoxLayout()
         diff_col.setContentsMargins(0, 0, 0, 0)
         diff_col.setSpacing(6)
-        diff_lbl = QLabel("DIFFICULTY *", sec2)
+        diff_lbl = QLabel(i18n.quests.text("DIFFICULTY *"), sec2)
         diff_lbl.setFont(QtFonts.label_eyebrow())
-        self.difficulty_combo = NeoComboBox(list(DIFFICULTY_XP.keys()), sec2)
-        diff_idx = self.difficulty_combo.findText(self._difficulty_value)
+        self.difficulty_combo = NeoComboBox([], sec2)
+        i18n.quests.combo_items(self.difficulty_combo, DIFFICULTY_XP)
+        self.difficulty_combo.setAccessibleName(diff_lbl.text())
+        diff_idx = self.difficulty_combo.findData(self._difficulty_value)
         if diff_idx >= 0:
             self.difficulty_combo.setCurrentIndex(diff_idx)
-        self.difficulty_combo.currentTextChanged.connect(self._on_difficulty_changed)
+        self.difficulty_combo.currentIndexChanged.connect(self._on_difficulty_changed)
         diff_col.addWidget(diff_lbl)
         diff_col.addWidget(self.difficulty_combo)
 
         xp_col = QVBoxLayout()
         xp_col.setContentsMargins(0, 0, 0, 0)
         xp_col.setSpacing(6)
-        xp_lbl = QLabel("XP REWARD (FIXED BY DIFFICULTY)", sec2)
+        xp_lbl = QLabel(i18n.quests.text("XP REWARD (FIXED BY DIFFICULTY)"), sec2)
         xp_lbl.setFont(QtFonts.label_eyebrow())
+        xp_lbl.setWordWrap(True)
         xp_box = _BorderedBox(PRIMARY_YELLOW, sec2, padx=12, pady=6)
         xb_l = QHBoxLayout(xp_box)
         xb_l.setContentsMargins(0, 0, 0, 0)
-        self.xp_preview_label = QLabel("+25 XP", xp_box)
+        self.xp_preview_label = QLabel(i18n.quests.template("xp", 25), xp_box)
         self.xp_preview_label.setFont(QtFonts.mono_md())
         self.xp_preview_label.setStyleSheet(f"color: {ON_PRIMARY_YELLOW}; background: transparent;")
         xb_l.addWidget(self.xp_preview_label)
@@ -444,11 +473,11 @@ class QuestFormScreen(BaseScreen):
         s2.addLayout(cls_grid)
 
         self.split_xp_hint_label = QLabel(
-            "Easy = +10 XP · Medium = +25 XP · Hard = +50 XP (assigned automatically).",
+            i18n.quests.text("Easy = +10 XP · Medium = +25 XP · Hard = +50 XP (assigned automatically)."),
             sec2,
         )
         self.split_xp_hint_label.setFont(QtFonts.body_sm())
-        self.split_xp_hint_label.setProperty("role", "muted")
+        ThemeManager.mute(self.split_xp_hint_label)
         self.split_xp_hint_label.setWordWrap(True)
         s2.addWidget(self.split_xp_hint_label)
         layout.addWidget(sec2)
@@ -472,7 +501,7 @@ class QuestFormScreen(BaseScreen):
 
         actions_row.addWidget(
             NeoButton(
-                "CANCEL",
+                i18n.quests.text("CANCEL"),
                 container,
                 command=self._navigate_back,
                 variant="secondary",
@@ -482,7 +511,7 @@ class QuestFormScreen(BaseScreen):
         )
         if self.mode == "create":
             self.clear_button = NeoButton(
-                "CLEAR FORM",
+                i18n.quests.text("CLEAR FORM"),
                 container,
                 command=self._handle_clear,
                 variant="secondary",
@@ -492,19 +521,13 @@ class QuestFormScreen(BaseScreen):
             )
             actions_row.addWidget(self.clear_button)
 
-        save_text = "SAVE CHANGES ->" if self.mode == "edit" else "SAVE QUEST ->"
-        actions_row.addWidget(
-            NeoButton(
-                save_text,
-                container,
-                command=self._handle_save,
-                click_sound=None,
-                variant="primary",
-                shadow_offset=4,
-                padx=22,
-                pady=10,
-            )
+        save_text = i18n.quests.text("SAVE CHANGES ->" if self.mode == "edit" else "SAVE QUEST ->")
+        save_button = NeoButton(
+            save_text, container, command=self._handle_save, click_sound=None,
+            variant="primary", shadow_offset=4, padx=22, pady=10,
         )
+        save_button.setObjectName("save_quest")
+        actions_row.addWidget(save_button)
         layout.addLayout(actions_row)
         layout.addStretch(1)
         self._refresh_errors()
@@ -515,7 +538,7 @@ class QuestFormScreen(BaseScreen):
         s3.setContentsMargins(0, 0, 0, 0)
         s3.setSpacing(12)
 
-        s3.addWidget(NeoEyebrow("03 · TIMELINE (OPTIONAL)", sec3), 0, Qt.AlignmentFlag.AlignLeft)
+        s3.addWidget(NeoEyebrow(i18n.quests.text("03 · TIMELINE (OPTIONAL)"), sec3), 0, Qt.AlignmentFlag.AlignLeading)
         s3.addWidget(_InkRule(sec3))
 
         t_grid = QGridLayout()
@@ -527,16 +550,18 @@ class QuestFormScreen(BaseScreen):
         s_col = QVBoxLayout()
         s_col.setContentsMargins(0, 0, 0, 0)
         s_col.setSpacing(6)
-        sl = QLabel("START DATE (YYYY-MM-DD)", sec3)
+        sl = QLabel(i18n.quests.text("START DATE (YYYY-MM-DD)"), sec3)
         sl.setFont(QtFonts.label_eyebrow())
         self.start_date_edit = NeoLineEdit(self._start_date_value, sec3, placeholder="YYYY-MM-DD")
         self.start_date_edit.setFont(QtFonts.mono_md())
+        self.start_date_edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.start_date_edit.setAccessibleName(sl.text())
         s_btns = QHBoxLayout()
         s_btns.setContentsMargins(0, 0, 0, 0)
         s_btns.setSpacing(6)
         s_btns.addWidget(
             NeoButton(
-                "TODAY",
+                i18n.quests.text("TODAY"),
                 sec3,
                 command=lambda: self._set_start_date(date.today().isoformat()),
                 variant="secondary",
@@ -546,7 +571,7 @@ class QuestFormScreen(BaseScreen):
         )
         s_btns.addWidget(
             NeoButton(
-                "CLEAR",
+                i18n.quests.text("CLEAR"),
                 sec3,
                 command=lambda: self._set_start_date(""),
                 variant="secondary",
@@ -564,17 +589,19 @@ class QuestFormScreen(BaseScreen):
         d_col = QVBoxLayout()
         d_col.setContentsMargins(0, 0, 0, 0)
         d_col.setSpacing(6)
-        dl = QLabel("DEADLINE (YYYY-MM-DD)", sec3)
+        dl = QLabel(i18n.quests.text("DEADLINE (YYYY-MM-DD)"), sec3)
         dl.setFont(QtFonts.label_eyebrow())
         self.deadline_edit = NeoLineEdit(self._deadline_value, sec3, placeholder="YYYY-MM-DD")
         self.deadline_edit.setFont(QtFonts.mono_md())
+        self.deadline_edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.deadline_edit.setAccessibleName(dl.text())
         d_btns = QHBoxLayout()
         d_btns.setContentsMargins(0, 0, 0, 0)
         d_btns.setSpacing(6)
         for lbl, delta_days in (("TODAY", 0), ("+3D", 3), ("+7D", 7)):
             d_btns.addWidget(
                 NeoButton(
-                    lbl,
+                    i18n.quests.text(lbl),
                     sec3,
                     command=lambda dd=delta_days: self._set_deadline(
                         (date.today() + timedelta(days=dd)).isoformat()
@@ -586,7 +613,7 @@ class QuestFormScreen(BaseScreen):
             )
         d_btns.addWidget(
             NeoButton(
-                "CLEAR",
+                i18n.quests.text("CLEAR"),
                 sec3,
                 command=lambda: self._set_deadline(""),
                 variant="secondary",
@@ -621,30 +648,24 @@ class QuestFormScreen(BaseScreen):
 
         hdr4 = QHBoxLayout()
         hdr4.setContentsMargins(0, 0, 0, 0)
-        hdr4.addWidget(NeoEyebrow("04 · SUBTASKS CHECKLIST (OPTIONAL)", sec4))
+        hdr4.addWidget(NeoEyebrow(i18n.quests.text("04 · SUBTASKS CHECKLIST (OPTIONAL)"), sec4))
         hdr4.addStretch(1)
-        hdr4.addWidget(
-            NeoButton(
-                "+ ADD SUBTASK",
-                sec4,
-                command=lambda: self.add_subtask_row("", focus=True),
-                click_sound=None,
-                variant="yellow_hover",
-                padx=12,
-                pady=5,
-            )
+        add_button = NeoButton(
+            i18n.quests.text("+ ADD SUBTASK"), sec4,
+            command=lambda: self.add_subtask_row("", focus=True),
+            click_sound=None, variant="yellow_hover", padx=12, pady=5,
         )
+        add_button.setObjectName("add_subtask")
+        hdr4.addWidget(add_button)
         s4.addLayout(hdr4)
         s4.addWidget(_InkRule(sec4))
 
         help_lbl = QLabel(
-            "Break complex missions into checkable steps. The quest's XP reward is "
-            "automatically divided across subtasks. Press Enter to add a subtask · "
-            "Shift+Enter for a new line.",
+            i18n.quests.text("Break complex missions into checkable steps. The quest's XP reward is automatically divided across subtasks. Press Enter to add a subtask · Shift+Enter for a new line."),
             sec4,
         )
         help_lbl.setFont(QtFonts.body_sm())
-        help_lbl.setProperty("role", "muted")
+        ThemeManager.mute(help_lbl)
         help_lbl.setWordWrap(True)
         s4.addWidget(help_lbl)
 
@@ -729,18 +750,18 @@ class QuestFormScreen(BaseScreen):
             el = QHBoxLayout(empty_box)
             el.setContentsMargins(0, 0, 0, 0)
             lbl = QLabel(
-                "NO SUBTASKS ADDED — QUEST COMPLETES AS A SINGLE MISSION.",
+                i18n.quests.text("NO SUBTASKS ADDED — QUEST COMPLETES AS A SINGLE MISSION."),
                 empty_box,
             )
             lbl.setFont(QtFonts.mono_sm())
-            lbl.setProperty("role", "muted")
+            ThemeManager.mute(lbl)
             lbl.setWordWrap(True)
             el.addWidget(lbl)
             self._subtasks_layout.addWidget(empty_box)
             return
 
         diff = (
-            self.difficulty_combo.currentText()
+            self.difficulty_combo.currentData()
             if self.difficulty_combo is not None
             else self._difficulty_value
         )
@@ -752,10 +773,11 @@ class QuestFormScreen(BaseScreen):
             row_l.setContentsMargins(0, 0, 0, 0)
             row_l.setSpacing(8)
 
-            idx_badge = NeoBadge(f"{idx + 1:02d}", self.subtasks_container, variant="neutral", padx=8, pady=6)
+            idx_badge = NeoBadge(i18n.core.digits(f"{idx + 1:02d}"), self.subtasks_container, variant="neutral", padx=8, pady=6)
             row_l.addWidget(idx_badge, 0, Qt.AlignmentFlag.AlignTop)
 
             editor = AutoGrowPlainTextEdit(text_val, self.subtasks_container)
+            editor.setAccessibleName(i18n.quests.template("subtask_name", idx + 1))
             editor.textChanged.connect(self._on_subtask_text_changed)
             editor.newRowRequested.connect(
                 lambda i=idx: self.add_subtask_row("", index=i + 1, focus=True)
@@ -764,7 +786,7 @@ class QuestFormScreen(BaseScreen):
             row_l.addWidget(editor, 1)
 
             xp_badge = NeoBadge(
-                f"+{shares[idx]} XP",
+                i18n.quests.template("xp", shares[idx]),
                 self.subtasks_container,
                 variant="yellow",
                 padx=8,
@@ -774,7 +796,7 @@ class QuestFormScreen(BaseScreen):
             row_l.addWidget(xp_badge, 0, Qt.AlignmentFlag.AlignTop)
 
             rm_btn = NeoButton(
-                "X",
+                "×",
                 self.subtasks_container,
                 command=lambda i=idx: self.remove_subtask_row(i),
                 click_sound=None,
@@ -783,6 +805,9 @@ class QuestFormScreen(BaseScreen):
                 pady=6,
             )
             row_l.addWidget(rm_btn, 0, Qt.AlignmentFlag.AlignTop)
+            rm_btn.setAccessibleName(i18n.quests.template("remove_subtask", idx + 1))
+            rm_btn.setObjectName(f"remove_subtask_{idx}")
+            rm_btn.setToolTip(rm_btn.accessibleName())
 
             self._subtasks_layout.addLayout(row_l)
 
@@ -800,8 +825,8 @@ class QuestFormScreen(BaseScreen):
         if self.deadline_edit is not None:
             self.deadline_edit.setText(value)
 
-    def _on_category_changed(self, new_cat: str) -> None:
-        self._category_value = new_cat
+    def _on_category_changed(self, _index: int) -> None:
+        self._category_value = self.category_combo.currentData()
         play_ui_sound("click")
 
     def _on_type_changed(self, new_type: str) -> None:
@@ -812,37 +837,37 @@ class QuestFormScreen(BaseScreen):
         self.quest_type = resolved
         self._render_form()
 
-    def _on_difficulty_changed(self, new_diff: str) -> None:
-        self._difficulty_value = new_diff
+    def _on_difficulty_changed(self, _index: int) -> None:
+        self._difficulty_value = self.difficulty_combo.currentData()
         play_ui_sound("click")
         self._update_xp_preview()
 
     def _update_xp_preview(self) -> None:
         diff = (
-            self.difficulty_combo.currentText()
+            self.difficulty_combo.currentData()
             if self.difficulty_combo is not None
             else self._difficulty_value
         )
         xp = DIFFICULTY_XP.get(diff, 10)
         if self.xp_preview_label is not None:
-            self.xp_preview_label.setText(f"+{xp} XP")
+            self.xp_preview_label.setText(i18n.quests.template("xp", xp))
 
         if self._subtask_xp_badges and len(self._subtask_xp_badges) == len(self._subtask_values):
             shares = allocate_subtask_xp(xp, len(self._subtask_values))
             for badge, share in zip(self._subtask_xp_badges, shares):
-                badge.set_badge(f"+{share} XP")
+                badge.set_badge(i18n.quests.template("xp", share))
 
         if self.split_xp_hint_label is not None:
             non_empty = [val.strip() for val in self._subtask_values if val.strip()]
             if self.quest_type == "Normal" and non_empty:
                 shares = allocate_subtask_xp(xp, len(non_empty))
-                splits = ", ".join(f"+{s}" for s in shares)
+                splits = (i18n.core.COMMA + " ").join("+" + i18n.core.number(s) for s in shares)
                 self.split_xp_hint_label.setText(
-                    f"Split XP active across {len(non_empty)} subtask(s): [{splits}] = +{xp} XP total."
+                    i18n.quests.template("split", len(non_empty), splits, xp)
                 )
             else:
                 self.split_xp_hint_label.setText(
-                    "Easy = +10 XP · Medium = +25 XP · Hard = +50 XP (assigned automatically)."
+                    i18n.quests.text("Easy = +10 XP · Medium = +25 XP · Hard = +50 XP (assigned automatically).")
                 )
 
     def _add_field_error(self, field: NeoLineEdit, layout: QVBoxLayout) -> None:
@@ -850,8 +875,8 @@ class QuestFormScreen(BaseScreen):
         label.setTextFormat(Qt.TextFormat.PlainText)
         label.setWordWrap(True)
         label.setFont(QtFonts.body_sm())
-        label.setStyleSheet(
-            f"background: {ERROR_BG}; color: {ON_ERROR_BG}; border: {BORDER_WIDTH}px solid {INK};"
+        ThemeStyle(label, lambda c:
+            f"background: {c.error_bg}; color: {c.ink}; border: {BORDER_WIDTH}px solid {c.border};"
             " border-radius: 0px; padding: 6px 10px;"
         )
         label.hide()
@@ -863,18 +888,18 @@ class QuestFormScreen(BaseScreen):
         errors = {}
         if self._show_errors:
             if not self.title_edit.text().strip():
-                errors[self.title_edit] = "Give your quest a title, like “Read chapter 1”."
+                errors[self.title_edit] = i18n.quests.text("Give your quest a title, like “Read chapter 1”.")
             start, due = self.start_date_edit, self.deadline_edit
             if start is not None and due is not None:
                 for field, name in ((start, "start date"), (due, "deadline")):
                     try:
-                        validate_optional_iso_date(field.text(), name)
+                        validate_optional_iso_date(i18n.core.ascii_digits(field.text()), name)
                     except ValueError:
-                        errors[field] = f"Enter a valid {name} in YYYY-MM-DD format, like 2026-12-15."
+                        errors[field] = i18n.quests.template("invalid_date", i18n.quests.text(name))
                 if start not in errors and due not in errors:
-                    first, last = start.text().strip(), due.text().strip()
+                    first, last = i18n.core.ascii_digits(start.text()).strip(), i18n.core.ascii_digits(due.text()).strip()
                     if first and last and date.fromisoformat(last) < date.fromisoformat(first):
-                        errors[due] = f"Choose a deadline on or after {first}, or change the start date."
+                        errors[due] = i18n.quests.template("date_order", i18n.quests.ltr(i18n.core.digits(first)))
         for field, label in self.field_errors.items():
             message = errors.get(field, "")
             if label.text() != message:
@@ -903,7 +928,7 @@ class QuestFormScreen(BaseScreen):
             self.category_combo.setCurrentIndex(0)
             self.category_combo.blockSignals(False)
         if self.difficulty_combo is not None:
-            idx = self.difficulty_combo.findText("Medium")
+            idx = self.difficulty_combo.findData("Medium")
             if idx >= 0:
                 self.difficulty_combo.blockSignals(True)
                 self.difficulty_combo.setCurrentIndex(idx)
@@ -933,8 +958,8 @@ class QuestFormScreen(BaseScreen):
         category = self._category_value
         difficulty = self._difficulty_value
         description = self._description_value.strip()
-        start_date = self._start_date_value.strip() or None
-        deadline = self._deadline_value.strip() or None
+        start_date = i18n.core.ascii_digits(self._start_date_value).strip() or None
+        deadline = i18n.core.ascii_digits(self._deadline_value).strip() or None
         subtask_titles = [val.strip() for val in self._subtask_values if val.strip()]
 
         try:
@@ -948,7 +973,7 @@ class QuestFormScreen(BaseScreen):
                     )
                     play_ui_sound("create_task")
                     self.app.show_toast(
-                        dq.title, title="Daily quest created",
+                        dq.title, title=i18n.quests.text("Daily quest created"),
                     )
                 else:
                     quest = self.app.quest_service.create_quest(
@@ -962,7 +987,7 @@ class QuestFormScreen(BaseScreen):
                     )
                     play_ui_sound("create_task")
                     self.app.show_toast(
-                        quest.title, title="Quest created",
+                        quest.title, title=i18n.quests.text("Quest created"),
                     )
                 self._navigate_back()
             else:
@@ -977,7 +1002,7 @@ class QuestFormScreen(BaseScreen):
                         description=description,
                     )
                     self.app.show_toast(
-                        dq.title, title="Daily quest updated",
+                        dq.title, title=i18n.quests.text("Daily quest updated"),
                     )
                 else:
                     quest = self.app.quest_service.edit_quest(
@@ -997,17 +1022,18 @@ class QuestFormScreen(BaseScreen):
                     )
                     self.app.refresh_shell_status()
                     self.app.show_toast(
-                        quest.title, title="Quest updated",
+                        quest.title, title=i18n.quests.text("Quest updated"),
                     )
                 play_ui_sound("click")
                 self._navigate_back()
         except QuestServiceError as exc:
             play_ui_sound("error")
-            self.error_label.setText(f"Couldn’t save this quest. Your inputs are still here.\n{exc}")
+            self.error_label.setText(i18n.quests.template("save_error", i18n.core.error_text(exc)))
             self.error_panel.show()
             self.scroll.scroll_to_top()
 
     def _navigate_back(self) -> None:
+        self._initial_values = None
         if self.return_to == "quest_details" and self.quest_id is not None:
             self.app.navigate(
                 "quest_details",
