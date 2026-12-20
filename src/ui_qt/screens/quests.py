@@ -725,7 +725,7 @@ class QuestsScreen(BaseScreen):
 
         if quest.is_archived:
             actions = [
-                ("RESTORE", "primary", lambda q_id=qid: self._handle_unarchive(q_id), True),
+                ("RESTORE", "primary", lambda q_id=qid: self._handle_unarchive(q_id), True, None),
                 (
                     "OPEN ->",
                     "secondary",
@@ -814,7 +814,7 @@ class QuestsScreen(BaseScreen):
             prog_pct = 0.0
             prog_lbl = "DEACTIVATED"
             actions = [
-                ("REACTIVATE", "primary", lambda d_id=dq_id: self._handle_reactivate_daily(d_id), True),
+                ("REACTIVATE", "primary", lambda d_id=dq_id: self._handle_reactivate_daily(d_id), True, None),
                 (
                     "OPEN ->",
                     "secondary",
@@ -922,7 +922,7 @@ class QuestsScreen(BaseScreen):
         sub_str = i18n.quests.template("subtasks", len(rec.subtasks), len(rec.subtasks)) if rec.subtasks else ""
         if rec.is_archived:
             actions = [
-                ("RESTORE", "primary", lambda r_id=rid: self._handle_unarchive(r_id), True),
+                ("RESTORE", "primary", lambda r_id=rid: self._handle_unarchive(r_id), True, None),
                 (
                     "REVIEW ->",
                     "secondary",
@@ -1291,6 +1291,7 @@ class QuestsScreen(BaseScreen):
         try:
             item = self.app.quest_service.unarchive_quest(quest_or_record_id)
             self.app.refresh_shell_status()
+            play_ui_sound("click")
             self.app.show_toast(item.title, title=i18n.quests.text("Quest restored"))
             self.refresh()
         except QuestServiceError as exc:
@@ -1323,6 +1324,7 @@ class QuestsScreen(BaseScreen):
         try:
             dq = self.app.quest_service.reactivate_daily_quest(daily_quest_id)
             self.app.refresh_shell_status()
+            play_ui_sound("click")
             self.app.show_toast(dq.title, title=i18n.quests.text("Daily quest reactivated"))
             self.refresh()
         except QuestServiceError as exc:

@@ -18,6 +18,7 @@ from src.ui_qt.painting.text import draw_text
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.formatting import format_editorial_date, format_xp
 from src.ui_shared import i18n
+from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import CARD_BG, INK, MUTED_INK, PRIMARY_YELLOW, SECONDARY_BG, SECONDARY_BLUE
 
 
@@ -224,6 +225,7 @@ class TrackCard(NeoCard):
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            play_ui_sound("click")
             self.command()
         else:
             super().mouseReleaseEvent(event)

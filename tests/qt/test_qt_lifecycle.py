@@ -10,6 +10,23 @@ from tests.qt.harness import QtAppTestCase
 
 
 class TestQtLifecycle(QtAppTestCase):
+    def test_restore_failure_emits_only_error(self) -> None:
+        from unittest.mock import patch
+        from src.services.quest_service import QuestServiceError
+
+        quest = self.quest_service.create_quest("Restore", "Other", "Easy")
+        self.quest_service.archive_quest(quest.id)
+        self.app.show()
+        self.app.navigate("quests", tab="archived")
+        self.qapp.processEvents()
+        manager = self.app.sound_manager
+        manager.clear_history()
+        button = next(b for b in self.app.screens["quests"].findChildren(NeoButton)
+                      if b.objectName() == "quest_action_restore" and b.isVisible())
+        with patch.object(self.quest_service, "unarchive_quest", side_effect=QuestServiceError("Failed")):
+            QTest.mouseClick(button, Qt.LeftButton)
+        self.assertEqual(manager.history, ["error"])
+
     def test_confirmation_focus_loop_cleanup_and_shutdown(self) -> None:
         self.app.show()
         self.qapp.processEvents()

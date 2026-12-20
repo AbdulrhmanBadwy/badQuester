@@ -129,6 +129,19 @@ if sys.platform == "win32" and _wintypes is not None:
         ]
 
 
+def _short_click(pcm: bytes) -> bytes:
+    """Fit stereo feedback inside an 80 ms cadence with a 10 ms fade."""
+    frames = 2205
+    if len(pcm) <= frames * 4:
+        return pcm
+    samples = memoryview(bytearray(pcm[:frames * 4])).cast("h")
+    for i in range(441):
+        idx = 2 * (frames - 1 - i)
+        for channel in (idx, idx + 1):
+            samples[channel] = int(samples[channel] * i / 440)
+    return samples.tobytes()
+
+
 class _WinMMPersistentPlayer:
     """Keeps a warm 44.1 kHz 16-bit stereo WinMM HWAVEOUT stream and pinned RAM buffers.
 
@@ -143,7 +156,8 @@ class _WinMMPersistentPlayer:
         self._closed = False
         # resolved_path -> ((mtime_ns, size), pinned_char_array, _WAVEHDR)
         self._buffers: dict[Path, tuple[tuple[int, int], ctypes.Array[ctypes.c_char], object]] = {}
-        self._silence_entry: tuple[ctypes.Array[ctypes.c_char], object] | None = None
+        self._active_header = None
+        self._active_click = False
 
         if sys.platform == "win32" and _wintypes is not None:
             try:
@@ -190,52 +204,10 @@ class _WinMMPersistentPlayer:
     def warmup(self, sounds_dir: Path) -> None:
         if not self.is_supported:
             return
-        # Decode & trim PCM buffers before taking the device lock
-        decoded: list[tuple[Path, tuple[int, int], bytes]] = []
-        for filename in SOUND_FILES.values():
-            wav_path = (sounds_dir / filename).resolve()
-            try:
-                st = wav_path.stat()
-            except OSError:
-                continue
-            pcm = load_trimmed_pcm_44k_stereo(wav_path)
-            if pcm is not None:
-                decoded.append((wav_path, (st.st_mtime_ns, st.st_size), pcm))
-
+        # Open first. Decode each effect only when requested so a first click
+        # never queues behind the entire soundtrack.
         with self._lock:
-            if self._closed or self._winmm is None or _wintypes is None:
-                return
-            if not self._ensure_open_locked():
-                return
-            for wav_path, sig, pcm in decoded:
-                if wav_path not in self._buffers:
-                    self._prepare_buffer_locked(wav_path, sig, pcm)
-
-            # Submit 10 ms of silence to wake WASAPI audio session immediately
-            if self._silence_entry is None and self._hwo is not None:
-                silence_buf = ctypes.create_string_buffer(441 * 4)
-                silence_hdr = _WAVEHDR(
-                    ctypes.cast(silence_buf, ctypes.c_char_p),
-                    len(silence_buf),
-                    0,
-                    0,
-                    0,
-                    0,
-                    None,
-                    0,
-                )
-                rc = self._winmm.waveOutPrepareHeader(
-                    self._hwo,
-                    ctypes.byref(silence_hdr),
-                    ctypes.sizeof(_WAVEHDR),
-                )
-                if rc == 0:
-                    self._silence_entry = (silence_buf, silence_hdr)
-                    self._winmm.waveOutWrite(
-                        self._hwo,
-                        ctypes.byref(silence_hdr),
-                        ctypes.sizeof(_WAVEHDR),
-                    )
+            self._ensure_open_locked()
 
     def _ensure_open_locked(self) -> bool:
         if self._hwo is not None:
@@ -310,6 +282,13 @@ class _WinMMPersistentPlayer:
                 return False
             sig = (st.st_mtime_ns, st.st_size)
 
+            click = resolved.name == SOUND_FILES["click"]
+            # WHDR_INQUEUE remains set until the device finishes this buffer.
+            # A wall-clock priority timer alone cannot protect a late start.
+            if self._active_header is not None and self._active_header.dwFlags & 0x10:
+                if click and not self._active_click:
+                    return True
+                self._winmm.waveOutReset(self._hwo)
             cached = self._buffers.get(resolved)
             if cached is not None and cached[0] == sig:
                 hdr = cached[2]
@@ -317,17 +296,20 @@ class _WinMMPersistentPlayer:
                 pcm = load_trimmed_pcm_44k_stereo(resolved)
                 if pcm is None:
                     return False
-                self._winmm.waveOutReset(self._hwo)
+                if click:
+                    pcm = _short_click(pcm)
                 hdr = self._prepare_buffer_locked(resolved, sig, pcm)
                 if hdr is None:
                     return False
 
-            self._winmm.waveOutReset(self._hwo)
             rc = self._winmm.waveOutWrite(
                 self._hwo,
                 ctypes.byref(hdr),  # type: ignore[arg-type]
                 ctypes.sizeof(_WAVEHDR),
             )
+            if rc == 0:
+                self._active_header = hdr
+                self._active_click = click
             return rc == 0
         finally:
             self._lock.release()
@@ -360,14 +342,7 @@ class _WinMMPersistentPlayer:
                         ctypes.sizeof(_WAVEHDR),
                     )
                 self._buffers.clear()
-                if self._silence_entry is not None:
-                    _sbuf, shdr = self._silence_entry
-                    self._winmm.waveOutUnprepareHeader(
-                        self._hwo,
-                        ctypes.byref(shdr),  # type: ignore[arg-type]
-                        ctypes.sizeof(_WAVEHDR),
-                    )
-                    self._silence_entry = None
+                self._active_header = None
                 self._winmm.waveOutClose(self._hwo)
             except Exception:
                 pass

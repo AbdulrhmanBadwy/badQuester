@@ -54,6 +54,7 @@ class QtBadQuesterApp(QMainWindow):
         data_file_path: Path | None = None,
         confirm_handler: Callable[[str, str], bool] | None = None,
         enable_file_watcher: bool = True,
+        prepare_audio: bool = False,
     ) -> None:
         super().__init__()
         QtFonts.init_fonts()
@@ -78,7 +79,7 @@ class QtBadQuesterApp(QMainWindow):
         initial_theme = initial_player.theme_preference
         sound_pref = initial_player.sound_enabled
 
-        self.sound_manager = SoundManager(enabled=sound_pref, audible=False)
+        self.sound_manager = SoundManager(enabled=sound_pref, audible=prepare_audio)
         set_active_sound_manager(self.sound_manager)
 
         self.theme_manager = ThemeManager.instance()
@@ -492,23 +493,23 @@ class QtBadQuesterApp(QMainWindow):
 
     def complete_normal_quest_action(self, quest_id: str) -> bool:
         outcome = self._actions.complete_normal(quest_id)
+        self._apply_action_outcome(outcome)
         if outcome.ok:
             self.refresh_shell_status()
-        self._apply_action_outcome(outcome)
         return outcome.ok
 
     def toggle_subtask_action(self, quest_id: str, subtask_id: str) -> bool:
         outcome = self._actions.toggle_subtask(quest_id, subtask_id)
+        self._apply_action_outcome(outcome)
         if outcome.ok:
             self.refresh_shell_status()
-        self._apply_action_outcome(outcome)
         return outcome.ok
 
     def complete_daily_quest_action(self, daily_quest_id: str) -> bool:
         outcome = self._actions.complete_daily(daily_quest_id)
+        self._apply_action_outcome(outcome)
         if outcome.ok:
             self.refresh_shell_status()
-        self._apply_action_outcome(outcome)
         return outcome.ok
 
     def check_startup_notifications(self) -> None:

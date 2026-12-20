@@ -805,6 +805,7 @@ class SettingsScreen(BaseScreen):
             self.app.show_toast(i18n.core.error_text(exc), kind="error")
             return
         self._saved_language = combo.currentData()
+        play_ui_sound("click")
         self.app.apply_language(self._saved_language)
         self.app.show_toast(i18n.core.SHELL["language_saved"], kind="info")
 

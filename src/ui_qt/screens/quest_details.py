@@ -501,6 +501,7 @@ class QuestDetailsScreen(BaseScreen):
                     i18n.quests.text("RESTORE QUEST ->"),
                     actions_card,
                     command=lambda: self._unarchive_item(quest.id),
+                    click_sound=None,
                     variant="primary",
                     padx=18,
                     pady=9,
@@ -868,6 +869,7 @@ class QuestDetailsScreen(BaseScreen):
                     i18n.quests.text("REACTIVATE QUEST"),
                     actions_card,
                     command=lambda: self._reactivate_daily(dq.id),
+                    click_sound=None,
                     variant="primary",
                     padx=14,
                     pady=9,
@@ -949,6 +951,7 @@ class QuestDetailsScreen(BaseScreen):
         try:
             item = self.app.quest_service.unarchive_quest(quest_id)
             self.app.refresh_shell_status()
+            play_ui_sound("click")
             self.app.show_toast(item.title, title=i18n.quests.text("Quest restored"))
             self.refresh()
         except QuestServiceError as exc:
@@ -1001,6 +1004,7 @@ class QuestDetailsScreen(BaseScreen):
         try:
             dq = self.app.quest_service.reactivate_daily_quest(daily_quest_id)
             self.app.refresh_shell_status()
+            play_ui_sound("click")
             self.app.show_toast(dq.title, title=i18n.quests.text("Daily quest reactivated"))
             self.refresh()
         except QuestServiceError as exc:

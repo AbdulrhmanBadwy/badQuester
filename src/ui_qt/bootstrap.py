@@ -98,6 +98,7 @@ def run_qt(
         achievement_service=achievement_service,
         data_file_path=data_file_path,
         enable_file_watcher=run_loop,
+        prepare_audio=run_loop and not smoke,
     )
     if guard is not None:
         guard.activated.connect(window.bring_to_front)
