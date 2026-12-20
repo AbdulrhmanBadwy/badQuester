@@ -259,16 +259,22 @@ class QtBadQuesterApp(QMainWindow):
     # Live Theme Preference Application
     # ------------------------------------------------------------------
 
+    def preview_theme(self, mode: str) -> None:
+        """Flush the visible palette before a potentially slow atomic save."""
+        normalized = self.theme_manager.apply(mode)
+        for screen in self.router.screens.values():
+            screen.apply_theme(normalized)
+        self.repaint()
+
     def apply_theme_preference(
         self, mode: str, *, revision: tuple[int, int, int] | None = None,
     ) -> None:
         """Repaint the shell and promote only screens backed by equivalent data."""
         previous = self._last_state_token
         state = revision if revision is not None else self.quest_service.get_state_token()
-        normalized = self.theme_manager.apply(mode)
-        for screen in self.router.screens.values():
-            screen.apply_theme(normalized)
-        self.update()
+        if mode != self.theme_manager.mode:
+            self.preview_theme(mode)
+        normalized = self.theme_manager.mode
         if previous != state and not self.quest_service.theme_only_change(previous, state):
             # Repaint previews immediately, but leave unrelated edits pending.
             # Navigation or the watcher will refresh from the new revision.

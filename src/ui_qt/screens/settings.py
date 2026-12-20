@@ -809,8 +809,10 @@ class SettingsScreen(BaseScreen):
         self.app.show_toast(i18n.core.SHELL["language_saved"], kind="info")
 
     def _handle_theme_change(self, mode: str) -> None:
-        if mode == self.app.theme_manager.mode:
+        previous = self.app.theme_manager.mode
+        if mode == previous:
             return
+        self.app.preview_theme(mode)
         try:
             self.app.quest_service.update_preferences(theme_preference=mode)
             play_ui_sound("click")
@@ -818,6 +820,7 @@ class SettingsScreen(BaseScreen):
             label = "Dark" if mode == "dark" else "Light"
             self.app.show_toast(i18n.quests.text(label), title=i18n.quests.text("Theme applied"))
         except QuestServiceError as exc:
+            self.app.preview_theme(previous)
             self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _handle_sound_toggle(self, value: bool) -> None:

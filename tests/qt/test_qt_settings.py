@@ -20,6 +20,22 @@ if HAS_PYSIDE6:
 
 
 class TestQtSettingsScreen(QtAppTestCase):
+    def test_theme_preview_rolls_back_on_write_failure(self) -> None:
+        from unittest.mock import patch
+        from src.services.quest_service import QuestServiceError
+
+        self.app.navigate("settings")
+        settings = self.app.screens["settings"]
+
+        def reject(**kwargs: object) -> None:
+            self.assertEqual(self.app.theme_manager.mode, "dark")
+            raise QuestServiceError("Cannot save")
+
+        with patch.object(self.quest_service, "update_preferences", side_effect=reject):
+            settings._handle_theme_change("dark")
+        self.assertEqual(self.app.theme_manager.mode, "light")
+        self.assertEqual(self.quest_service.get_player().theme_preference, "light")
+
     """Port of Phase 8 Settings tests + live Light/Dark theme switch & sound preview checks."""
 
     def test_edit_player_profile_preserves_progress_and_updates_shell(self) -> None:
