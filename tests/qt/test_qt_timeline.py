@@ -8,9 +8,7 @@ from src.ui_shared.i18n.ar import digits
 from tests.qt.harness import QtAppTestCase, pump_until
 
 
-class TestTimelineScreen(QtAppTestCase):
-    enable_file_watcher = True
-
+class TimelineTestCase(QtAppTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.app.show()
@@ -21,6 +19,8 @@ class TestTimelineScreen(QtAppTestCase):
         self.screen = self.app.screens["timeline"]
         self.day = date.today()
 
+
+class TestTimelineScreen(TimelineTestCase):
     def test_navigation_and_theme(self) -> None:
         self.assertEqual(len(SCREEN_NAMES), 8)
         self.assertIn("timeline", {spec.key for spec in SCREEN_REGISTRY})
@@ -240,6 +240,10 @@ class TestTimelineScreen(QtAppTestCase):
         self.app.confirm_handler = lambda *_: True
         s.act("Delete", s.entries[0])
         self.assertFalse(s.entries)
+
+
+class TestTimelineExternalRefresh(TimelineTestCase):
+    enable_file_watcher = True
 
     def test_external_refresh_preserves_draft_and_closes_stale_preview(self) -> None:
         s = self.screen
