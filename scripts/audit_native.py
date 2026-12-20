@@ -68,14 +68,14 @@ def seed(count: int, history: int) -> AppData:
     return data
 
 
-def start(path: Path) -> QtBadQuesterApp:
+def start(path: Path, *, prepare_audio: bool = False) -> QtBadQuesterApp:
     storage = JsonManager(path)
     start_time = perf_counter()
     with patch.object(storage, "load", wraps=storage.load) as loads:
         configure_application(QApplication.instance(), storage.load().settings["language"])
         window = QtBadQuesterApp(QuestService(storage), XPService(storage), StreakService(storage),
                                  StatisticsService(storage), AchievementService(storage),
-                                 data_file_path=path, enable_file_watcher=False)
+                                 data_file_path=path, enable_file_watcher=False, prepare_audio=prepare_audio)
         window.show()
         drain()
         print("startup ms loads", round((perf_counter()-start_time)*1000, 2), loads.call_count, flush=True)
