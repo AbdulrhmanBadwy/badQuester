@@ -419,7 +419,8 @@ class QuestDetailsScreen(BaseScreen):
         if quest.deadline is not None:
             elapsed = quest.timeline_elapsed_percentage(today_date) or 0.0
             is_urg = urgency in ("overdue", "due_soon")
-            tl_hdr = QHBoxLayout()
+            # Two full English dates can exceed the compact viewport on Windows.
+            tl_hdr = QVBoxLayout() if self._compact_meta else QHBoxLayout()
             tl_hdr.setContentsMargins(0, 4, 0, 0)
             start_lbl = (
                 i18n.quests.template("start", format_editorial_date(quest.start_date))
@@ -428,13 +429,16 @@ class QuestDetailsScreen(BaseScreen):
             )
             tl_left = QLabel(i18n.quests.template("timeline", start_lbl), dossier)
             tl_left.setFont(QtFonts.content("mono_sm"))
+            tl_left.setWordWrap(True)
             ThemeManager.mute(tl_left)
             tl_right = QLabel(due_caption, dossier)
             tl_right.setFont(QtFonts.content("mono_sm"))
+            tl_right.setWordWrap(True)
             if is_urg:
                 ThemeStyle(tl_right, lambda c: f"color: {c.red}; background: transparent;")
             tl_hdr.addWidget(tl_left)
-            tl_hdr.addStretch(1)
+            if not self._compact_meta:
+                tl_hdr.addStretch(1)
             tl_hdr.addWidget(tl_right)
             dl.addLayout(tl_hdr)
             dl.addWidget(

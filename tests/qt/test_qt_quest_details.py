@@ -15,6 +15,25 @@ if HAS_PYSIDE6:
 class TestQtQuestDetailsScreen(QtAppTestCase):
     """Verifies normal/history/daily/missing dossiers, split-XP subtasks, and mission actions."""
 
+    def test_compact_english_timeline_dates_fit(self) -> None:
+        from PySide6.QtWidgets import QLabel
+
+        self.app.apply_language("en")
+        self.app.resize(820, 600)
+        self.app.show()
+        q = self.quest_service.create_quest(
+            "Review مراجعة " + "W" * 100, "Programming", "Easy",
+            start_date="2025-09-18", deadline="2025-09-29",
+        )
+        self.app.navigate("quest_details", quest_id=q.id, quest_type="Normal")
+        self.qapp.processEvents()
+        scroll = self.app.screens["quest_details"].scroll
+        labels = [w for w in scroll.content.findChildren(QLabel) if w.text().startswith("Timeline")]
+        self.assertTrue(labels)
+        self.assertTrue(all(w.wordWrap() for w in labels))
+        self.assertEqual(scroll.content.width(), scroll.viewport().width())
+        self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
+
     def test_missing_selection_and_subtask_split_xp_auto_complete(self) -> None:
         self.app.navigate("quest_details")
         self.qapp.processEvents()
