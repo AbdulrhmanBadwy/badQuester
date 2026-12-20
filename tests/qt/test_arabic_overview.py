@@ -262,7 +262,7 @@ class TestArabicOverview(unittest.TestCase):
         app.navigate.assert_called_with('quest_form', mode='create', quest_type='Normal', return_to='statistics')
 
     def test_both_themes_responsive_without_horizontal_scroll(self):
-        for theme in ('cream', 'paper'):
+        for theme in ('light', 'dark'):
             ThemeManager.instance().apply(theme)
             for kind in ('dashboard', 'statistics'):
                 screen, _, _ = self.screen(kind, self.data())

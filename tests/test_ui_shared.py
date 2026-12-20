@@ -40,7 +40,7 @@ from src.ui_shared import (
     INK,
     MAIN_BG,
     PAGE_MARGIN,
-    PAPER_BG,
+    DARK_BG,
     PRIMARY_YELLOW,
     QuestActions,
     SCREEN_NAMES,
@@ -145,11 +145,11 @@ class TestUISharedPaletteCacheTypographyAndFormatting(unittest.TestCase):
     """Verify palette switching, cache-token theme invalidation, typography, and formatters."""
 
     def tearDown(self) -> None:
-        ThemePalette.set_mode("cream")
+        ThemePalette.set_mode("light")
 
     def test_palette_and_cache_tokens_invalidate_on_theme_change(self) -> None:
-        ThemePalette.set_mode("cream")
-        self.assertEqual(ThemePalette.mode(), "cream")
+        ThemePalette.set_mode("light")
+        self.assertEqual(ThemePalette.mode(), "light")
         self.assertEqual(get_main_bg(), CREAM_BG)
         self.assertEqual(get_input_bg(), CREAM_BG)
 
@@ -157,22 +157,22 @@ class TestUISharedPaletteCacheTypographyAndFormatting(unittest.TestCase):
         fixed_day = date(2026, 12, 15)
         state = (1, 1000, 500)
 
-        shell_cream = build_shell_cache_token(state, now=fixed_now)
-        screen_cream = build_screen_cache_token(state, (3,), today=fixed_day)
-        self.assertEqual(shell_cream[1], "cream")
-        self.assertEqual(screen_cream[1], "cream")
+        shell_light = build_shell_cache_token(state, now=fixed_now)
+        screen_light = build_screen_cache_token(state, (3,), today=fixed_day)
+        self.assertEqual(shell_light[1], "light")
+        self.assertEqual(screen_light[1], "light")
 
-        ThemePalette.set_mode("paper")
-        self.assertEqual(ThemePalette.mode(), "paper")
-        self.assertEqual(get_main_bg(), PAPER_BG)
+        ThemePalette.set_mode("dark")
+        self.assertEqual(ThemePalette.mode(), "dark")
+        self.assertEqual(get_main_bg(), DARK_BG)
         self.assertEqual(get_input_bg(), SECONDARY_BG)
 
-        shell_paper = build_shell_cache_token(state, now=fixed_now)
-        screen_paper = build_screen_cache_token(state, (3,), today=fixed_day)
-        self.assertEqual(shell_paper[1], "paper")
-        self.assertEqual(screen_paper[1], "paper")
-        self.assertNotEqual(shell_cream, shell_paper)
-        self.assertNotEqual(screen_cream, screen_paper)
+        shell_dark = build_shell_cache_token(state, now=fixed_now)
+        screen_dark = build_screen_cache_token(state, (3,), today=fixed_day)
+        self.assertEqual(shell_dark[1], "dark")
+        self.assertEqual(screen_dark[1], "dark")
+        self.assertNotEqual(shell_light, shell_dark)
+        self.assertNotEqual(screen_light, screen_dark)
 
     def test_typography_resolution(self) -> None:
         palestine = resolve_families(["Palestine ", "Arial"])

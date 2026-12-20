@@ -20,7 +20,7 @@ if HAS_PYSIDE6:
 
 
 class TestQtSettingsScreen(QtAppTestCase):
-    """Port of Phase 8 Settings tests + live Cream/Paper theme switch & sound preview checks."""
+    """Port of Phase 8 Settings tests + live Light/Dark theme switch & sound preview checks."""
 
     def test_edit_player_profile_preserves_progress_and_updates_shell(self) -> None:
         q = self.quest_service.create_quest("Finish Module", "Programming", "Hard")
@@ -139,25 +139,25 @@ class TestQtSettingsScreen(QtAppTestCase):
         self.assertIn(qa.template("notification", qa.text("Daily briefing"), qa.text("Off")), self.app.toast.text)
         self.assertFalse(self.quest_service.get_player().notify_daily_briefing)
 
-        # Live Cream -> Paper -> Cream theme switch persists & updates pixels without restart
+        # Live Light -> Dark -> Light theme switch persists & updates pixels without restart
         t0 = time.perf_counter()
-        settings._handle_theme_change("paper")
+        settings._handle_theme_change("dark")
         self.qapp.processEvents()
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        self.assertEqual(self.quest_service.get_player().theme_preference, "paper")
+        self.assertEqual(self.quest_service.get_player().theme_preference, "dark")
         page = self.app.router.currentWidget()
         probe = QStyle.visualPos(page.layoutDirection(), page.rect(), QPoint(2, 2))
         viewport = page.scroll.viewport()
         self.assertTrue(viewport.rect().contains(viewport.mapFrom(page, probe)))
         self.assertEqual(
             page.grab().toImage().pixelColor(probe).name().upper(),
-            "#FFFFFF",
+            "#121216",
         )
         self.assertGreaterEqual(elapsed_ms, 0.0)
 
-        settings._handle_theme_change("cream")
+        settings._handle_theme_change("light")
         self.qapp.processEvents()
-        self.assertEqual(self.quest_service.get_player().theme_preference, "cream")
+        self.assertEqual(self.quest_service.get_player().theme_preference, "light")
         page = self.app.router.currentWidget()
         probe = QStyle.visualPos(page.layoutDirection(), page.rect(), QPoint(2, 2))
         viewport = page.scroll.viewport()

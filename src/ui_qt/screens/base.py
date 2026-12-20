@@ -68,7 +68,7 @@ class BaseScreen(QWidget):
         self.refresh()
 
     def apply_theme(self, mode: str) -> None:
-        """Respond to live Cream / Paper theme changes."""
+        """Respond to live Light / Dark theme changes."""
         del mode
         self.update()
         self.scroll.viewport().update()

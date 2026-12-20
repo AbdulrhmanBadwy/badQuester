@@ -61,14 +61,14 @@ class TestQtFoundation(QtAppTestCase):
         self.assertEqual(self.app.chip_name_label.text(), "Operator Nova")
         self.assertEqual(self.app.avatar_label.text(), "ON")
 
-    def test_live_cream_paper_theme_switch_without_rebuilding_screens(self) -> None:
+    def test_live_light_dark_theme_switch_without_rebuilding_screens(self) -> None:
         self.app.show()
         self.qapp.processEvents()
 
         dash_id = id(self.app.screens["dashboard"])
-        self.app.apply_theme_preference("paper")
+        self.app.apply_theme_preference("dark")
         self.qapp.processEvents()
-        self.assertEqual(self.app.theme_manager.mode, "paper")
+        self.assertEqual(self.app.theme_manager.mode, "dark")
         self.assertEqual(id(self.app.screens["dashboard"]), dash_id)
         self.assertIn("#FFFFFF", self.qapp.styleSheet().upper())
 
@@ -77,19 +77,19 @@ class TestQtFoundation(QtAppTestCase):
         probe = QStyle.visualPos(page.layoutDirection(), page.rect(), QPoint(2, 2))
         viewport = page.scroll.viewport()
         self.assertTrue(viewport.rect().contains(viewport.mapFrom(page, probe)))
-        page_img_paper = page.grab().toImage()
+        page_img_dark = page.grab().toImage()
         self.assertEqual(
-            page_img_paper.pixelColor(probe).name().upper(),
-            "#FFFFFF",
+            page_img_dark.pixelColor(probe).name().upper(),
+            "#121216",
         )
 
-        self.app.apply_theme_preference("cream")
+        self.app.apply_theme_preference("light")
         self.qapp.processEvents()
-        self.assertEqual(self.app.theme_manager.mode, "cream")
+        self.assertEqual(self.app.theme_manager.mode, "light")
         self.assertEqual(id(self.app.screens["dashboard"]), dash_id)
-        page_img_cream = self.app.router.currentWidget().grab().toImage()
+        page_img_light = self.app.router.currentWidget().grab().toImage()
         self.assertEqual(
-            page_img_cream.pixelColor(probe).name().upper(),
+            page_img_light.pixelColor(probe).name().upper(),
             "#FAF7F0",
         )
 

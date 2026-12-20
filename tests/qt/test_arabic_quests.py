@@ -220,8 +220,8 @@ class TestArabicQuestRoundtrip(QtAppTestCase):
         self.assertEqual(settings._selected_preview_sound(), (qa.text("Level Up"), "level_up"))
         settings._handle_save_profile()
         self.assertEqual(self.quest_service.get_player().name, "قارئ ١٢ و12")
-        settings._handle_theme_change("paper")
-        self.assertEqual(self.quest_service.get_player().theme_preference, "paper")
+        settings._handle_theme_change("dark")
+        self.assertEqual(self.quest_service.get_player().theme_preference, "dark")
         target = Path(self._tmp_dir.name) / "نسخة 12.json"
         settings.export_path_provider = lambda: target
         settings._handle_export_data()

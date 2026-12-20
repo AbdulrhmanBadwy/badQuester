@@ -205,7 +205,7 @@ class TestLiveLanguage(QtAppTestCase):
         self.addCleanup(self.qapp.setPalette, original)
         for code in ("en", "ar"):
             self.switch(code)
-            for mode in ("cream", "paper"):
+            for mode in ("light", "dark"):
                 dark = QPalette(QColor("#161616"))
                 dark.setColor(role.Text, QColor("#ffffff"))
                 dark.setColor(role.PlaceholderText, QColor("#dddddd"))

@@ -567,7 +567,7 @@ def build_combo_input_qss(mode: str | None = None) -> str:
 
 
 def build_qss(mode: str | None = None) -> str:
-    """Render the complete Neo-Brutalist QSS string for 'cream' or 'paper' mode."""
+    """Render the complete Neo-Brutalist QSS string for 'light' or 'dark' mode."""
     if mode is not None:
         ThemePalette.set_mode(mode)
     QtFonts.init_fonts()

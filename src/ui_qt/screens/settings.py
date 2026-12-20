@@ -46,7 +46,7 @@ from src.ui_shared.tokens import (
     ERROR_BG,
     ERROR_RED,
     INK,
-    PAPER_BG,
+    DARK_BG,
     PRIMARY_YELLOW,
     SECONDARY_BG,
 )
@@ -173,7 +173,7 @@ class _ThemeOptionPanel(_BorderedPanel):
 
 
 class SettingsScreen(BaseScreen):
-    """Operator profile, live Cream/Paper theme switch, audio, notifications, data & About."""
+    """Operator profile, live Light/Dark theme switch, audio, notifications, data & About."""
 
     SCREEN_KEY: str = "settings"
 
@@ -400,16 +400,16 @@ class SettingsScreen(BaseScreen):
 
         theme_specs = [
             (
-                "cream",
-                "ARCHIVAL CREAM (DEFAULT)",
+                "light",
+                "Light",
                 "Warm #FAF7F0 editorial canvas with #FFD400 focal accents.",
                 CREAM_BG,
             ),
             (
-                "paper",
-                "HIGH-CONTRAST PAPER",
-                "Pure #FFFFFF surfaces with maximum ink separation.",
-                PAPER_BG,
+                "dark",
+                "Dark",
+                "Obsidian #121216 with crisp light borders.",
+                DARK_BG,
             ),
         ]
         for idx, (mode_key, title_txt, desc_txt, swatch_hex) in enumerate(theme_specs):
@@ -802,7 +802,7 @@ class SettingsScreen(BaseScreen):
             self.app.quest_service.update_preferences(theme_preference=mode)
             play_ui_sound("click")
             self.app.apply_theme_preference(mode)
-            label = "High-Contrast Paper" if mode == "paper" else "Archival Cream"
+            label = "Dark" if mode == "dark" else "Light"
             self.app.show_toast(i18n.quests.text(label), title=i18n.quests.text("Theme applied"))
         except QuestServiceError as exc:
             self.app.show_toast(i18n.core.error_text(exc), kind="error")
@@ -931,7 +931,7 @@ class SettingsScreen(BaseScreen):
             self.app.sound_manager.set_enabled(True)
             play_ui_sound("delete")
             self.app.apply_language(self.app.quest_service.get_language())
-            self.app.apply_theme_preference("cream")
+            self.app.apply_theme_preference("light")
             self.app.refresh_shell_status()
             self.app.show_toast(
                 i18n.quests.text("Your data is back to its initial state."), title=i18n.quests.text("Progress reset"),

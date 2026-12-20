@@ -33,7 +33,7 @@ class TestQtLayoutGeometry(QtAppTestCase):
         self.app.resize(820, 600)
         self.app.show()
         toast = self.app.toast
-        for theme in ("paper", "cream"):
+        for theme in ("dark", "light"):
             self.app.apply_theme_preference(theme)
             self.app.show_toast("Saved", duration_ms=50)
             self.qapp.processEvents()
@@ -108,7 +108,7 @@ class TestQtLayoutGeometry(QtAppTestCase):
         original_theme_cards = dict(settings.theme_cards)
         router_geometry = self.app.router.geometry()
 
-        for mode, expected_color in (("paper", "#FFFFFF"), ("cream", "#FAF7F0")):
+        for mode, expected_color in (("dark", "#121216"), ("light", "#FAF7F0")):
             self.quest_service.update_preferences(theme_preference=mode)
             started = time.perf_counter()
             self.app.apply_theme_preference(mode)
@@ -123,8 +123,8 @@ class TestQtLayoutGeometry(QtAppTestCase):
                 self.assertEqual(refresh_calls[name], 0, f"{name} refreshed during theme switch")
 
             settings = screens["settings"]
-            self.assertIs(settings.theme_cards["cream"], original_theme_cards["cream"])
-            self.assertIs(settings.theme_cards["paper"], original_theme_cards["paper"])
+            self.assertIs(settings.theme_cards["light"], original_theme_cards["light"])
+            self.assertIs(settings.theme_cards["dark"], original_theme_cards["dark"])
             selected = settings.theme_cards[mode]
             self.assertEqual(selected._status_badge.text, qa.text("theme_active"))
 
@@ -155,7 +155,7 @@ class TestQtLayoutGeometry(QtAppTestCase):
         with patch.object(
             self.quest_service, "get_state_token", wraps=self.quest_service.get_state_token
         ) as state:
-            self.app.apply_theme_preference("paper")
+            self.app.apply_theme_preference("dark")
             state.assert_called_once()
         self.qapp.processEvents()
         self.assertIn(CREAM_BG, search.styleSheet())
@@ -168,7 +168,7 @@ class TestQtLayoutGeometry(QtAppTestCase):
         self.assertIn(SECONDARY_BG, search.styleSheet())
         self.app.navigate("quest_form")
         form = self.app.screens["quest_form"]
-        self.app.apply_theme_preference("cream")
+        self.app.apply_theme_preference("light")
         self.qapp.processEvents()
         self.assertIn(CREAM_BG, form.description_edit.styleSheet())
 

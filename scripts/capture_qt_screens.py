@@ -54,7 +54,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=800)
-    parser.add_argument("--theme", choices=("cream", "paper"), default=None)
+    parser.add_argument("--theme", choices=("light", "dark"), default=None)
     return parser.parse_args(argv)
 
 

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 import unittest
 
 from src.ui_shared.charts import build_weekly_activity_bars, build_xp_history_bars
-from src.ui_shared.tokens import CREAM_BG, INK, PAPER_BG
+from src.ui_shared.tokens import CREAM_BG, INK, DARK_BG
 from src.ui_shared.formatting import format_xp
 from src.ui_shared.i18n.ar import SHELL, digits, number
 from src.ui_shared.i18n.overview_ar import days, template, text
@@ -64,7 +64,7 @@ class TestQtStatisticsScreen(QtAppTestCase):
         self.app.show()
         self.app.navigate("statistics")
         screen = self.app.screens["statistics"]
-        for theme in ("paper", "cream"):
+        for theme in ("dark", "light"):
             self.app.apply_theme_preference(theme)
             for width in (820, 866, 1024, 1025, 1026, 1027, 1066, 1280, 1285, 1286, 1287, 1366, 1920):
                 self.app.resize(width, 600 if width < 1024 else 1080)
@@ -75,7 +75,7 @@ class TestQtStatisticsScreen(QtAppTestCase):
                 with self.subTest(theme=theme, width=width):
                     if width == 820:
                         bg = screen.scroll.viewport().grab().toImage().pixelColor(2, 2)
-                        self.assertEqual(bg.name().upper(), PAPER_BG if theme == "paper" else CREAM_BG)
+                        self.assertEqual(bg.name().upper(), DARK_BG if theme == "dark" else CREAM_BG)
                     self.assertLessEqual(content.minimumSizeHint().width(), viewport)
                     self.assertLessEqual(content.width(), viewport)
                     self.assertEqual(screen.scroll.horizontalScrollBar().maximum(), 0)

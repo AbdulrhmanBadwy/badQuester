@@ -135,7 +135,7 @@ class TestScheduleGestures(QtAppTestCase):
 
     def test_drag_paints_square_preview_without_rebuilding(self) -> None:
         self.seed(selected=MON + 4 * DAY)
-        for theme in ("paper", "cream"):
+        for theme in ("dark", "light"):
             self.app.apply_theme_preference(theme)
             self.qapp.processEvents()
             grid = self.s.grid

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from src.storage import JsonManager, StorageError
 from src.ui_shared.formatting import format_editorial_date
-from src.ui_shared.tokens import CREAM_BG, PAPER_BG
+from src.ui_shared.tokens import CREAM_BG, DARK_BG
 from tests.qt.harness import QtAppTestCase, pump_until
 
 
@@ -117,7 +117,7 @@ class TestQtMonthlyArchive(QtAppTestCase):
         self.app.show()
         self.app.navigate("settings")
         screen = self.app.screens["settings"]
-        for theme, color in (("paper", PAPER_BG), ("cream", CREAM_BG)):
+        for theme, color in (("dark", DARK_BG), ("light", CREAM_BG)):
             self.app.apply_theme_preference(theme)
             for width, height in ((820, 600), (866, 640), (1024, 720), (1045, 720),
                                   (1046, 720), (1047, 720), (1280, 800), (1366, 768),

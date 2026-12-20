@@ -259,7 +259,7 @@ class QtBadQuesterApp(QMainWindow):
     # ------------------------------------------------------------------
 
     def apply_theme_preference(self, mode: str) -> None:
-        """Apply 'cream' (#FAF7F0) or 'paper' (#FFFFFF) live without rebuilding screens."""
+        """Apply 'light' (#FAF7F0) or 'dark' (#121216) live without rebuilding screens."""
         normalized = self.theme_manager.apply(mode)
         for screen in self.router.screens.values():
             screen.apply_theme(normalized)

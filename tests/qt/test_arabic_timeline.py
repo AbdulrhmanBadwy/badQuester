@@ -277,7 +277,7 @@ class TestArabicTimeline(unittest.TestCase):
             self.assertEqual(previews, [value])
 
     def test_gantt_progress_paints_from_right_and_completion_marker_is_in_day(self):
-        for theme in ("cream", "paper"):
+        for theme in ("light", "dark"):
             ThemeManager.instance().apply(theme)
             chart = self.chart([entry(SAT, SAT + 9 * DAY, progress=40)])
             rect, _ = chart.bars[0]
@@ -343,7 +343,7 @@ class TestArabicTimeline(unittest.TestCase):
 
     def test_dialog_bounds_and_preview_user_content_at_supported_sizes(self):
         host = self.show(QWidget())
-        for theme in ("cream", "paper"):
+        for theme in ("light", "dark"):
             ThemeManager.instance().apply(theme)
             for size in ((820, 600), (1024, 720), (1920, 1080)):
                 host.resize(*size)
@@ -376,7 +376,7 @@ class TestArabicTimeline(unittest.TestCase):
         host = self.show(QWidget())
         screen = TimelineScreen(app, host)
         self.widgets.append(screen)
-        for theme in ("cream", "paper"):
+        for theme in ("light", "dark"):
             ThemeManager.instance().apply(theme)
             for size in ((580, 600), (820, 600), (1920, 1080)):
                 host.resize(*size)

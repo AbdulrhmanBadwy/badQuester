@@ -100,7 +100,7 @@ class TestQtAchievementsScreen(QtAppTestCase):
             self.assertEqual(sum(c.isVisible() for c in screen.track_cards), count)
             self.assertEqual(screen.empty.isVisible(), not count)
 
-        for mode in ("paper", "cream"):
+        for mode in ("dark", "light"):
             self.app.apply_theme_preference(mode)
             for card in screen.track_cards:
                 card.button.click()

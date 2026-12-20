@@ -113,7 +113,7 @@ class TestArabicShell(unittest.TestCase):
         from PySide6.QtGui import QColor, QPalette
         from src.ui_qt.theme import ThemeManager
         from src.ui_shared.tokens import INK
-        for mode in ("cream", "paper"):
+        for mode in ("light", "dark"):
             ThemeManager.instance().apply(mode, force=True)
             palette = self.app.palette()
             for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive, QPalette.ColorGroup.Disabled):

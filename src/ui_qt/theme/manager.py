@@ -1,4 +1,4 @@
-"""Runtime ThemeManager for live Cream / Paper switching via dynamic QSS."""
+"""Runtime ThemeManager for live Light / Dark switching via dynamic QSS."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ class ThemeManager(QObject):
         return ThemePalette.mode()
 
     def apply(self, mode: str, *, force: bool = False) -> str:
-        """Apply 'cream' (#FAF7F0) or 'paper' (#FFFFFF) live without global QSS reparsing."""
+        """Apply 'light' (#FAF7F0) or 'dark' (#121216) live without global QSS reparsing."""
         ThemePalette.set_mode(mode)
         normalized = ThemePalette.mode()
         app = QApplication.instance()

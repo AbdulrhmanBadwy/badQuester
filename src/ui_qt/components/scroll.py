@@ -10,7 +10,7 @@ from src.ui_shared.palette import ThemePalette
 
 
 class _ScrollContentWidget(QWidget):
-    """Scroll content canvas painting active Cream/Paper page background directly."""
+    """Scroll content canvas painting active Light/Dark page background directly."""
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         painter = QPainter(self)

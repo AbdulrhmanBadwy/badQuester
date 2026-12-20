@@ -1,14 +1,14 @@
-"""Runtime Cream / Paper theme palette controller shared across UI frameworks."""
+"""Runtime Light / Dark theme palette controller shared across UI frameworks."""
 
 from __future__ import annotations
 
-from src.ui_shared.tokens import CREAM_BG, PAPER_BG, SECONDARY_BG
+from src.ui_shared.tokens import CREAM_BG, DARK_BG, SECONDARY_BG
 
 
 class ThemePalette:
-    """Runtime theme mode switcher ('cream' vs 'paper' from Stitch Settings)."""
+    """Runtime theme mode switcher ('light' vs 'dark' from Stitch Settings)."""
 
-    _mode: str = "cream"
+    _mode: str = "light"
 
     @classmethod
     def mode(cls) -> str:
@@ -16,19 +16,19 @@ class ThemePalette:
 
     @classmethod
     def set_mode(cls, mode: str) -> None:
-        cls._mode = "paper" if str(mode).lower() == "paper" else "cream"
+        cls._mode = "dark" if str(mode).lower() == "dark" else "light"
 
     @classmethod
     def main_bg(cls) -> str:
-        return PAPER_BG if cls._mode == "paper" else CREAM_BG
+        return DARK_BG if cls._mode == "dark" else CREAM_BG
 
     @classmethod
     def input_bg(cls) -> str:
-        return SECONDARY_BG if cls._mode == "paper" else CREAM_BG
+        return SECONDARY_BG if cls._mode == "dark" else CREAM_BG
 
 
 def get_main_bg() -> str:
-    """Return active page canvas background (#FAF7F0 cream or #FFFFFF paper)."""
+    """Return active page canvas background (#FAF7F0 light or #121216 dark)."""
     return ThemePalette.main_bg()
 
 

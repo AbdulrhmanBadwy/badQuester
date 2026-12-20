@@ -220,7 +220,7 @@ class TestArabicMatrix(unittest.TestCase):
             self.check_themes()
 
     def check_themes(self) -> None:
-        for theme in ("cream", "paper"):
+        for theme in ("light", "dark"):
             self.window.apply_theme_preference(theme)
             self.assertEqual(self.window.theme_manager.mode, theme)
             for width, height in SIZES:

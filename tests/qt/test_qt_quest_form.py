@@ -168,7 +168,7 @@ class TestQtQuestFormScreen(QtAppTestCase):
 
     def test_field_errors_follow_corrections_and_keep_draft_visible(self) -> None:
         self.app.show()
-        for width, theme in ((820, "cream"), (1280, "paper")):
+        for width, theme in ((820, "light"), (1280, "dark")):
             self.app.resize(width, 600)
             self.app.apply_theme_preference(theme)
             self.app.navigate("quest_form", mode="create", quest_type="Normal")

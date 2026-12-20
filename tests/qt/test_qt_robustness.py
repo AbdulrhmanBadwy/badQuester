@@ -41,7 +41,7 @@ class TestQtRobustness(QtAppTestCase):
         self.assertTrue(pump_until(lambda: not screen._compact))
         self.assertEqual(screen.name_edit.text(), "Draft")
         external = JsonManager(self.data_path)
-        for mode, sound in (("paper", False), ("cream", True)):
+        for mode, sound in (("dark", False), ("light", True)):
             data = external.load()
             data.player.theme_preference = mode
             data.player.sound_enabled = sound
@@ -57,7 +57,7 @@ class TestQtRobustness(QtAppTestCase):
     def test_placeholder_palette_in_both_themes(self) -> None:
         self.app.show()
         self.app.navigate("quest_form")
-        for mode in ("cream", "paper"):
+        for mode in ("light", "dark"):
             self.app.apply_theme_preference(mode)
             self.qapp.processEvents()
             form = self.app.screens["quest_form"]

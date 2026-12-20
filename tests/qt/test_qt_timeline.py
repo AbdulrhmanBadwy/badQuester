@@ -36,9 +36,9 @@ class TestTimelineScreen(QtAppTestCase):
             s.step(-1)
             self.assertEqual(s.selected, start)
             self.assertEqual(s.category, "Health")
-            self.app.apply_theme_preference("paper")
+            self.app.apply_theme_preference("dark")
             self.qapp.processEvents()
-            self.app.apply_theme_preference("cream")
+            self.app.apply_theme_preference("light")
 
     def test_schedule_plays_only_the_result_sound(self) -> None:
         from PySide6.QtCore import Qt
