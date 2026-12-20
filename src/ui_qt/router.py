@@ -71,12 +71,12 @@ class ScreenRouter(QStackedWidget):
     def retheme_cached_screens(
         self, previous_state: tuple[object, ...] | None, state_token: tuple[object, ...]
     ) -> None:
-        """Recheck post-polish geometry without advancing the cached calendar day."""
+        """Recheck geometry while preserving the rendered day and language."""
         for name, token in self._cache_tokens.items():
             if token[0] in (previous_state, state_token):
                 extra = self.screens[name].cache_key()
                 if extra is not None:
-                    self._cache_tokens[name] = (state_token, ThemePalette.mode(), token[2], extra)
+                    self._cache_tokens[name] = (state_token, ThemePalette.mode(), *token[2:-1], extra)
 
     def invalidate(self, screen_name: str) -> None:
         self._cache_tokens.pop(screen_name, None)

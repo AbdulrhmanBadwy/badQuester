@@ -76,6 +76,7 @@ class TimelineScreen(BaseScreen):
         self.view = "Month"
         self.category = None
         self.dialog = None
+        self.revision: tuple[int, int, int] | None = None
         self.grid = self.chart = None
         self.scroll.content_layout.setSpacing(GUTTER_MD)
 
@@ -84,6 +85,13 @@ class TimelineScreen(BaseScreen):
 
     def on_show(self, **context: object) -> None:
         self.refresh()
+
+    def promote_theme_revision(
+        self, previous: tuple[object, ...] | None, current: tuple[int, int, int],
+    ) -> None:
+        """Keep drag validation aligned only with the exact snapshot we rendered."""
+        if previous is not None and self.revision == previous:
+            self.revision = current
 
     def select(self, view: str, day: date | None = None) -> None:
         target = day or self.selected

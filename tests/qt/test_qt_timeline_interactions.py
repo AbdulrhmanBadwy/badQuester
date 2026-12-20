@@ -74,6 +74,26 @@ class TestScheduleGestures(QtAppTestCase):
         left, end = c.column_bounds((grabbed - c.first).days + delta)
         self.drag(c, start, QPoint((left + end - 1) // 2, start.y()), (first, last))
 
+    def test_calendar_drag_after_settings_theme_switch(self) -> None:
+        self.seed()
+        self.app.navigate("settings")
+        QTest.mouseClick(self.app.screens["settings"].theme_cards["dark"], LEFT)
+        self.app.navigate("timeline")
+        self.qapp.processEvents()
+        self.assertEqual(self.app.theme_manager.mode, "dark")
+        grid = self.s.grid
+        start = QPoint(grid.cells[MON].center().x(), grid.bars[0][0].center().y())
+        self.drag(grid, start, grid.cells[MON + DAY].center(), (MON + DAY, MON + 2 * DAY))
+
+    def test_gantt_drag_after_external_theme_switch(self) -> None:
+        self.seed("Gantt")
+        external = QuestService(JsonManager(self.data_path))
+        external.update_preferences(theme_preference="dark")
+        self.app._on_external_data_changed()
+        self.qapp.processEvents()
+        self.assertEqual(self.app.theme_manager.mode, "dark")
+        self.gantt("move", 1, MON + DAY, MON + 2 * DAY)
+
     def test_month_crosses_year_and_week_continuation_moves_whole_span(self) -> None:
         self.seed()
         grid = self.s.grid

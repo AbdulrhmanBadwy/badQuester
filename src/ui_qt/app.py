@@ -75,8 +75,11 @@ class QtBadQuesterApp(QMainWindow):
         )
 
         self._dashboard_key: tuple[tuple[int, int, int], date] | None = None
-        initial_player = self.dashboard_snapshot().player
+        initial_snapshot = self.dashboard_snapshot()
+        initial_player = initial_snapshot.player
         initial_theme = initial_player.theme_preference
+        self._stored_language = initial_snapshot.language
+        self._stored_theme = initial_theme
         sound_pref = initial_player.sound_enabled
 
         self.sound_manager = SoundManager(enabled=sound_pref, audible=prepare_audio)
@@ -290,6 +293,11 @@ class QtBadQuesterApp(QMainWindow):
             # Repaint previews immediately, but leave unrelated edits pending.
             # Navigation or the watcher will refresh from the new revision.
             return
+        if previous != state:
+            self._stored_theme = normalized
+            timeline = self.screens.get("timeline")
+            if timeline is not None:
+                timeline.promote_theme_revision(previous, state)
         self.router.retheme_cached_screens(previous, state)
         if self._dashboard_key == (previous, date.today()) and previous != state:
             player = replace(self._dashboard.player, theme_preference=normalized)
@@ -373,8 +381,21 @@ class QtBadQuesterApp(QMainWindow):
             self._dashboard_key = key
         return self._dashboard
 
-    def refresh_shell_status(self) -> None:
+    def refresh_shell_status(self, *, language: str | None = None) -> None:
         snapshot = self.dashboard_snapshot()
+        # A local write can incorporate external preferences before the watcher fires.
+        # Compare saved values so unrelated writes also preserve an unsaved UI preview.
+        theme = snapshot.player.theme_preference
+        if theme != self._stored_theme and theme != self.theme_manager.mode:
+            self.preview_theme(theme)
+        if snapshot.language != self._stored_language:
+            language = snapshot.language
+        if language is not None and language != i18n.language:
+            self._retranslate_shell(language, snapshot)
+        else:
+            self._update_shell_status(snapshot)
+
+    def _update_shell_status(self, snapshot: DashboardSnapshot) -> None:
         player = snapshot.player
         progress = snapshot.summary.level_progress
         streak = snapshot.summary.streak
@@ -402,13 +423,17 @@ class QtBadQuesterApp(QMainWindow):
         state_tok = self._dashboard_key[0]
         if state_tok != self._last_state_token:
             self.router.invalidate_all()
+        self._stored_language = snapshot.language
+        self._stored_theme = player.theme_preference
         self._last_state_token = state_tok
         self._last_shell_token = build_shell_cache_token(state_tok)
 
     def apply_language(self, language: str) -> None:
         """Relocalize the shell and current page, leaving inactive pages lazy."""
-        if language == i18n.language:
-            return
+        if language != i18n.language:
+            self.refresh_shell_status(language=language)
+
+    def _retranslate_shell(self, language: str, snapshot: DashboardSnapshot) -> None:
         updates_enabled = self.updatesEnabled()
         self.setUpdatesEnabled(False)
         try:
@@ -432,8 +457,10 @@ class QtBadQuesterApp(QMainWindow):
             if self._modal is not None:
                 self._modal.retranslate()
             self.router.invalidate_all()
-            self.refresh_shell_status()
-            current = self.screens[self.current_screen_name]
+            self._update_shell_status(snapshot)
+            current = self.screens.get(self.current_screen_name)
+            if current is None:
+                return
             scroll = current.scroll.verticalScrollBar()
             position = scroll.value()
             current.retranslate()
@@ -449,24 +476,17 @@ class QtBadQuesterApp(QMainWindow):
         """
         try:
             player, language, revision = self.quest_service.reload_preferences()
-            changed = language != i18n.language
-            if not changed and self.quest_service.theme_only_change(self._last_state_token, revision):
+            previous_language = i18n.language
+            if (language == previous_language
+                    and self.quest_service.theme_only_change(self._last_state_token, revision)):
                 self.apply_theme_preference(player.theme_preference, revision=revision)
                 return
 
-            # Apply combined changes before constructing translated controls.
-            self._last_shell_token = None
-            self.router.invalidate_all()
-            if self.theme_manager.mode != player.theme_preference:
-                self.theme_manager.apply(player.theme_preference)
-                for screen in self.router.screens.values():
-                    screen.apply_theme(player.theme_preference)
+            # Reconcile from the dashboard snapshot that the shell actually observes.
             if self.sound_manager.enabled != player.sound_enabled:
                 self.sound_manager.set_enabled(player.sound_enabled)
-            if changed:
-                self.apply_language(language)
-            else:
-                self.refresh_shell_status()
+            self.refresh_shell_status()
+            changed = previous_language != i18n.language
         except QuestServiceError as exc:
             self.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.core.SHELL['reload_error'])
             return

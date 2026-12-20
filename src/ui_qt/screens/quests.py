@@ -95,6 +95,7 @@ class QuestsScreen(BaseScreen):
         self._destroyed: bool = False
 
         self.rendered_cards: list[QuestCard] = []
+        self._rendered_search = ""
 
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
@@ -312,6 +313,8 @@ class QuestsScreen(BaseScreen):
     # ------------------------------------------------------------------
 
     def _on_search_debounced(self) -> None:
+        if self.app.current_screen_name != self.SCREEN_KEY or self._language != i18n.language:
+            return
         self._render_list()
         self.app.mark_screen_clean(self.SCREEN_KEY)
 
@@ -436,7 +439,9 @@ class QuestsScreen(BaseScreen):
                 return resolved
         return fallback
 
-    def cache_key(self, **context: object) -> tuple[object, ...]:
+    def cache_key(self, **context: object) -> tuple[object, ...] | None:
+        if self._language != i18n.language or self.search_edit.text() != self._rendered_search:
+            return None
         width = self.scroll.viewport_width()
         target_tab = self._resolve_tab_key(context.get("tab"), self.active_tab)
         cols = quests_grid_columns(width, self.view_mode)
@@ -608,6 +613,8 @@ class QuestsScreen(BaseScreen):
                 w.deleteLater()
 
     def _render_list(self) -> None:
+        self._search_timer.stop()
+        self._rendered_search = self.search_edit.text()
         self._cancel_pending_card_batches()
         self._clear_list_container()
 
@@ -662,11 +669,14 @@ class QuestsScreen(BaseScreen):
             self._batch_timer.start()
 
     def hideEvent(self, event: QHideEvent) -> None:
+        self._search_timer.stop()
         self._batch_timer.stop()
         super().hideEvent(event)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
+        if self.search_edit.text() != self._rendered_search:
+            self._search_timer.start()
         if self._pending_batch_state is not None:
             self._batch_timer.start()
 

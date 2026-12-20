@@ -170,6 +170,39 @@ class TestLiveLanguage(QtAppTestCase):
         QTest.mouseClick(self.app.sidebar._nav_buttons["settings"], Qt.MouseButton.LeftButton)
         self.assertFalse(self.app.draft_bar.isVisible())
 
+    def test_screen_cache_tracks_language_without_a_storage_write(self) -> None:
+        from src.ui_shared.screen_cache import build_screen_cache_token
+
+        revision = self.quest_service.get_state_token()
+        english = build_screen_cache_token(revision, ())
+        self.app.apply_language("ar")
+        self.assertEqual(revision, self.quest_service.get_state_token())
+        self.assertNotEqual(english, build_screen_cache_token(revision, ()))
+
+    def test_pending_search_cannot_cache_old_controls_after_language_switch(self) -> None:
+        self.app.show()
+        self.quest_service.create_quest("Review", "Health", "Easy")
+        self.quest_service.create_quest("Other", "Reading", "Easy")
+        self.app.navigate("quests")
+        self.flush()
+        quests = self.app.screens["quests"]
+        quests.search_edit.setText("Review")
+        self.assertTrue(quests._search_timer.isActive())
+        self.app.navigate("settings")
+        self.assertFalse(quests._search_timer.isActive())
+        combo = self.app.screens["settings"].language_combo
+        combo.setCurrentIndex(combo.findData("ar"))
+        self.flush()
+        # Simulate a late callback even though hide stopped the timer.
+        quests._search_timer.timeout.emit()
+        self.app.mark_screen_clean("quests")
+        self.assertIsNone(self.app.router.compute_cache_token("quests", {}))
+        self.app.navigate("quests")
+        self.flush()
+        self.assertEqual(quests.search_edit.placeholderText(), i18n.quests.text("Search quests..."))
+        self.assertEqual(quests.search_edit.text(), "Review")
+        self.assertEqual(len(quests.rendered_cards), 1)
+
     def test_filter_values_and_overlays_survive_external_language_changes(self) -> None:
         self.app.show()
         self.quest_service.create_quest("API 42", "Health", "Hard", deadline=date.today().isoformat())
@@ -293,6 +326,29 @@ class TestLiveLanguage(QtAppTestCase):
 class TestWatchedLanguage(QtAppTestCase):
     language = "en"
     enable_file_watcher = True
+
+    def test_local_toggle_reconciles_external_display_changes_before_debounce(self) -> None:
+        self.app.show()
+        self.app.navigate("settings")
+        settings = self.app.screens["settings"]
+        settings.name_edit.setText("Draft")
+        writer = JsonManager(self.data_path)
+        for language, theme in (("ar", "dark"), ("ar", "light"), ("en", "light")):
+            with self.subTest(language=language, theme=theme):
+                data = writer.load()
+                data.settings["language"] = language
+                data.player.theme_preference = theme
+                writer.save(data)
+                # No event processing between the external save and the local write.
+                settings.notification_toggles["notify_daily_briefing"].click()
+                self.assertEqual(self.app._last_state_token, self.quest_service.get_state_token())
+                self.assertEqual(i18n.language, language)
+                self.assertEqual(self.app.isRightToLeft(), language == "ar")
+                self.assertEqual(self.app.theme_manager.mode, theme)
+                self.assertEqual(settings.language_combo.currentData(), language)
+                self.assertEqual(settings.name_edit.text(), "Draft")
+                self.assertNotEqual(writer.load().player.notify_daily_briefing,
+                                    data.player.notify_daily_briefing)
 
     def test_watcher_relocalizes_active_drafts_without_writing_back(self) -> None:
         writer = QuestService(JsonManager(self.data_path))
