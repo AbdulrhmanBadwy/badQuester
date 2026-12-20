@@ -32,7 +32,8 @@ from src.ui_qt.painting import paint_neo_box
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.charts import BarSpec, build_weekly_activity_bars, build_xp_history_bars
-from src.ui_shared.formatting import format_short_month_day
+from src.ui_shared.formatting import format_short_month_day, format_editorial_date, format_xp
+from src.ui_shared import i18n
 from src.ui_shared.layout import statistics_layout_mode
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
@@ -210,16 +211,16 @@ class StatisticsScreen(BaseScreen):
         # 1. Stitch Page Header + Right Window Badge
         layout.addWidget(
             NeoPageHeader(
-                eyebrow="DAILY REVIEW",
-                title_prefix="STATISTICS &",
-                accent_word="PROGRESS",
-                right_badge_text=summary.review.days[-1].day.strftime("%a %d %b").upper(),
+                eyebrow=i18n.overview.text("DAILY REVIEW"),
+                title_prefix=i18n.overview.text("STATISTICS &"),
+                accent_word=i18n.overview.text("PROGRESS"),
+                right_badge_text=format_editorial_date(summary.review.days[-1].day),
                 parent=container,
             )
         )
 
         layout.addWidget(self._focus_card(container, summary, split_cols))
-        layout.addWidget(NeoEyebrow("Recent activity", container))
+        layout.addWidget(NeoEyebrow(i18n.overview.text("Recent activity"), container))
         review_grid = QGridLayout()
         review_grid.setSpacing(GUTTER_MD)
         review_grid.addWidget(self._activity_calendar(container, summary.review), 0, 0)
@@ -230,7 +231,7 @@ class StatisticsScreen(BaseScreen):
             review_grid.setColumnStretch(col, 1)
         layout.addLayout(review_grid)
 
-        layout.addWidget(NeoEyebrow("Normal quests  /  Finished and currently open", container))
+        layout.addWidget(NeoEyebrow(i18n.overview.text("Normal quests  /  Finished and currently open"), container))
         profiles = QGridLayout()
         profiles.setSpacing(GUTTER_MD)
         profiles.addWidget(self._profile_card(container, summary.review, category=True), 0, 0)
@@ -240,7 +241,7 @@ class StatisticsScreen(BaseScreen):
         layout.addLayout(profiles)
         layout.addWidget(self._discipline_card(container, summary.review))
 
-        layout.addWidget(NeoEyebrow("Lifetime totals", container))
+        layout.addWidget(NeoEyebrow(i18n.overview.text("Lifetime totals"), container))
         metrics_grid = QGridLayout()
         metrics_grid.setContentsMargins(0, 0, 0, 0)
         metrics_grid.setHorizontalSpacing(12)
@@ -249,24 +250,26 @@ class StatisticsScreen(BaseScreen):
             metrics_grid.setColumnStretch(col, 1)
 
         kpis: list[tuple[str, str, str, str, bool]] = [
-            ("TOTAL XP", f"{lp.total_xp:,}", "ALL TIME", CARD_BG, True),
+            ("TOTAL XP", i18n.core.number(lp.total_xp), i18n.overview.text("ALL TIME"), CARD_BG, True),
             (
                 "LEVEL",
-                f"LVL {lp.current_level}",
-                f"{int(round(lp.progress_percentage))}% TO {lp.current_level + 1}",
+                i18n.overview.template('level', lp.current_level),
+                i18n.overview.template('to_level', int(round(lp.progress_percentage)), lp.current_level + 1),
                 PRIMARY_YELLOW,
                 False,
             ),
-            ("COMPLETED", str(summary.total_completions), "QUESTS", CARD_BG, False),
+            ("COMPLETED", i18n.core.number(summary.total_completions), i18n.overview.text("QUESTS"), CARD_BG, False),
             (
                 "DAILY WINS",
-                f"{summary.daily_completions_count:,}",
-                "CHECK-INS",
+                i18n.core.number(summary.daily_completions_count),
+                i18n.overview.text("CHECK-INS"),
                 CARD_BG,
                 True,
             ),
-            ("STREAK", f"{st.current_streak}D", "CURRENT", CARD_BG, False),
-            ("BEST STREAK", f"{st.longest_streak}D", summary.best_streak_label, CARD_BG, False),
+            ("STREAK", i18n.overview.days(st.current_streak), i18n.overview.text("CURRENT"), CARD_BG, False),
+            ("BEST STREAK", i18n.overview.days(st.longest_streak),
+             f"{i18n.core.MONTHS[summary.best_streak_end.month - 1]} {i18n.core.digits(summary.best_streak_end.year)}"
+             if summary.best_streak_end else i18n.overview.text("ALL TIME"), CARD_BG, False),
         ]
         for idx, (eyebrow, value, sub, card_color, is_pill) in enumerate(kpis):
             self.kpi_values[eyebrow] = value
@@ -276,7 +279,7 @@ class StatisticsScreen(BaseScreen):
             cl.setContentsMargins(0, 0, 0, 0)
             cl.setSpacing(6)
 
-            eb_lbl = QLabel(eyebrow, card)
+            eb_lbl = QLabel(i18n.overview.text(eyebrow), card)
             eb_lbl.setFont(QtFonts.label_eyebrow())
             cl.addWidget(eb_lbl)
 
@@ -286,7 +289,7 @@ class StatisticsScreen(BaseScreen):
 
             if is_pill:
                 pill = NeoBadge(sub, card, variant="success", padx=6, pady=2)
-                cl.addWidget(pill, 0, Qt.AlignmentFlag.AlignLeft)
+                cl.addWidget(pill, 0, Qt.AlignmentFlag.AlignLeading)
             else:
                 sub_lbl = QLabel(sub, card)
                 sub_lbl.setFont(QtFonts.mono_sm())
@@ -295,7 +298,7 @@ class StatisticsScreen(BaseScreen):
             metrics_grid.addWidget(card, r, c)
         layout.addLayout(metrics_grid)
 
-        layout.addWidget(NeoEyebrow("Weekly history", container))
+        layout.addWidget(NeoEyebrow(i18n.overview.text("Weekly history"), container))
         charts_grid = QGridLayout()
         charts_grid.setContentsMargins(0, 0, 0, 0)
         charts_grid.setHorizontalSpacing(20)
@@ -310,10 +313,11 @@ class StatisticsScreen(BaseScreen):
         self._add_section_card_header(
             weekly_card,
             wl,
-            "QUESTS THIS WEEK",
-            f"{sum(p.count for p in summary.weekly_activity)} TOTAL",
+            i18n.overview.text("QUESTS THIS WEEK"),
+            i18n.overview.template('total', sum(p.count for p in summary.weekly_activity)),
         )
         self.weekly_chart = NeoBarChart(build_weekly_activity_bars(summary), weekly_card, height=176)
+        self.weekly_chart.setAccessibleName(i18n.overview.text('QUESTS THIS WEEK'))
         wl.addWidget(self.weekly_chart)
         charts_grid.addWidget(weekly_card, 0, 0)
 
@@ -324,10 +328,11 @@ class StatisticsScreen(BaseScreen):
         self._add_section_card_header(
             xp_card,
             xl,
-            "XP HISTORY (6 WEEKS)",
-            f"PEAK: {summary.xp_history_peak:,} XP",
+            i18n.overview.text("XP HISTORY (6 WEEKS)"),
+            i18n.overview.template('peak_xp', summary.xp_history_peak),
         )
         self.xp_chart = NeoBarChart(build_xp_history_bars(summary), xp_card, height=176)
+        self.xp_chart.setAccessibleName(i18n.overview.text('XP HISTORY (6 WEEKS)'))
         xl.addWidget(self.xp_chart)
         if split_cols == 2:
             charts_grid.addWidget(xp_card, 0, 1)
@@ -358,10 +363,10 @@ class StatisticsScreen(BaseScreen):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(12)
         insights = QHBoxLayout()
-        for name, value in (("Top strength", summary.review.strength),
-                            ("Biggest bottleneck", summary.review.bottleneck)):
+        for name, value in (("Top strength", i18n.overview.strength(summary.review)),
+                             ("Biggest bottleneck", i18n.overview.bottleneck(summary.review))):
             column = QVBoxLayout()
-            column.addWidget(NeoEyebrow(name, card, square_color=INK))
+            column.addWidget(NeoEyebrow(i18n.overview.text(name), card, square_color=INK))
             column.addWidget(self._copy(card, value, bold=True))
             insights.addLayout(column, 1)
         outer.addLayout(insights)
@@ -371,14 +376,14 @@ class StatisticsScreen(BaseScreen):
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(GUTTER_MD)
         focus = summary.review.focus
-        heading = "Next quest"
+        heading = i18n.overview.text("Next quest")
         if focus:
-            heading += f"  /  {focus.reason}"
+            heading += f"  /  {i18n.overview.focus_reason(focus)}"
             text = focus.title
         elif summary.active_daily_quests_count or summary.active_normal_quests_count or summary.total_completions:
-            text = "No quests available today."
+            text = i18n.overview.text("No quests available today.")
         else:
-            text = "No active quests yet."
+            text = i18n.overview.text("No active quests yet.")
         grid.addWidget(NeoEyebrow(heading, card, square_color=INK), 0, 0)
         title = QLabel(card)
         title.setTextFormat(Qt.TextFormat.PlainText)
@@ -397,16 +402,16 @@ class StatisticsScreen(BaseScreen):
                 self.app.navigate("quest_form", mode="create", quest_type="Normal",
                                   return_to="statistics")
 
-        button = NeoButton("Open quest" if focus else "+ New quest", card,
+        button = NeoButton(i18n.overview.text("Open quest" if focus else "+ New quest"), card,
                            command=open_focus, variant="secondary")
         button.setObjectName("focusAction")
         grid.addWidget(button, 0, 2, 2, 1)
         done, total = summary.active_daily_completed_today, summary.active_daily_quests_count
         if total:
             row, col = (0, 1) if columns == 2 else (2, 0)
-            label = QLabel(f"DAILY QUESTS   {done}/{total}", card)
-            label.setFont(QtFonts.mono_sm())
-            grid.addWidget(label, row, col)
+            daily_label = QLabel(i18n.overview.template('daily_quests', done, total), card)
+            daily_label.setFont(QtFonts.mono_sm())
+            grid.addWidget(daily_label, row, col)
             grid.addWidget(NeoProgressBar(card, percentage=100 * done / total,
                                           fill_color=INK, track_color=CARD_BG), row + 1, col)
         return card
@@ -417,21 +422,23 @@ class StatisticsScreen(BaseScreen):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
         active = sum(d.active for d in review.days)
-        self._add_section_card_header(card, layout, "Last 28 days", f"ACTIVE  {active}/28")
+        self._add_section_card_header(card, layout, i18n.overview.text("Last 28 days"), i18n.overview.template('active_days', active))
         grid = QGridLayout()
         grid.setSpacing(4)
         detail = QLabel(card)
         detail.setObjectName("dayDetail")
         detail.setFont(QtFonts.mono_sm())
         detail.setWordWrap(True)
+        # Keep Saturday in logical column zero. QGridLayout mirrors the grid once.
         for col, name in enumerate(WEEKDAYS):
-            weekday = QLabel(name.upper(), card)
-            weekday.setFont(QtFonts.mono_sm())
-            weekday.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            grid.addWidget(weekday, 0, col)
+            day_label = QLabel(i18n.overview.weekday(name), card)
+            day_label.setFont(QtFonts.mono_sm())
+            day_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            grid.addWidget(day_label, 0, col)
         for i, point in enumerate(review.days):
             row, col = divmod(i + (review.days[0].day.weekday() + 2) % 7, 7)
-            cell = QPushButton(str(point.day.day), card)
+            cell = QPushButton(i18n.core.digits(point.day.day), card)
+            cell.setObjectName(f"activity-{point.day.isoformat()}")
             cell.setFont(QtFonts.mono_sm())
             cell.setFixedHeight(26)
             cell.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -445,11 +452,11 @@ class StatisticsScreen(BaseScreen):
                 f"QPushButton:checked {{border-color: {INK};}}"
                 f"QPushButton:hover, QPushButton:focus {{border-color: {PRIMARY_YELLOW};}}"
             )
-            stamp = point.day.strftime("%d %b")
-            count = f"{point.quests} quest" + ("" if point.quests == 1 else "s")
+            stamp = format_short_month_day(point.day)
+            count = i18n.core.quest_count(point.quests)
             if point.active and not point.quests:
-                count = "Subtask progress"
-            info = f"{stamp}  /  {count}  /  {point.xp:,} XP"
+                count = i18n.overview.text("Subtask progress")
+            info = i18n.overview.template('day_info', stamp, count, point.xp)
             cell.setAccessibleName(info)
             cell.setToolTip(info)
             cell.clicked.connect(lambda checked, value=info: detail.setText(value))
@@ -460,7 +467,7 @@ class StatisticsScreen(BaseScreen):
         layout.addLayout(grid)
         legend = QHBoxLayout()
         for color, name in ((SECONDARY_BG, "No log"), (SUCCESS_BG, "Active"), (SECONDARY_BLUE, "2+ quests")):
-            legend.addWidget(NeoEyebrow(name, card, square_color=color))
+            legend.addWidget(NeoEyebrow(i18n.overview.text(name), card, square_color=color))
         layout.addLayout(legend)
         layout.addWidget(detail)
         return card
@@ -470,23 +477,23 @@ class StatisticsScreen(BaseScreen):
         layout = QVBoxLayout(card)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
-        self._add_section_card_header(card, layout, "Last 7 days", "VS PREVIOUS 7")
+        self._add_section_card_header(card, layout, i18n.overview.text("Last 7 days"), i18n.overview.text("VS PREVIOUS 7"))
         legend = QHBoxLayout()
         for start, end, color in ((-7, -1, SECONDARY_BLUE), (-14, -8, MUTED_INK)):
-            dates = f"{review.days[start].day:%d %b} – {review.days[end].day:%d %b}"
+            dates = f"{format_short_month_day(review.days[start].day)} – {format_short_month_day(review.days[end].day)}"
             legend.addWidget(NeoEyebrow(dates, card, square_color=color))
         layout.addLayout(legend)
         for label, current, previous in review.comparisons:
             layout.addSpacing(4)
             row = QHBoxLayout()
-            name = QLabel(label, card)
+            name = QLabel(i18n.overview.text(label), card)
             name.setFont(QtFonts.label_md())
             row.addWidget(name, 1)
-            values = QLabel(f"{current:,} vs {previous:,}", card)
+            values = QLabel(i18n.overview.template('versus', current, previous), card)
             values.setFont(QtFonts.mono_md())
             row.addWidget(values)
             delta = current - previous
-            row.addWidget(NeoBadge(f"{delta:+,}" if delta else "=", card,
+            row.addWidget(NeoBadge(('+' if delta > 0 else '') + i18n.core.number(delta) if delta else "=", card,
                                    variant="success" if delta > 0 else "neutral", pady=1))
             layout.addLayout(row)
             scale = 7 if label == "Active days" else max(current, previous, 1)
@@ -510,24 +517,26 @@ class StatisticsScreen(BaseScreen):
         layout = QVBoxLayout(card)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
-        self._add_section_card_header(card, layout, name, meta)
+        self._add_section_card_header(card, layout, i18n.overview.text(name), i18n.overview.text(meta))
         return card, layout
 
     def _rhythm_card(self, parent: QWidget, review: ProgressReview) -> NeoCard:
         card, layout = self._panel(parent, "Weekday rhythm", "28 days")
         bars = [
-            BarSpec(day.upper(), n, str(n), SECONDARY_BLUE if day in review.peak else PRIMARY_YELLOW)
+            BarSpec(i18n.overview.weekday(day), n, i18n.core.number(n), SECONDARY_BLUE if day in review.peak else PRIMARY_YELLOW)
             for day, n in zip(WEEKDAYS, review.rhythm)
         ]
-        layout.addWidget(NeoBarChart(bars, card, height=140))
+        chart = NeoBarChart(bars, card, height=140)
+        chart.setAccessibleName(i18n.overview.text('Weekday rhythm'))
+        layout.addWidget(chart)
         if review.peak:
-            text = (f"Most finishes · {', '.join(review.peak)} ({max(review.rhythm)})\n"
-                    f"Fewest · {', '.join(review.quiet)} ({min(review.rhythm)})")
+            text = i18n.overview.template('rhythm', (i18n.core.COMMA + ' ').join(i18n.overview.weekday(d) for d in review.peak), max(review.rhythm),
+                      (i18n.core.COMMA + ' ').join(i18n.overview.weekday(d) for d in review.quiet), min(review.rhythm))
         elif sum(review.rhythm) and len(set(review.rhythm)) == 1:
             text = "Equal finishes on every weekday."
         else:
             text = "Not enough data yet to compare weekdays."
-        layout.addWidget(self._copy(card, text, bold=True))
+        layout.addWidget(self._copy(card, i18n.overview.text(text), bold=True))
         return card
 
     def _habits_card(self, parent: QWidget, review: ProgressReview) -> NeoCard:
@@ -536,11 +545,11 @@ class StatisticsScreen(BaseScreen):
             ("Most reliable", review.best_habit, SUCCESS_GREEN),
             ("Most missed", review.missed_habit, PRIMARY_YELLOW),
         ):
-            layout.addWidget(NeoEyebrow(name, card, square_color=color))
+            layout.addWidget(NeoEyebrow(i18n.overview.text(name), card, square_color=color))
             if habit:
-                detail = f"{habit.done}/{habit.opportunities} days · {habit.rate:.0%} done"
+                detail = i18n.overview.template('habit', habit.done, habit.opportunities, round(100 * habit.rate))
                 if name == "Most missed":
-                    detail = f"{habit.misses} missed · {habit.rate:.0%} done"
+                    detail = i18n.overview.template('missed_habit', habit.misses, round(100 * habit.rate))
                 layout.addWidget(self._copy(card, f"{habit.title}  /  {detail}", bold=True))
                 layout.addWidget(NeoProgressBar(card, percentage=100 * habit.rate,
                                                 height=12, fill_color=color))
@@ -551,10 +560,9 @@ class StatisticsScreen(BaseScreen):
                     text = "No completed habits in this period"
                 else:
                     text = "Not enough data yet"
-                layout.addWidget(self._copy(card, text))
+                layout.addWidget(self._copy(card, i18n.overview.text(text)))
         layout.addStretch(1)
-        layout.addWidget(self._copy(card, "Active habits since creation. Past pauses are unknown. "
-                                    "Today counts only once completed."))
+        layout.addWidget(self._copy(card, i18n.overview.text("Active habits since creation. Past pauses are unknown. Today counts only once completed.")))
         return card
 
     def _profile_card(self, parent: QWidget, review: ProgressReview, *, category: bool) -> NeoCard:
@@ -570,36 +578,37 @@ class StatisticsScreen(BaseScreen):
         rows = review.categories if category else review.difficulties
         for i, item in enumerate((None, *rows)):
             if item is None:
-                cells = headings
+                cells = tuple(i18n.overview.text(heading) for heading in headings)
             else:
-                rate = f"{item.rate:.0%}" if item.rate is not None else "—"
-                share = f"{item.share:.0%}" if item.share is not None else "—"
-                done = f"{item.finished}/{item.finished + item.open_count}" if item.rate is not None else "—"
-                cells = (item.name, done, rate)
-                cells += (str(item.overdue), str(item.stale)) if category else (share,)
+                rate = i18n.overview.template('percent', round(100 * item.rate)) if item.rate is not None else "—"
+                share = i18n.overview.template('percent', round(100 * item.share)) if item.share is not None else "—"
+                done = i18n.overview.template('ratio', item.finished, item.finished + item.open_count) if item.rate is not None else "—"
+                cells = (i18n.core.label(item.name), done, rate)
+                cells += (i18n.core.number(item.overdue), i18n.core.number(item.stale)) if category else (share,)
             for j, value in enumerate(cells):
-                label = QLabel(value, card)
-                label.setFont(QtFonts.mono_sm() if i and j else QtFonts.label_md())
-                table.addWidget(label, i, j, Qt.AlignmentFlag.AlignRight if j else Qt.AlignmentFlag.AlignLeft)
+                cell_label = QLabel(value, card)
+                cell_label.setFont(QtFonts.mono_sm() if i and j else QtFonts.label_md())
+                table.addWidget(cell_label, i, j, Qt.AlignmentFlag.AlignTrailing if j else Qt.AlignmentFlag.AlignLeading)
         layout.addLayout(table)
         if category:
-            layout.addWidget(self._copy(card, "Late = overdue. Stale = open over 7 days. Counts can overlap."))
+            layout.addWidget(self._copy(card, i18n.overview.text("Late = overdue. Stale = open over 7 days. Counts can overlap.")))
             for name, item, color in (
                 ("Strongest", review.strongest, SUCCESS_GREEN),
                 ("Most neglected" if review.neglected != review.strongest else "Backlog",
                  review.neglected, PRIMARY_YELLOW),
             ):
                 if item:
-                    layout.addWidget(NeoEyebrow(f"{name}  /  {item.name}", card, square_color=color))
+                    layout.addWidget(NeoEyebrow(i18n.overview.template('named', i18n.overview.text(name), i18n.core.label(item.name)), card, square_color=color))
         else:
-            layout.addWidget(self._copy(card, "Share of all finished normal quests", bold=True))
+            layout.addWidget(self._copy(card, i18n.overview.text("Share of all finished normal quests"), bold=True))
             for item, color in zip(rows, (SUCCESS_GREEN, SECONDARY_BLUE, PRIMARY_YELLOW)):
                 if item.share is not None:
-                    self._add_share_bar(card, layout, item.name, item.share, color)
-            if review.hard_note:
-                layout.addWidget(self._copy(card, review.hard_note, bold=True))
+                    self._add_share_bar(card, layout, i18n.core.label(item.name), item.share, color)
+            note = i18n.overview.hard_note(review)
+            if note:
+                layout.addWidget(self._copy(card, note, bold=True))
         if not any(item.finished for item in rows):
-            layout.addWidget(self._copy(card, "Not enough data yet to compare finishes."))
+            layout.addWidget(self._copy(card, i18n.overview.text("Not enough data yet to compare finishes.")))
         layout.addStretch(1)
         return card
 
@@ -617,14 +626,13 @@ class StatisticsScreen(BaseScreen):
         card, layout = self._panel(parent, "Deadline discipline", "Normal quests")
         stats = review.discipline
         if stats.rate is not None:
-            layout.addWidget(self._copy(card, f"On time · {stats.on_time} ({stats.rate:.0%})"
-                                        f"     Late · {stats.late} ({1 - stats.rate:.0%})", bold=True))
+            layout.addWidget(self._copy(card, i18n.overview.template('discipline', stats.on_time, round(100 * stats.rate),
+                                                stats.late, round(100 * (1 - stats.rate))), bold=True))
             layout.addWidget(NeoProgressBar(card, percentage=100 * stats.rate,
                                             fill_color=SUCCESS_GREEN, track_color=PRIMARY_YELLOW))
         else:
-            layout.addWidget(self._copy(card, "Not enough data yet. No finished quests with deadlines."))
-        layout.addWidget(self._copy(card, f"Currently overdue · {stats.overdue}      "
-                                    f"Open over 7 days · {stats.stale}", bold=True))
+            layout.addWidget(self._copy(card, i18n.overview.text("Not enough data yet. No finished quests with deadlines.")))
+        layout.addWidget(self._copy(card, i18n.overview.template('backlog', stats.overdue, stats.stale), bold=True))
         return card
 
     def _toggle_timeline_mode(self) -> None:
@@ -674,12 +682,12 @@ class StatisticsScreen(BaseScreen):
             if self._timeline_mode == "achievements"
             else "ACTIVITY TIMELINE"
         )
-        hdr.addWidget(NeoEyebrow(title_txt, card))
+        hdr.addWidget(NeoEyebrow(i18n.overview.text(title_txt), card))
         hdr.addStretch(1)
 
         switch_txt = "[QUEST LOG]" if self._timeline_mode == "achievements" else "[BADGES]"
         self._timeline_switch_link = _ClickableMonoLink(
-            switch_txt,
+            i18n.overview.text(switch_txt),
             self._toggle_timeline_mode,
             card,
             muted=True,
@@ -693,7 +701,7 @@ class StatisticsScreen(BaseScreen):
             else:
                 self.app.navigate("quests", tab="history")
 
-        hdr.addWidget(_ClickableMonoLink("VIEW ALL ->", _view_all, card, underlined=True))
+        hdr.addWidget(_ClickableMonoLink(i18n.overview.text("VIEW ALL ->"), _view_all, card, underlined=True))
         cl.addLayout(hdr)
         cl.addWidget(_InkRule(card))
 
@@ -704,15 +712,15 @@ class StatisticsScreen(BaseScreen):
                     self._add_timeline_item(
                         card,
                         cl,
-                        title=badge.definition.title,
+                        title=i18n.achievements.achievement_title(badge.definition.id),
                         completed_at=badge.unlocked_at or "",
                         xp_awarded=badge.xp_awarded,
-                        description=badge.definition.description,
+                        description=i18n.achievements.achievement_description(badge.definition.id),
                         is_latest=(idx == 0),
                     )
             elif summary.recent_activity:
                 hint = QLabel(
-                    "No badges unlocked yet — showing latest quest completions:",
+                    i18n.overview.text("No badges unlocked yet — showing latest quest completions:"),
                     card,
                 )
                 hint.setFont(QtFonts.mono_sm())
@@ -726,15 +734,12 @@ class StatisticsScreen(BaseScreen):
                         title=item.title,
                         completed_at=item.completed_at,
                         xp_awarded=item.xp_awarded,
-                        description=(
-                            f"Completed {item.difficulty.lower()} {item.quest_type.lower()} "
-                            f"quest in {item.category}."
-                        ),
+                        description=i18n.overview.activity_description(item),
                         is_latest=(idx == 0),
                     )
             else:
                 empty = QLabel(
-                    "Unlock milestone badges or complete quests to populate your timeline.",
+                    i18n.overview.text("Unlock milestone badges or complete quests to populate your timeline."),
                     card,
                 )
                 empty.setFont(QtFonts.body_md())
@@ -744,7 +749,7 @@ class StatisticsScreen(BaseScreen):
         else:
             if not summary.recent_activity:
                 empty = QLabel(
-                    "No quests completed yet. Complete a quest to populate your timeline.",
+                    i18n.overview.text("No quests completed yet. Complete a quest to populate your timeline."),
                     card,
                 )
                 empty.setFont(QtFonts.body_md())
@@ -759,10 +764,7 @@ class StatisticsScreen(BaseScreen):
                         title=item.title,
                         completed_at=item.completed_at,
                         xp_awarded=item.xp_awarded,
-                        description=(
-                            f"Completed {item.difficulty.lower()} {item.quest_type.lower()} "
-                            f"quest in {item.category}."
-                        ),
+                        description=i18n.overview.activity_description(item),
                         is_latest=(idx == 0),
                     )
 
@@ -779,7 +781,7 @@ class StatisticsScreen(BaseScreen):
         hdr.setContentsMargins(0, 0, 0, 0)
         hdr.addWidget(NeoEyebrow(title, card))
         hdr.addStretch(1)
-        meta = QLabel(right_meta.upper(), card)
+        meta = QLabel(right_meta, card)
         meta.setFont(QtFonts.mono_sm())
         hdr.addWidget(meta)
         layout.addLayout(hdr)
@@ -809,13 +811,14 @@ class StatisticsScreen(BaseScreen):
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
         top.setSpacing(8)
-        t_lbl = QLabel(title.upper(), card)
+        t_lbl = QLabel(title, card)
+        t_lbl.setTextFormat(Qt.TextFormat.PlainText)
         t_lbl.setFont(QtFonts.label_md())
         t_lbl.setWordWrap(True)
         top.addWidget(t_lbl, 1)
 
         pill = NeoBadge(
-            f"{format_short_month_day(completed_at)} · +{xp_awarded:,} XP",
+            f"{format_short_month_day(completed_at)} · {format_xp(xp_awarded, signed=True)}",
             card,
             variant="success",
             padx=7,
@@ -825,6 +828,7 @@ class StatisticsScreen(BaseScreen):
         content.addLayout(top)
 
         d_lbl = QLabel(description, card)
+        d_lbl.setTextFormat(Qt.TextFormat.PlainText)
         d_lbl.setFont(QtFonts.body_sm())
         d_lbl.setWordWrap(True)
         content.addWidget(d_lbl)

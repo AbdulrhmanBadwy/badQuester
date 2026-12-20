@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from unittest.mock import patch
 
 from src.storage import JsonManager, StorageError
+from src.ui_shared.formatting import format_editorial_date
 from src.ui_shared.tokens import CREAM_BG, PAPER_BG
 from tests.qt.harness import QtAppTestCase, pump_until
 
@@ -21,8 +22,11 @@ class TestQtMonthlyArchive(QtAppTestCase):
             self.app.navigate(name)
         self.assertTrue(self.app.screens["timeline"].entries)
         self.app.start_interactive_session()
-        self.assertIn("2 quests archived", self.app.toast.text)
-        self.assertIn(date.today().strftime("%B %Y").upper(), self.app.toast.text)
+        self.assertEqual(
+            self.app.toast.text,
+            f"تنظيم الشهر · {format_editorial_date(date.today())}\n"
+            "أُرشفت مهمتان · المكتملة ١، غير المكتملة ١. المهام اليومية لم تتغيّر.",
+        )
         self.assertGreater(self.app._briefing_timer.remainingTime(), 4000)
         self.assertTrue(self.quest_service.get_quest(q.id).is_archived)
         self.app.navigate("timeline")
@@ -44,7 +48,11 @@ class TestQtMonthlyArchive(QtAppTestCase):
             clock.now.return_value = datetime.combine(next_month, datetime.min.time())
             self.app._check_day()
             self.assertTrue(self.quest_service.get_quest(q.id).is_archived)
-            self.assertIn("1 quest archived", self.app.toast.text)
+            self.assertEqual(
+                self.app.toast.text,
+                f"تنظيم الشهر · {format_editorial_date(next_month)}\n"
+                "أُرشفت مهمة واحدة · المكتملة ٠، غير المكتملة ١. المهام اليومية لم تتغيّر.",
+            )
             self.quest_service.unarchive_quest(q.id)
             clock.now.return_value += timedelta(days=1)
             self.app._check_day()
@@ -70,7 +78,10 @@ class TestQtMonthlyArchive(QtAppTestCase):
                 invalidate.assert_called_once()
                 refresh.assert_called_once()
             self.assertEqual(self.app._local_day, next_month)
-            self.assertIn("disk full", self.app.toast.text)
+            self.assertEqual(
+                self.app.toast.text,
+                "تعذّر تحديث مهام الشهر\nتعذّر حفظ البيانات لأن القرص ممتلئ. حرّر مساحة ثم أعد المحاولة.",
+            )
             self.assertFalse(self.quest_service.get_quest(quest.id).is_archived)
 
             service = self.quest_service
@@ -94,7 +105,10 @@ class TestQtMonthlyArchive(QtAppTestCase):
         with patch.object(self.storage, "_atomic_write", side_effect=StorageError("disk full")):
             toggle.click()
         self.assertFalse(toggle.value)
-        self.assertIn("disk full", self.app.toast.text)
+        self.assertEqual(
+            self.app.toast.text,
+            "تعذّرت العملية\nتعذّر حفظ البيانات لأن القرص ممتلئ. حرّر مساحة ثم أعد المحاولة.",
+        )
         toggle.click()
         self.assertTrue(self.quest_service.get_monthly_archive_settings().enabled)
 

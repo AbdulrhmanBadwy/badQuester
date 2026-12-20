@@ -51,6 +51,7 @@ class TestQtDataSafety(unittest.TestCase):
                 "daily_quests",
                 "daily_completions",
                 "achievements",
+                "settings",
             },
         )
 
@@ -118,11 +119,10 @@ class TestQtDataSafety(unittest.TestCase):
             data_file=corrupted,
             error_callback=lambda t, b: captured.append((t, b)),
             run_loop=False,
-            ui="qt",
         )
         self.assertEqual(rc, 1)
         self.assertEqual(len(captured), 1)
-        self.assertIn("NOT overwritten", captured[0][1])
+        self.assertIn("save was not overwritten", captured[0][1])
         self.assertEqual(corrupted.read_text(encoding="utf-8"), raw_corrupted)
 
 

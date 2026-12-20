@@ -8,10 +8,13 @@ import unittest
 
 from src.storage import JsonManager
 from src.ui_shared.app_identity import APP_VERSION
+from src.ui_shared.i18n import ar, quests_ar as qa
 from src.ui_shared.sound import SoundManager, set_active_sound_manager
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase
 
 if HAS_PYSIDE6:
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QStyle
     from src.ui_qt.components import NeoBadge
     from src.ui_qt.screens import SettingsScreen
 
@@ -41,10 +44,20 @@ class TestQtSettingsScreen(QtAppTestCase):
         self.assertEqual(self.app.avatar_label.text(), "AM")
         self.assertEqual(self.xp_service.get_total_xp(), 50)
 
-        # About card reflects single-source APP_VERSION
-        badge_texts = [b.text for b in settings.findChildren(NeoBadge)]
-        self.assertIn(f"VERSION {APP_VERSION}", badge_texts)
-        self.assertIn(f"RELEASE V{APP_VERSION}", badge_texts)
+        # Inspect the current About card, not retired hidden cards awaiting deleteLater.
+        content = settings.scroll.content_layout
+        about = content.itemAt(content.count() - 2).widget()
+        about_layout = about.layout()
+        header = about_layout.itemAt(0).layout()
+        header_badge = header.itemAt(header.count() - 1).widget()
+        self.assertIsInstance(header_badge, NeoBadge)
+        version = qa.template("release", ar.digits(APP_VERSION))
+        self.assertEqual(header_badge.text, version)
+        footer = about_layout.itemAt(about_layout.count() - 1).layout()
+        footer_badges = [footer.itemAt(i).widget() for i in range(footer.count())]
+        self.assertTrue(all(isinstance(badge, NeoBadge) for badge in footer_badges))
+        self.assertEqual([badge.text for badge in footer_badges].count(version), 1)
+        self.assertEqual([badge.text for badge in about.findChildren(NeoBadge)].count(version), 2)
 
     def test_export_data_and_confirmation_guarded_reset(self) -> None:
         q = self.quest_service.create_quest("Ship Settings", "Programming", "Hard")
@@ -105,7 +118,7 @@ class TestQtSettingsScreen(QtAppTestCase):
 
         # Preview sound dispatches exact .wav
         assert settings.test_sound_combo is not None
-        idx = settings.test_sound_combo.findText("Level Up")
+        idx = settings.test_sound_combo.findData("level_up")
         self.assertGreaterEqual(idx, 0)
         settings.test_sound_combo.setCurrentIndex(idx)
         dispatched.clear()
@@ -119,11 +132,11 @@ class TestQtSettingsScreen(QtAppTestCase):
         dispatched.clear()
         settings._handle_test_sound()
         self.assertEqual(dispatched, [])
-        self.assertIn("SOUND IS MUTED", self.app.toast.text)
+        self.assertIn(qa.text("Sound is muted"), self.app.toast.text)
 
         # Notification toggle persists
         settings._handle_notification_toggle("notify_daily_briefing", False)
-        self.assertIn("Daily briefing · Off", self.app.toast.text)
+        self.assertIn(qa.template("notification", qa.text("Daily briefing"), qa.text("Off")), self.app.toast.text)
         self.assertFalse(self.quest_service.get_player().notify_daily_briefing)
 
         # Live Cream -> Paper -> Cream theme switch persists & updates pixels without restart
@@ -132,8 +145,12 @@ class TestQtSettingsScreen(QtAppTestCase):
         self.qapp.processEvents()
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         self.assertEqual(self.quest_service.get_player().theme_preference, "paper")
+        page = self.app.router.currentWidget()
+        probe = QStyle.visualPos(page.layoutDirection(), page.rect(), QPoint(2, 2))
+        viewport = page.scroll.viewport()
+        self.assertTrue(viewport.rect().contains(viewport.mapFrom(page, probe)))
         self.assertEqual(
-            self.app.router.currentWidget().grab().toImage().pixelColor(2, 2).name().upper(),
+            page.grab().toImage().pixelColor(probe).name().upper(),
             "#FFFFFF",
         )
         self.assertGreaterEqual(elapsed_ms, 0.0)
@@ -141,8 +158,12 @@ class TestQtSettingsScreen(QtAppTestCase):
         settings._handle_theme_change("cream")
         self.qapp.processEvents()
         self.assertEqual(self.quest_service.get_player().theme_preference, "cream")
+        page = self.app.router.currentWidget()
+        probe = QStyle.visualPos(page.layoutDirection(), page.rect(), QPoint(2, 2))
+        viewport = page.scroll.viewport()
+        self.assertTrue(viewport.rect().contains(viewport.mapFrom(page, probe)))
         self.assertEqual(
-            self.app.router.currentWidget().grab().toImage().pixelColor(2, 2).name().upper(),
+            page.grab().toImage().pixelColor(probe).name().upper(),
             "#FAF7F0",
         )
 

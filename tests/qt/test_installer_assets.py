@@ -116,7 +116,9 @@ class TestInstallerAssetsAndManifest(unittest.TestCase):
         self.assertIn('AppMutex=AbdulrhmanBadwy.badQuester.Mutex', iss_text)
         self.assertIn('WizardStyle=modern', iss_text)
         self.assertIn('#include "neo_theme.iss"', iss_text)
-        self.assertIn('Type: filesandordirs; Name: "{app}\\_internal"', iss_text)
+        self.assertNotIn('[InstallDelete]', iss_text)
+        self.assertIn('MessagesFile: "compiler:Languages\\Arabic.isl"', iss_text)
+        self.assertIn("ExpandFileName(Target)", theme_text)
 
         # Adjustment 1: AppUserModelID on BOTH {autoprograms} and {autodesktop}
         icon_lines = [
@@ -136,9 +138,9 @@ class TestInstallerAssetsAndManifest(unittest.TestCase):
 
         # Archival Cream BGR token ($00F0F7FA), proper header rule parenting, and badQuester casing
         self.assertIn("$00F0F7FA", theme_text)
-        self.assertIn("INSTALL badQuester", iss_text)
-        self.assertIn("UPDATE badQuester", theme_text)
-        self.assertIn("UPDATE COMPLETE", theme_text)
+        self.assertIn("تثبيت المتخاذل", iss_text)
+        self.assertIn("تحديث المتخاذل", theme_text)
+        self.assertIn("اكتمل التحديث", theme_text)
         self.assertIn("NeoRule(WizardForm.InnerPage, WizardForm.Bevel1.Top)", theme_text)
         self.assertIn("NeoRule(WizardForm, WizardForm.Bevel.Top)", theme_text)
 

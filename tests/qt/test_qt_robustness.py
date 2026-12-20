@@ -69,7 +69,7 @@ class TestQtRobustness(QtAppTestCase):
         toast = self.app.toast
         self.app.show_toast("Completed", kind="level_up", medals=("field_operative",))
         self.app.show_toast("Saved")
-        self.assertIn("FIELD OPERATIVE", toast.text)
+        self.assertIn("عميل ميداني", toast.text)
         for _ in range(4):
             self.app.show_toast("Disk full", kind="error")
         self.assertEqual(self.app.sound_manager.history.count("error"), 1)
@@ -82,7 +82,7 @@ class TestQtRobustness(QtAppTestCase):
         toast.dismiss_label.click()
         self.assertIn("Second error", toast.text)
         toast.dismiss_label.click()
-        self.assertIn("FIELD OPERATIVE", toast.text)
+        self.assertIn("عميل ميداني", toast.text)
         toast.dismiss_label.click()
         self.assertIn("Saved", toast.text)
         self.app.hide_toast()
@@ -93,5 +93,5 @@ class TestQtRobustness(QtAppTestCase):
         self.app.show()
         self.app.show_toast("Error", kind="error", duration_ms=75)
         self.app.show_toast("Completed", kind="level_up", medals=("field_operative",))
-        self.assertNotIn("FIELD OPERATIVE", self.app.toast.text)
-        self.assertTrue(pump_until(lambda: "FIELD OPERATIVE" in self.app.toast.text))
+        self.assertNotIn("عميل ميداني", self.app.toast.text)
+        self.assertTrue(pump_until(lambda: "عميل ميداني" in self.app.toast.text))

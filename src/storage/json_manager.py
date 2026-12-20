@@ -21,6 +21,7 @@ else:
 
 from src.models.achievement import AchievementUnlockRecord
 from src.models.daily_quest import DailyCompletionRecord, DailyQuest
+from src.models.language import DEFAULT_LANGUAGE, normalize_language
 from src.models.player import Player
 from src.models.quest import Quest, QuestHistoryRecord, is_strict_int
 
@@ -61,7 +62,7 @@ class AppData:
     daily_completions: list[DailyCompletionRecord] = field(default_factory=list)
     achievements: list[AchievementUnlockRecord] = field(default_factory=list)
     schema_version: int = SCHEMA_VERSION
-    settings: dict[str, Any] = field(default_factory=dict)
+    settings: dict[str, Any] = field(default_factory=lambda: {"language": DEFAULT_LANGUAGE})
     # Local optimistic concurrency metadata, deliberately outside the JSON schema.
     _origin: tuple[Path, bytes] | None = field(default=None, init=False, compare=False, repr=False)
 
@@ -413,7 +414,7 @@ class JsonManager:
 
         return AppData(
             schema_version=SCHEMA_VERSION,
-            settings=copy.deepcopy(settings),
+            settings={**copy.deepcopy(settings), "language": normalize_language(settings.get("language"))},
             player=player,
             quests=quests,
             quest_history=quest_history,

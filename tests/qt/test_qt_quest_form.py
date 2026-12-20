@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from src.services import QuestServiceError
+from src.ui_shared.i18n import ar, quests_ar as qa
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase
 
 if HAS_PYSIDE6:
@@ -27,11 +28,11 @@ class TestQtQuestFormScreen(QtAppTestCase):
         form = self.app.screens["quest_form"]
         sounds = self.app.sound_manager
         sounds.clear_history()
-        add = next(b for b in form.findChildren(NeoButton) if b.text() == "+ ADD SUBTASK")
+        add = form.findChild(NeoButton, "add_subtask")
         QTest.mouseClick(add, Qt.MouseButton.LeftButton)
         self.assertEqual(sounds.history, ["click"])
         self.qapp.processEvents()
-        remove = next(b for b in form.subtasks_container.findChildren(NeoButton) if b.text() == "X")
+        remove = form.subtasks_container.findChild(NeoButton, "remove_subtask_0")
         sounds.clear_history()
         QTest.mouseClick(remove, Qt.MouseButton.LeftButton)
         self.assertFalse(form.subtask_inputs)
@@ -48,7 +49,7 @@ class TestQtQuestFormScreen(QtAppTestCase):
         form = self.app.screens["quest_form"]
         self.qapp.processEvents()
         sounds = self.app.sound_manager
-        save = next(b for b in form.findChildren(NeoButton) if b.text().startswith("SAVE QUEST"))
+        save = form.findChild(NeoButton, "save_quest")
         sounds.clear_history()
         QTest.mouseClick(save, Qt.MouseButton.LeftButton)
         self.assertEqual(sounds.history, ["error"])
@@ -61,7 +62,7 @@ class TestQtQuestFormScreen(QtAppTestCase):
         self.app.navigate("quest_form", mode="edit", quest_type="Normal", quest_id=quest.id)
         self.qapp.processEvents()
         form.title_edit.setText("Walk outside")
-        edit = next(b for b in form.findChildren(NeoButton) if b.text().startswith("SAVE CHANGES"))
+        edit = form.findChild(NeoButton, "save_quest")
         sounds.reset_priority_lock()
         sounds.clear_history()
         QTest.mouseClick(edit, Qt.MouseButton.LeftButton)
@@ -82,9 +83,9 @@ class TestQtQuestFormScreen(QtAppTestCase):
 
         form.title_edit.setText("Ship Qt Migration")
         form.description_edit.setPlainText("Full PySide6 parity across all 7 screens.")
-        form.category_combo.setCurrentText("Programming")
-        form.difficulty_combo.setCurrentText("Hard")
-        self.assertEqual(form.xp_preview_label.text(), "+50 XP")  # type: ignore[union-attr]
+        form.category_combo.setCurrentIndex(form.category_combo.findData("Programming"))
+        form.difficulty_combo.setCurrentIndex(form.difficulty_combo.findData("Hard"))
+        self.assertEqual(form.xp_preview_label.text(), qa.template("xp", 50))  # type: ignore[union-attr]
 
         form.start_date_edit.setText("2026-12-10")
         form.deadline_edit.setText("2026-12-20")
@@ -182,8 +183,8 @@ class TestQtQuestFormScreen(QtAppTestCase):
                 self.qapp.processEvents()
                 self.assertTrue(title.hasFocus())
                 self.assertTrue(all(label.isVisible() for label in form.field_errors.values()))
-                self.assertIn("valid start date", start.accessibleDescription())
-                self.assertIn("YYYY-MM-DD", due.accessibleDescription())
+                self.assertEqual(start.accessibleDescription(), qa.template("invalid_date", qa.text("start date")))
+                self.assertEqual(due.accessibleDescription(), qa.template("invalid_date", qa.text("deadline")))
                 title.setText("Read a book")
                 start.setText("2026-03-01")
                 self.assertTrue(form.field_errors[title].isHidden())
@@ -197,15 +198,15 @@ class TestQtQuestFormScreen(QtAppTestCase):
                     bounds = widget.rect().translated(widget.mapTo(viewport, widget.rect().topLeft()))
                     self.assertTrue(viewport.rect().contains(bounds), (width, viewport.rect(), bounds))
                 due.setText("2026-02-28")
-                self.assertIn("on or after 2026-03-01", due.accessibleDescription())
+                self.assertEqual(due.accessibleDescription(), qa.template("date_order", qa.ltr(ar.digits("2026-03-01"))))
                 form._set_start_date("2026-02-28")
                 self.assertTrue(form.field_errors[due].isHidden())
                 self.assertEqual(due.accessibleDescription(), "")
                 create.assert_not_called()
                 create.side_effect = QuestServiceError("Disk full")
                 form._handle_save()
-                self.assertIn("Couldn’t save", form.error_label.text())
-                self.assertIn("Disk full", form.error_label.text())
+                self.assertEqual(form.error_label.text(), qa.template("save_error", ar.error_text(QuestServiceError("Disk full"))))
+                self.assertNotIn("Disk full", form.error_label.text())
                 self.assertEqual(title.text(), "Read a book")
 
     def test_repeated_invalid_submissions_daily_mode_clear_and_clipboard(self) -> None:
@@ -221,19 +222,19 @@ class TestQtQuestFormScreen(QtAppTestCase):
         self.app.sound_manager.clear_history()
         form.title_edit.setText("")
         form._handle_save()
-        self.assertIn("Give your quest a title", form.field_errors[form.title_edit].text())
+        self.assertEqual(form.field_errors[form.title_edit].text(), qa.text("Give your quest a title, like “Read chapter 1”."))
         self.assertIn("error", self.app.sound_manager.history)
 
         form.title_edit.setText("    ")
         form._handle_save()
-        self.assertIn("Give your quest a title", form.field_errors[form.title_edit].text())
+        self.assertEqual(form.field_errors[form.title_edit].text(), qa.text("Give your quest a title, like “Read chapter 1”."))
 
         # Invalid timeline (deadline before start_date) triggers validation error
         form.title_edit.setText("Bad Dates")
         form.start_date_edit.setText("2026-12-20")
         form.deadline_edit.setText("2026-12-10")
         form._handle_save()
-        self.assertIn("on or after 2026-12-20", form.field_errors[form.deadline_edit].text())
+        self.assertEqual(form.field_errors[form.deadline_edit].text(), qa.template("date_order", qa.ltr(ar.digits("2026-12-20"))))
 
         # Native clipboard operations on NeoLineEdit (selectAll, copy, clear, paste, undo)
         form.title_edit.setText("Clipboard Test")

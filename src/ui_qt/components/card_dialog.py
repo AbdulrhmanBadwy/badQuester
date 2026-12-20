@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QSizePolicy, QVBoxLayou
 from src.ui_qt.components.button import NeoButton
 from src.ui_qt.components.neo_card import NeoCard
 from src.ui_shared.tokens import BORDER_WIDTH, GUTTER_MD, INK
+from src.ui_shared import i18n
 
 
 class FocusOverlay(QWidget):
@@ -46,7 +47,7 @@ class CardDialog(FocusOverlay):
         self.header = QHBoxLayout()
         self.body.addLayout(self.header)
         self.close_button = NeoButton("[X]", variant="yellow_hover", padx=7, pady=4, command=self.reject)
-        self.close_button.setAccessibleName("Close")
+        self.close_button.setAccessibleName(i18n.core.SHELL['close'])
         self.header.addStretch()
         self.header.addWidget(self.close_button)
         divider = QWidget()

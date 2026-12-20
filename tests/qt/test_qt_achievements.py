@@ -116,10 +116,10 @@ class TestQtAchievementsScreen(QtAppTestCase):
             toast = self.app.toast
             toast.show_toast("Quest completed", kind="level_up")
             toast.show_medals(("field_operative", "zero_overdue"))
-            self.assertIn("FIELD OPERATIVE", toast.text)
+            self.assertIn("عميل ميداني", toast.text)
             toast.next_button.click()
-            self.assertIn("ZERO OVERDUE", toast.text)
-            self.assertIn("+40 XP", toast.text)
+            self.assertIn("بلا تأخير", toast.text)
+            self.assertIn("+٤٠ نقطة خبرة", toast.text)
             self.assertTrue(self.app.rect().contains(toast.geometry()))
             for label in (toast.title_label, toast.message_label):
                 self.assertEqual(label.palette().windowText().color(), QColor(INK))

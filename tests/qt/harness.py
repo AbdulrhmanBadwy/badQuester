@@ -38,6 +38,12 @@ def ensure_qapplication():
     app = QApplication.instance()
     if app is None:
         app = QApplication([])
+        from src.ui_qt.theme.fonts import QtFonts
+
+        QtFonts.apply_default(app)
+    from src.ui_qt.localization import configure_arabic_application
+
+    configure_arabic_application(app)
     return app
 
 
@@ -48,7 +54,7 @@ def pump_until(
     step_s: float = 0.015,
 ) -> bool:
     """Process Qt events until `predicate()` returns True or `timeout_s` elapses."""
-    qapp = ensure_qapplication()
+    qapp = QApplication.instance() or ensure_qapplication()
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         qapp.processEvents()
@@ -63,6 +69,7 @@ class QtAppTestCase(unittest.TestCase):
     """Base TestCase providing an isolated temp data.json, services, and QtBadQuesterApp."""
 
     enable_file_watcher: bool = False
+    language = "ar"
 
     def setUp(self) -> None:
         if not HAS_PYSIDE6:
@@ -72,6 +79,9 @@ class QtAppTestCase(unittest.TestCase):
         self.data_path = Path(self._tmp_dir.name) / "data.json"
         self.storage = JsonManager(self.data_path)
         self.quest_service = QuestService(self.storage)
+        self.quest_service.set_language(self.language)
+        from src.ui_qt.localization import configure_application
+        configure_application(self.qapp, self.language)
         self.xp_service = XPService(self.storage)
         self.streak_service = StreakService(self.storage)
         self.stats_service = StatisticsService(self.storage)

@@ -6,6 +6,7 @@ from datetime import date, timedelta
 import unittest
 
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase
+from src.ui_shared.i18n.ar import SHELL
 
 if HAS_PYSIDE6:
     from src.ui_qt.screens import QuestDetailsScreen
@@ -61,7 +62,7 @@ class TestQtQuestDetailsScreen(QtAppTestCase):
         self.qapp.processEvents()
         self.assertEqual(self.app.sound_manager.history[-1], "click")
         self.assertEqual(self.xp_service.get_total_xp(), 0)
-        self.assertIn("SUBTASK REOPENED", self.app.toast.text)
+        self.assertIn(SHELL["subtask_reopened"], self.app.toast.text)
 
         # 3. Re-check st1 and check final st2 -> auto-completes quest into History celebration!
         self.app.sound_manager.reset_priority_lock()

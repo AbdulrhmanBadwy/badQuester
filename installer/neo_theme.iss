@@ -1,4 +1,4 @@
-[Code]
+﻿[Code]
 const
   NEO_CREAM     = $00F0F7FA;  // #FAF7F0 (Archival Cream) in Windows BGR
   NEO_PAPER     = $00FFFFFF;  // #FFFFFF (High-Contrast Paper)
@@ -25,33 +25,62 @@ begin
   P.Anchors := [akLeft, akTop, akRight];
 end;
 
-procedure NeoFont(F: TFont; Size: Integer; Bold: Boolean);
+procedure NeoFont(F: TFont; Size: Integer);
 begin
   F.Name := 'Segoe UI';
   F.Size := Size;
   F.Color := NEO_INK;
-  if Bold then
-    F.Style := [fsBold]
-  else
-    F.Style := [];
+  // System Arabic fallback only: the local Palestine font is not redistributable.
+  F.Style := [];
+end;
+
+procedure RemoveLegacyShortcut(const LinkPath: String);
+var
+  Shell, Link: Variant;
+  Target: String;
+begin
+  if not FileExists(LinkPath) then
+    Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Link := Shell.CreateShortcut(LinkPath);
+    Target := Link.TargetPath;
+    // Only remove this exact legacy link when it targets this installation.
+    // Never resolve names with wildcards, remove directories, or touch saves.
+    if CompareText(ExpandFileName(Target),
+      ExpandFileName(ExpandConstant('{app}\badQuester.exe'))) = 0 then
+      DeleteFile(LinkPath);
+  except
+    Log('Legacy shortcut could not be verified; leaving it untouched.');
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    RemoveLegacyShortcut(ExpandConstant('{autoprograms}\badQuester.lnk'));
+    RemoveLegacyShortcut(ExpandConstant('{autodesktop}\badQuester.lnk'));
+  end;
 end;
 
 procedure InitializeWizard;
 var
   Prev: String;
 begin
+  // Arabic.isl owns RTL layout. Do not flip controls or artwork a second time.
   WizardForm.Color := NEO_CREAM;
   WizardForm.WelcomePage.Color := NEO_CREAM;
   WizardForm.FinishedPage.Color := NEO_CREAM;
   WizardForm.InnerPage.Color := NEO_CREAM;
   WizardForm.MainPanel.Color := NEO_PAPER;
 
-  NeoFont(WizardForm.WelcomeLabel1.Font, 16, True);
-  NeoFont(WizardForm.WelcomeLabel2.Font, 9, False);
-  NeoFont(WizardForm.FinishedHeadingLabel.Font, 16, True);
-  NeoFont(WizardForm.FinishedLabel.Font, 9, False);
-  NeoFont(WizardForm.PageNameLabel.Font, 10, True);
-  NeoFont(WizardForm.PageDescriptionLabel.Font, 9, False);
+  NeoFont(WizardForm.WelcomeLabel1.Font, 16);
+  NeoFont(WizardForm.WelcomeLabel2.Font, 9);
+  NeoFont(WizardForm.FinishedHeadingLabel.Font, 16);
+  NeoFont(WizardForm.FinishedLabel.Font, 9);
+  NeoFont(WizardForm.PageNameLabel.Font, 10);
+  NeoFont(WizardForm.PageDescriptionLabel.Font, 9);
 
   WizardForm.Bevel.Visible := False;
   WizardForm.Bevel1.Visible := False;
@@ -60,10 +89,10 @@ begin
 
   if PreviousVersion(Prev) then
   begin
-    WizardForm.WelcomeLabel1.Caption := 'UPDATE badQuester';
+    WizardForm.WelcomeLabel1.Caption := 'تحديث المتخاذل';
     WizardForm.WelcomeLabel2.Caption :=
-      'Upgrading v' + Prev + ' -> v{#AppVersion}.' + #13#10#13#10 +
-      'Your quests, XP, streaks and achievements in %APPDATA%\badQuester are preserved.';
-    WizardForm.FinishedHeadingLabel.Caption := 'UPDATE COMPLETE';
+      'تحديث الإصدار ' + Prev + ' إلى {#AppVersion}.' + #13#10#13#10 +
+      'ستبقى مهامك وخبراتك وسلاسل إنجازك محفوظة في %APPDATA%\badQuester.';
+    WizardForm.FinishedHeadingLabel.Caption := 'اكتمل التحديث';
   end;
 end;

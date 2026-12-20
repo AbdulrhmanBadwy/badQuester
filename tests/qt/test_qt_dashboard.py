@@ -6,22 +6,48 @@ from datetime import date, timedelta
 import unittest
 
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase
+from src.ui_shared.i18n.ar import SHELL, label, number, quest_count
+from src.ui_shared.i18n.achievements_ar import achievement_title
+from src.ui_shared.formatting import format_xp
+from src.ui_shared.i18n.quests_ar import template as quest_template, text as quest_text
 
 if HAS_PYSIDE6:
     from PySide6.QtWidgets import QWidget
 
-    from src.ui_qt.components import QuestCard
+    from src.ui_qt.components import NeoBadge, NeoButton, QuestCard
     from src.ui_qt.screens import DashboardScreen
 
 
 class TestQtDashboardScreen(QtAppTestCase):
     """Verifies Dashboard completion flows, level-up/achievement priority, sorting, and card budget."""
 
+    def test_dashboard_details_and_form_return_paths_remain_arabic(self) -> None:
+        quest = self.quest_service.create_quest('Read iOS 123', 'Reading', 'Easy')
+        self.app.show()
+        self.app.navigate('dashboard')
+        self.app.refresh_current_screen()
+        dash = self.app.screens['dashboard']
+        card = next(c for c in dash.active_quest_cards if c.title_label.text() == quest.title)
+        next(b for b in card.action_buttons if b.text() == quest_text('INSPECT ->')).click()
+        self.assertEqual(self.app.current_screen_name, 'quest_details')
+        details = self.app.screens['quest_details']
+        self.assertEqual(details.quest_id, quest.id)
+        next(b for b in details.findChildren(NeoButton)
+             if b.text() == quest_template('back', label('dashboard'))).click()
+        self.assertEqual(self.app.current_screen_name, 'dashboard')
+        self.app.navigate('quest_form', mode='create', quest_type='Normal', return_to='dashboard')
+        form = self.app.screens['quest_form']
+        next(b for b in form.findChildren(NeoButton)
+             if b.text() == quest_text('<- CANCEL & RETURN')).click()
+        self.assertEqual(self.app.current_screen_name, 'dashboard')
+
     def test_due_today_briefing_uses_info_style(self) -> None:
         self.quest_service.create_quest("Today", "Other", "Easy", deadline=date.today().isoformat())
         self.app.check_startup_notifications()
         self.assertEqual(self.app.toast.kind, "info")
-        self.assertEqual(self.app.toast.text, "DAILY BRIEFING\n1 active quest · 1 due within 24 hours")
+        self.assertEqual(self.app.toast.text, f"{SHELL['daily_briefing']}\n"
+                         f"{SHELL['active_quests'].format(count=quest_count(1))} · "
+                         f"{SHELL['due_within_day'].format(count=quest_count(1))}")
 
     def test_urgency_sorting_card_widget_budget_and_feed_toggle(self) -> None:
         today = date.today()
@@ -58,6 +84,8 @@ class TestQtDashboardScreen(QtAppTestCase):
             titles,
             [q_overdue.title, q_soon.title, q_future.title, q_none.title],
         )
+        badges = dash.active_quest_cards[0].findChildren(NeoBadge)
+        self.assertEqual(next(b.text for b in badges if b.variant == 'error_solid'), label('Overdue'))
 
         # Performance widget budget: every QuestCard <= 14 child QWidgets
         for card in dash.active_quest_cards:
@@ -111,8 +139,8 @@ class TestQtDashboardScreen(QtAppTestCase):
 
         # Startup briefing flags overdue quest
         self.app.check_startup_notifications()
-        self.assertIn("DAILY BRIEFING", self.app.toast.text)
-        self.assertIn("overdue", self.app.toast.text)
+        self.assertIn(SHELL['daily_briefing'], self.app.toast.text)
+        self.assertIn(label('Overdue'), self.app.toast.text)
 
         # Responsive layout modes
         for width, expected in ((1300, (3, 2, 2)), (900, (3, 2, 1)), (700, (1, 1, 1))):
@@ -134,7 +162,7 @@ class TestQtDashboardScreen(QtAppTestCase):
         self.app.sound_manager.clear_history()
         dash._complete_normal(q1.id)
         self.assertEqual(self.app.sound_manager.history[-1], "quest_complete")
-        self.assertIn("QUEST COMPLETED\nHard Mission 1 · +50 XP", self.app.toast.text)
+        self.assertIn(f"{SHELL['quest_completed']}\nHard Mission 1 · {format_xp(50, signed=True)}", self.app.toast.text)
 
         # 2nd hard completion -> crosses 100 XP -> LEVEL 2 + level_up sound
         self.app.sound_manager.clear_history()
@@ -142,8 +170,8 @@ class TestQtDashboardScreen(QtAppTestCase):
         dash._complete_normal(q2.id)
         self.assertEqual(self.app.sound_manager.history[-1], "level_up")
         self.assertEqual(self.app.toast.kind, "level_up")
-        self.assertIn("LEVEL 2 REACHED", self.app.toast.text)
-        self.assertEqual(self.app.chip_level_label.text(), "LVL 2")
+        self.assertIn(SHELL['level_reached'].format(level=number(2)), self.app.toast.text)
+        self.assertEqual(self.app.chip_level_label.text(), SHELL['operator_level'].format(level=number(2)))
 
         # 3rd & 4th completions
         self.app.sound_manager.reset_priority_lock()
@@ -156,7 +184,7 @@ class TestQtDashboardScreen(QtAppTestCase):
         self.app.sound_manager.reset_priority_lock()
         dash._complete_daily(dq.id)
         self.assertEqual(self.app.sound_manager.history[-1], "achievement_unlock")
-        self.assertIn("Badge unlocked · FIELD OPERATIVE", self.app.toast.text)
+        self.assertIn(achievement_title('field_operative'), self.app.toast.text)
 
         # Mid-session corruption produces an error toast and preserves file bytes
         corrupted = "{broken_dashboard_mid_session"

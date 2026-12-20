@@ -49,6 +49,6 @@ class TestQtLifecycle(QtAppTestCase):
         manager = self.app.sound_manager
         manager.clear_history()
         button = next(b for b in self.app.screens["quests"].findChildren(NeoButton)
-                      if b.text() == "COMPLETE" and b.isVisible())
+                       if b.objectName() == "quest_action_complete" and b.isVisible())
         QTest.mouseClick(button, Qt.LeftButton)
         self.assertEqual(manager.history, ["quest_complete"])

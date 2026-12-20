@@ -8,6 +8,7 @@ from src.services.timeline_service import DAY, Span, TimelineEntry, TimelineServ
 from src.ui_qt.components.calendar_grid import COLORS, ScheduleCanvas, caption, draw_check
 from src.ui_qt.painting import paint_neo_box
 from src.ui_qt.theme import QtFonts
+from src.ui_shared import i18n
 from src.ui_shared.tokens import (
     CARD_BG, GRAPH_GRID_COLOR, INK, MUTED_INK, PRIMARY_YELLOW, SECONDARY_BG, SUCCESS_GREEN,
 )
@@ -25,12 +26,26 @@ class GanttChart(ScheduleCanvas):
         self.setFixedHeight(self.HEADER + max(1, len(self.rows)) * self.ROW + 6)
 
     def x_for(self, index: int) -> int:
-        width = min(self.width() // 3, 266)
-        return width + (self.width() - width - 6) * index // 15
+        """Physical boundary before chronological index (decreasing in RTL)."""
+        width = self.width() - self.label_width - 6
+        if self.isRightToLeft():
+            return 2 + width * (15 - index) // 15
+        return 2 + self.label_width + width * index // 15
+
+    @property
+    def label_x(self) -> int:
+        return self.x_for(0) if self.isRightToLeft() else 2
+
+    @property
+    def label_width(self) -> int:
+        return min(self.width() // 3, 266)
+
+    def column_bounds(self, index: int) -> tuple[int, int]:
+        start, end = self.x_for(index), self.x_for(index + 1)
+        return min(start, end), max(start, end)
 
     def bar_rect(self, row: int, first: date, last: date) -> QRect:
-        x = self.x_for((first - self.first).days)
-        end = self.x_for((last - self.first).days + 1)
+        x, end = sorted((self.x_for((first - self.first).days), self.x_for((last - self.first).days + 1)))
         return QRect(x, self.HEADER + row * self.ROW + 16, end - x, 32)
 
     def layout_bars(self) -> None:
@@ -38,67 +53,78 @@ class GanttChart(ScheduleCanvas):
                      for s in self.spans]
 
     def day_at(self, point: QPoint) -> date | None:
-        if not (self.x_for(0) <= point.x() < self.x_for(15) and
+        left, right = sorted((self.x_for(0), self.x_for(15)))
+        if not (left <= point.x() < right and
                 self.HEADER <= point.y() < self.height() - 6):
             return None
         # Use the actual painted boundaries, including partial-pixel rounding.
-        column = next(i for i in range(15) if point.x() < self.x_for(i + 1))
+        column = next(i for i in range(15) if self.column_bounds(i)[0] <= point.x() < self.column_bounds(i)[1])
         return self.first + column * DAY
 
     def feedback(self, first: date, last: date) -> list[QRect]:
         row = (self.gesture.rect.y() - self.HEADER) // self.ROW
-        return [self.bar_rect(row, max(self.first, first), min(last, self.first + 14 * DAY))]
+        first, last = max(self.first, first), min(last, self.first + 14 * DAY)
+        return [self.bar_rect(row, first, last)] if first <= last else []
 
     def paint_grid(self, p: QPainter, dirty: QRect) -> None:
-        title = f"Upcoming timeline  ({self.first:%b %d} – {self.first + 14 * DAY:%b %d})"
-        self.section_header(p, title.upper(), "15-DAY SPRINT WINDOW")
+        title = i18n.timeline.window_title(self.first, self.first + 14 * DAY)
+        self.section_header(p, title, i18n.timeline.text("window"))
         top = self.SECTION + 2
         height = self.HEADER - top
         p.setFont(QtFonts.label_eyebrow())
-        caption(p, QRect(14, top, self.x_for(0) - 20, height), "QUEST / REWARD", left=True)
+        caption(p, QRect(self.label_x + 8, top, self.label_width - 18, height), i18n.timeline.text("quest_reward"), left=True)
         p.setFont(QtFonts.mono_sm())
         for i in range(15):
             day = self.first + i * DAY
-            x = self.x_for(i)
-            w = self.x_for(i + 1) - x
+            x, end = self.column_bounds(i)
+            w = end - x
             if day == self.today:
                 p.fillRect(x, top, w, self.height() - top - 6, QColor(PRIMARY_YELLOW))
             p.fillRect(x, self.HEADER, 1, self.height() - self.HEADER - 6, QColor(GRAPH_GRID_COLOR))
-            label = day.strftime("%a %d" if w >= 50 else "%d").upper()
-            caption(p, QRect(x, top, w, height), label)
+            day_label = f"{i18n.timeline.WEEKDAYS[day.weekday()]} {i18n.core.digits(day.day)}" if w >= 70 else i18n.core.digits(day.day)
+            caption(p, QRect(x, top, w, height), day_label)
         p.fillRect(2, self.HEADER - 2, self.width() - 8, 2, QColor(INK))
         start = max(0, (dirty.top() - self.HEADER) // self.ROW)
         stop = min(len(self.rows), (dirty.bottom() - self.HEADER) // self.ROW + 1)
         for i in range(start, stop):
             e = self.rows[i]
             y = self.HEADER + i * self.ROW
-            p.fillRect(2, y, self.x_for(0) - 2, self.ROW, QColor(SECONDARY_BG))
+            label_x = self.label_x
+            p.fillRect(label_x, y, self.label_width, self.ROW, QColor(SECONDARY_BG))
             if i:
                 p.fillRect(2, y, self.width() - 8, 2, QColor(INK))
             p.setFont(QtFonts.label_md())
-            caption(p, QRect(14, y + 9, self.x_for(0) - 23, 21), e.title, left=True)
+            caption(p, QRect(label_x + 8, y + 9, self.label_width - 18, 21), e.title, left=True)
             p.setFont(QtFonts.mono_sm())
-            meta = f"{e.difficulty.upper()} +{e.xp} XP · {e.progress}%"
-            full = f"{e.category.upper()} · {meta}"
-            bounds = QRect(14, y + 32, self.x_for(0) - 23, 21)
+            meta = f"{i18n.core.label(e.difficulty)} {i18n.timeline.xp(e.xp)} · {i18n.timeline.percent(e.progress)}"
+            full = f"{i18n.core.label(e.category)} · {meta}"
+            bounds = QRect(label_x + 8, y + 32, self.label_width - 18, 21)
             if p.fontMetrics().horizontalAdvance(full) <= bounds.width():
                 meta = full
             caption(p, bounds, meta, MUTED_INK, True)
         p.setFont(self.font())
         if not self.spans:
-            caption(p, QRect(2, self.HEADER, self.width() - 8, self.ROW), "NO QUESTS IN THIS WINDOW")
+            caption(p, QRect(2, self.HEADER, self.width() - 8, self.ROW), i18n.timeline.text("empty_window"))
 
     def paint_bar(self, p: QPainter, rect: QRect, span: Span) -> None:
         e = span.entry
         inside = paint_neo_box(p, rect, COLORS[e.status], shadow=2)
         if e.progress:
-            p.fillRect(inside.x(), inside.y(), inside.width() * e.progress // 100,
+            width = inside.width() * e.progress // 100
+            p.fillRect(inside.right() - width + 1 if self.isRightToLeft() else inside.left(), inside.y(), width,
                        inside.height() if e.completed else 5, QColor(SUCCESS_GREEN))
         if e.completed and span.first <= e.completed <= span.last:
-            x = self.x_for((e.completed - self.first).days)
-            p.fillRect(x + 2, inside.bottom() - 2, self.x_for(1) - self.x_for(0) - 4, 3, QColor(INK))
-            center = (x + self.x_for((e.completed - self.first).days + 1)) // 2
-            draw_check(p, center, inside.center().y(), CARD_BG)
-        label = f"{e.progress}%" if inside.width() >= 54 and not e.completed else ""
-        caption(p, inside, ("< " if span.continues_left else "") + label +
-                (" >" if span.continues_right else ""), CARD_BG)
+            x, end = self.column_bounds((e.completed - self.first).days)
+            p.fillRect(x + 2, inside.bottom() - 2, max(1, end - x - 4), 3, QColor(INK))
+            center = (x + end) // 2
+            draw_check(p, center, inside.center().y(), INK)
+        bar_label = i18n.timeline.percent(e.progress) if inside.width() >= 54 and not e.completed else ""
+        foreground = INK if e.completed else CARD_BG
+        caption(p, inside, bar_label, foreground)
+        left, right = span.continues_left, span.continues_right
+        if self.isRightToLeft():
+            left, right = right, left
+        if right:
+            caption(p, QRect(inside.right() - 9, inside.top(), 10, inside.height()), ">", foreground)
+        if left:
+            caption(p, QRect(inside.left(), inside.top(), 10, inside.height()), "<", foreground)

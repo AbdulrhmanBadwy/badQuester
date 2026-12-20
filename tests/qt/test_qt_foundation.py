@@ -7,8 +7,9 @@ import unittest
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase
 
 if HAS_PYSIDE6:
-    from PySide6.QtCore import QTimer
+    from PySide6.QtCore import QPoint, QTimer
     from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QStyle
 
 
 class TestQtFoundation(QtAppTestCase):
@@ -71,10 +72,14 @@ class TestQtFoundation(QtAppTestCase):
         self.assertEqual(id(self.app.screens["dashboard"]), dash_id)
         self.assertIn("#FFFFFF", self.qapp.styleSheet().upper())
 
-        # Probe central widget page pixel after paper switch
-        page_img_paper = self.app.router.currentWidget().grab().toImage()
+        # Probe the same logical page inset, away from RTL's left scrollbar.
+        page = self.app.router.currentWidget()
+        probe = QStyle.visualPos(page.layoutDirection(), page.rect(), QPoint(2, 2))
+        viewport = page.scroll.viewport()
+        self.assertTrue(viewport.rect().contains(viewport.mapFrom(page, probe)))
+        page_img_paper = page.grab().toImage()
         self.assertEqual(
-            page_img_paper.pixelColor(2, 2).name().upper(),
+            page_img_paper.pixelColor(probe).name().upper(),
             "#FFFFFF",
         )
 
@@ -84,28 +89,52 @@ class TestQtFoundation(QtAppTestCase):
         self.assertEqual(id(self.app.screens["dashboard"]), dash_id)
         page_img_cream = self.app.router.currentWidget().grab().toImage()
         self.assertEqual(
-            page_img_cream.pixelColor(2, 2).name().upper(),
+            page_img_cream.pixelColor(probe).name().upper(),
             "#FAF7F0",
         )
 
-    def test_bundled_stitch_fonts_registered(self) -> None:
+    def test_resolved_regular_fonts_match_available_palestine_or_arabic_fallback(self) -> None:
+        from PySide6.QtGui import QFont, QFontDatabase, QTextLayout
         from src.ui_qt.theme.fonts import QtFonts
+        from src.ui_shared.typography import FONT_ROLES, normalize_family, resolve_families
 
-        self.assertEqual(QtFonts.headline_family, "Space Grotesk")
-        self.assertEqual(QtFonts.body_family, "Plus Jakarta Sans")
-        self.assertEqual(QtFonts.mono_family, "JetBrains Mono")
+        available = QFontDatabase.families()
+        expected = resolve_families(available).body
+        self.assertEqual(QtFonts.body_family, expected)
+        self.assertEqual(QtFonts.headline_family, expected)
+        self.assertEqual(QtFonts.mono_family, expected)
+        for name in FONT_ROLES:
+            font = QtFonts.get(name)
+            self.assertIn(expected, font.families())
+            for word in ("ببب", "المتخاذل"):
+                with self.subTest(role=name, word=word):
+                    layout = QTextLayout(word, font)
+                    layout.beginLayout()
+                    layout.createLine().setLineWidth(800)
+                    layout.endLayout()
+                    runs = layout.glyphRuns()
+                    self.assertTrue(runs)
+                    for run in runs:
+                        self.assertEqual(normalize_family(run.rawFont().familyName()), normalize_family(expected))
+                        glyphs = list(run.glyphIndexes())
+                        self.assertTrue(glyphs)
+                        self.assertNotIn(0, glyphs)
+            self.assertEqual(font.weight(), QFont.Weight.Normal)
+            self.assertEqual(font.letterSpacingType(), QFont.SpacingType.AbsoluteSpacing)
+            self.assertEqual(font.letterSpacing(), 0.0)
+        self.assertEqual(self.qapp.font(), QtFonts.body_md())
 
     def test_toast_variants_and_error_sound(self) -> None:
         self.app.sound_manager.clear_history()
         self.app.show_toast("Quest done!", kind="success", duration_ms=0)
-        self.assertEqual(self.app.toast.text, "DONE\nQuest done!")
+        self.assertEqual(self.app.toast.text, "تمّ\nQuest done!")
         self.assertTrue(self.app.toast.isVisibleTo(self.app))
 
         self.app.show_toast("Reached Level 2!", kind="level_up", duration_ms=0)
-        self.assertEqual(self.app.toast.text, "LEVEL UP\nReached Level 2!")
+        self.assertEqual(self.app.toast.text, "ارتقاء مستوى\nReached Level 2!")
 
         self.app.show_toast("Disk fault", kind="error", duration_ms=0)
-        self.assertEqual(self.app.toast.text, "SOMETHING WENT WRONG\nDisk fault")
+        self.assertEqual(self.app.toast.text, "تعذّرت العملية\nDisk fault")
         self.assertIn("error", self.app.sound_manager.history)
 
         self.app.hide_toast()

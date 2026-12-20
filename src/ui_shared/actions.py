@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from src.models import ACHIEVEMENT_BY_ID
+from src.ui_shared.formatting import format_xp
+from src.ui_shared import i18n
 from src.services import (
     AchievementService,
     QuestService,
@@ -72,18 +74,18 @@ class QuestActions:
         heading, detail = banner
         if new_unlock_ids and player.notify_xp_milestone:
             titles = [
-                ACHIEVEMENT_BY_ID[aid].title
+                i18n.achievements.achievement_title(aid)
                 for aid in new_unlock_ids
                 if aid in ACHIEVEMENT_BY_ID
             ]
             if titles:
-                unlock_suffix = f" · BADGE UNLOCKED: {', '.join(titles)}!"
+                unlock_suffix = f" · {i18n.core.SHELL['badge_unlocked']}: {(i18n.core.COMMA + ' ').join(titles)}!"
 
         if transition.leveled_up and player.notify_xp_milestone:
             return ActionOutcome(
                 ok=True,
-                toast=f"{base_msg} — Reached LEVEL {transition.new_level}!{unlock_suffix}",
-                banner=(f"Level {transition.new_level} reached", f"{heading} · {detail}"),
+                toast=f"{base_msg} — {i18n.core.SHELL['level_reached'].format(level=i18n.core.number(transition.new_level))}!{unlock_suffix}",
+                banner=(i18n.core.SHELL['level_reached'].format(level=i18n.core.number(transition.new_level)), f"{heading} · {detail}"),
                 toast_kind="level_up",
                 unlock_ids=tuple(new_unlock_ids),
                 sound=sound,
@@ -117,13 +119,13 @@ class QuestActions:
             )
             xp_display = net_quest_xp if quest_before.subtasks else record.xp_awarded
             return self._build_completion_outcome(
-                base_msg=f"Quest '{record.title}' completed! +{xp_display} XP awarded",
-                banner=("Quest completed", f"{record.title} · +{xp_display} XP"),
+                base_msg=f"{i18n.core.SHELL['quest_completed']}: {record.title} · {format_xp(xp_display, signed=True)}",
+                banner=(i18n.core.SHELL['quest_completed'], f"{record.title} · {format_xp(xp_display, signed=True)}"),
                 prev_xp=prev_xp,
                 new_unlock_ids=award_ids,
             )
         except QuestServiceError as exc:
-            return ActionOutcome(ok=False, toast=str(exc), toast_kind="error")
+            return ActionOutcome(ok=False, toast=i18n.core.error_text(exc), toast_kind="error")
 
     def toggle_subtask(self, quest_id: str, subtask_id: str) -> ActionOutcome:
         """Toggle a subtask on an active quest, award/revoke split XP, and evaluate badges."""
@@ -143,31 +145,28 @@ class QuestActions:
             if delta >= 0 and st.is_completed:
                 if auto_completed:
                     return self._build_completion_outcome(
-                        banner=("All subtasks complete", f"{quest.title} · +{delta} XP · {quest.xp_reward} XP total"),
-                        base_msg=(
-                            f"All subtasks complete — Quest '{quest.title}' completed! "
-                            f"+{delta} XP (+{quest.xp_reward} XP total)"
-                        ),
+                        banner=(i18n.core.SHELL['subtasks_completed'], f"{quest.title} · {format_xp(delta, signed=True)} · {i18n.core.SHELL['xp_total'].format(xp=format_xp(quest.xp_reward))}"),
+                        base_msg=f"{i18n.core.SHELL['subtasks_completed']} · {quest.title} · {format_xp(delta, signed=True)}",
                         prev_xp=prev_xp,
                         new_unlock_ids=award_ids,
                         default_sound="quest_complete",
                     )
                 return self._build_completion_outcome(
-                    base_msg=f"Subtask '{st_toast_title}' checked off! +{delta} XP",
-                    banner=("Subtask completed", f"{st_toast_title} · +{delta} XP"),
+                    base_msg=f"{i18n.core.SHELL['subtask_completed']}: {st_toast_title} · {format_xp(delta, signed=True)}",
+                    banner=(i18n.core.SHELL['subtask_completed'], f"{st_toast_title} · {format_xp(delta, signed=True)}"),
                     prev_xp=prev_xp,
                     new_unlock_ids=award_ids,
                     default_sound="subtask_complete",
                 )
             return ActionOutcome(
                 ok=True,
-                toast=f"Subtask '{st_toast_title}' marked pending ({delta} XP).",
-                banner=("Subtask reopened", f"{st_toast_title} · {delta} XP"),
+                toast=f"{i18n.core.SHELL['subtask_reopened']}: {st_toast_title} · {format_xp(delta)}",
+                banner=(i18n.core.SHELL['subtask_reopened'], f"{st_toast_title} · {format_xp(delta)}"),
                 toast_kind="success",
                 sound="click",
             )
         except QuestServiceError as exc:
-            return ActionOutcome(ok=False, toast=str(exc), toast_kind="error")
+            return ActionOutcome(ok=False, toast=i18n.core.error_text(exc), toast_kind="error")
 
     def complete_daily(self, daily_quest_id: str) -> ActionOutcome:
         """Complete a daily quest for today, evaluate achievements, and return UI feedback."""
@@ -179,16 +178,13 @@ class QuestActions:
                 daily_quest_id, before_save=self.achievement_service.collect_awards(award_ids),
             )
             return self._build_completion_outcome(
-                base_msg=(
-                    f"Daily quest '{dq.title}' completed for today! "
-                    f"+{record.xp_awarded} XP awarded"
-                ),
-                banner=("Daily quest completed", f"{dq.title} · +{record.xp_awarded} XP today"),
+                base_msg=f"{i18n.core.SHELL['daily_completed']}: {dq.title} · {format_xp(record.xp_awarded, signed=True)}",
+                banner=(i18n.core.SHELL['daily_completed'], f"{dq.title} · {format_xp(record.xp_awarded, signed=True)}"),
                 prev_xp=prev_xp,
                 new_unlock_ids=award_ids,
             )
         except QuestServiceError as exc:
-            return ActionOutcome(ok=False, toast=str(exc), toast_kind="error")
+            return ActionOutcome(ok=False, toast=i18n.core.error_text(exc), toast_kind="error")
 
     def startup_briefing(self) -> ActionOutcome | None:
         """Build optional Daily Mission Briefing banner outcome on interactive app launch."""
@@ -200,28 +196,22 @@ class QuestActions:
             active_total = summary.active_normal_quests_count
             overdue = summary.overdue_quests_count
             due_soon = summary.due_soon_quests_count
-            active = f"{active_total} active quest{'s' if active_total != 1 else ''}"
+            active = i18n.core.SHELL['active_quests'].format(count=i18n.core.quest_count(active_total))
             if overdue > 0:
                 return ActionOutcome(
                     ok=True,
-                    toast=(
-                        f"DAILY BRIEFING: {active_total} active quest(s) · "
-                        f"{overdue} OVERDUE!"
-                    ),
+                    toast=f"{i18n.core.SHELL['daily_briefing']}: {active} · {i18n.core.SHELL['overdue_quests'].format(count=i18n.core.quest_count(overdue))}",
                     toast_kind="error",
                     toast_duration_ms=6500,
-                    banner=("Daily briefing", f"{active} · {overdue} overdue"),
+                    banner=(i18n.core.SHELL['daily_briefing'], f"{active} · {i18n.core.SHELL['overdue_quests'].format(count=i18n.core.quest_count(overdue))}"),
                 )
             if due_soon > 0:
                 return ActionOutcome(
                     ok=True,
-                    toast=(
-                        f"DAILY BRIEFING: {active_total} active quest(s) · "
-                        f"{due_soon} due within 24h."
-                    ),
+                    toast=f"{i18n.core.SHELL['daily_briefing']}: {active} · {i18n.core.SHELL['due_within_day'].format(count=i18n.core.quest_count(due_soon))}",
                     toast_kind="level_up",
                     toast_duration_ms=6000,
-                    banner=("Daily briefing", f"{active} · {due_soon} due within 24 hours"),
+                    banner=(i18n.core.SHELL['daily_briefing'], f"{active} · {i18n.core.SHELL['due_within_day'].format(count=i18n.core.quest_count(due_soon))}"),
                 )
         except QuestServiceError:
             return None

@@ -2,18 +2,26 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRect
+from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import QApplication
 
 from src.ui_shared.tokens import BORDER_WIDTH, INK
 
 _INK_COLOR = QColor(INK)
 
 
+def _rtl(painter: QPainter) -> bool:
+    device = painter.device()
+    direction = device.layoutDirection() if hasattr(device, "layoutDirection") else QApplication.layoutDirection()
+    return direction == Qt.LayoutDirection.RightToLeft
+
+
 def paint_tab_segment(painter: QPainter, outer: QRect, surface: str, *, first: bool) -> QRect:
     """Only the first tab needs a left edge; its siblings share the preceding right edge."""
     bw = BORDER_WIDTH
-    inner = outer.adjusted(bw if first else 0, bw, -bw, -bw)
+    inner = (outer.adjusted(bw, bw, -bw if first else 0, -bw) if _rtl(painter)
+             else outer.adjusted(bw if first else 0, bw, -bw, -bw))
     painter.fillRect(outer, _INK_COLOR)
     if inner.isValid():
         painter.fillRect(inner, QColor(surface))
@@ -55,13 +63,14 @@ def paint_neo_box(
     bw = max(0, int(border_width))
     w = max(0, outer.width() - off)
     h = max(0, outer.height() - off)
+    rtl = _rtl(painter)
 
     if pressed and off > 0:
-        body = QRect(outer.x() + off, outer.y() + off, w, h)
+        body = QRect(outer.x() if rtl else outer.x() + off, outer.y() + off, w, h)
     else:
-        body = QRect(outer.x(), outer.y(), w, h)
+        body = QRect(outer.x() + off if rtl else outer.x(), outer.y(), w, h)
         if off > 0 and w > 0 and h > 0:
-            painter.fillRect(body.translated(off, off), shadow_qcolor)
+            painter.fillRect(body.translated(-off if rtl else off, off), shadow_qcolor)
 
     if w > 0 and h > 0:
         if bw > 0:

@@ -1,12 +1,14 @@
-"""Canonical screen registry shared across Tk and PySide6 shells.
+"""Canonical screen registry for application navigation and routing.
 
-Adding future screens (e.g. Calendar / Timeline) requires adding a single
+Adding future screens requires adding a single
 ScreenSpec entry here so sidebar navigation and routing stay in lockstep.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from src.ui_shared import i18n
 
 
 @dataclass(frozen=True)
@@ -15,19 +17,23 @@ class ScreenSpec:
 
     key: str
     nav_key: str
-    label: str
     icon_kind: str | None = None
     in_sidebar: bool = False
 
+    @property
+    def label(self) -> str:
+        return i18n.core.label(self.key)
+
 
 SCREEN_REGISTRY: tuple[ScreenSpec, ...] = (
-    ScreenSpec("dashboard", "dashboard", "Dashboard", "dashboard", in_sidebar=True),
-    ScreenSpec("quests", "quests", "My Quests", "quests", in_sidebar=True),
-    ScreenSpec("quest_form", "quests", "Quest Form", None, in_sidebar=False),
-    ScreenSpec("quest_details", "quests", "Quest Details", None, in_sidebar=False),
-    ScreenSpec("statistics", "statistics", "Statistics", "statistics", in_sidebar=True),
-    ScreenSpec("achievements", "achievements", "Achievements", "achievements", in_sidebar=True),
-    ScreenSpec("settings", "settings", "Settings", "settings", in_sidebar=True),
+    ScreenSpec("dashboard", "dashboard", "dashboard", in_sidebar=True),
+    ScreenSpec("quests", "quests", "quests", in_sidebar=True),
+    ScreenSpec("timeline", "timeline", "calendar", in_sidebar=True),
+    ScreenSpec("quest_form", "quests", None, in_sidebar=False),
+    ScreenSpec("quest_details", "quests", None, in_sidebar=False),
+    ScreenSpec("statistics", "statistics", "statistics", in_sidebar=True),
+    ScreenSpec("achievements", "achievements", "achievements", in_sidebar=True),
+    ScreenSpec("settings", "settings", "settings", in_sidebar=True),
 )
 
 SCREEN_NAMES: tuple[str, ...] = tuple(spec.key for spec in SCREEN_REGISTRY)

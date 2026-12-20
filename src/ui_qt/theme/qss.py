@@ -26,6 +26,7 @@ _QSS_TEMPLATE = Template(
 * {
     border-radius: ${radius}px;
     outline: none;
+    ${global_font}
 }
 
 QMainWindow,
@@ -70,6 +71,8 @@ QPlainTextEdit {
     selection-color: ${on_primary_yellow};
     font-family: "${body_family}";
     font-size: 14px;
+    font-weight: 400;
+    letter-spacing: 0px;
 }
 
 QLineEdit:focus,
@@ -92,12 +95,18 @@ QComboBox {
     padding: 6px 28px 6px 10px;
     font-family: "${body_family}";
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 400;
+    letter-spacing: 0px;
 }
 
 QComboBox:focus,
 QComboBox:on {
     background-color: ${card_bg};
+}
+
+QComboBox:disabled {
+    background-color: ${secondary_bg};
+    color: ${muted_ink};
 }
 
 QComboBox::drop-down {
@@ -114,6 +123,11 @@ QComboBox::down-arrow {
     height: 0px;
 }
 
+QLineEdit, QPlainTextEdit, QTextEdit, QAbstractItemView, QMenu {
+    selection-background-color: ${primary_yellow};
+    selection-color: ${on_primary_yellow};
+}
+
 QComboBox QAbstractItemView {
     background-color: ${card_bg};
     color: ${ink};
@@ -125,6 +139,12 @@ QComboBox QAbstractItemView {
     outline: none;
 }
 
+QComboBox QAbstractItemView::item:hover,
+QComboBox QAbstractItemView::item:selected {
+    background-color: ${primary_yellow};
+    color: ${on_primary_yellow};
+}
+
 QMenu {
     background-color: ${card_bg};
     color: ${ink};
@@ -133,7 +153,8 @@ QMenu {
     padding: 4px;
     font-family: "${mono_family}";
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 400;
+    letter-spacing: 0px;
 }
 
 QMenu::item {
@@ -221,7 +242,8 @@ QToolTip {
     padding: 4px 8px;
     font-family: "${mono_family}";
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 400;
+    letter-spacing: 0px;
 }
 
 QMessageBox {
@@ -234,7 +256,8 @@ QMessageBox QPushButton {
     color: ${on_primary_yellow};
     border: ${border}px solid ${ink};
     padding: 6px 14px;
-    font-weight: 700;
+    font-weight: 400;
+    letter-spacing: 0px;
 }
 
 QMessageBox QPushButton:hover {
@@ -250,6 +273,7 @@ _STATIC_SHELL_QSS_TEMPLATE = Template(
 * {
     border-radius: ${radius}px;
     outline: none;
+    ${global_font}
 }
 
 QMainWindow {
@@ -279,6 +303,11 @@ QWidget[role="scroll-viewport"] {
     background-color: transparent;
 }
 
+QLineEdit, QPlainTextEdit, QTextEdit, QAbstractItemView, QMenu {
+    selection-background-color: ${primary_yellow};
+    selection-color: ${on_primary_yellow};
+}
+
 QComboBox QAbstractItemView {
     background-color: ${card_bg};
     color: ${ink};
@@ -290,6 +319,12 @@ QComboBox QAbstractItemView {
     outline: none;
 }
 
+QComboBox QAbstractItemView::item:hover,
+QComboBox QAbstractItemView::item:selected {
+    background-color: ${primary_yellow};
+    color: ${on_primary_yellow};
+}
+
 QMenu {
     background-color: ${card_bg};
     color: ${ink};
@@ -298,7 +333,8 @@ QMenu {
     padding: 4px;
     font-family: "${mono_family}";
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 400;
+    letter-spacing: 0px;
 }
 
 QMenu::item {
@@ -381,7 +417,8 @@ QToolTip {
     padding: 4px 8px;
     font-family: "${mono_family}";
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 400;
+    letter-spacing: 0px;
 }
 
 QMessageBox QPushButton {
@@ -389,7 +426,8 @@ QMessageBox QPushButton {
     color: ${on_primary_yellow};
     border: ${border}px solid ${ink};
     padding: 6px 14px;
-    font-weight: 700;
+    font-weight: 400;
+    letter-spacing: 0px;
 }
 
 QMessageBox QPushButton:hover {
@@ -413,6 +451,8 @@ QPlainTextEdit {
     selection-color: ${on_primary_yellow};
     font-family: "${body_family}";
     font-size: 14px;
+    font-weight: 400;
+    letter-spacing: 0px;
 }
 QLineEdit:focus,
 QPlainTextEdit:focus {
@@ -437,11 +477,16 @@ QComboBox {
     padding: 6px 28px 6px 10px;
     font-family: "${body_family}";
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 400;
+    letter-spacing: 0px;
 }
 QComboBox:focus,
 QComboBox:on {
     background-color: ${card_bg};
+}
+QComboBox:disabled {
+    background-color: ${secondary_bg};
+    color: ${muted_ink};
 }
 QComboBox::drop-down {
     subcontrol-origin: border;
@@ -459,6 +504,13 @@ QComboBox::down-arrow {
 )
 
 
+def _global_font() -> str:
+    """Keep explicit Stitch weights and tracking on English widgets."""
+    if QtFonts.language == "en":
+        return ""
+    return f'font-family: "{QtFonts.qss_families()}"; font-weight: 400; letter-spacing: 0px;'
+
+
 def build_static_shell_qss() -> str:
     """Render theme-invariant global shell QSS (applied once to QApplication)."""
     QtFonts.init_fonts()
@@ -471,8 +523,9 @@ def build_static_shell_qss() -> str:
         muted_ink=MUTED_INK,
         primary_yellow=PRIMARY_YELLOW,
         on_primary_yellow=ON_PRIMARY_YELLOW,
-        body_family=QtFonts.body_family,
-        mono_family=QtFonts.mono_family,
+        body_family=QtFonts.qss_families(),
+        mono_family=QtFonts.qss_families("mono"),
+        global_font=_global_font(),
     )
 
 
@@ -491,7 +544,7 @@ def build_line_input_qss(mode: str | None = None) -> str:
         muted_ink=MUTED_INK,
         primary_yellow=PRIMARY_YELLOW,
         on_primary_yellow=ON_PRIMARY_YELLOW,
-        body_family=QtFonts.body_family,
+        body_family=QtFonts.qss_families(),
     )
 
 
@@ -505,9 +558,11 @@ def build_combo_input_qss(mode: str | None = None) -> str:
         border=BORDER_WIDTH,
         input_bg=ThemePalette.input_bg(),
         card_bg=CARD_BG,
+        secondary_bg=SECONDARY_BG,
+        muted_ink=MUTED_INK,
         ink=INK,
         primary_yellow=PRIMARY_YELLOW,
-        body_family=QtFonts.body_family,
+        body_family=QtFonts.qss_families(),
     )
 
 
@@ -531,6 +586,7 @@ def build_qss(mode: str | None = None) -> str:
         on_error_red=ON_ERROR_RED,
         error_bg=ERROR_BG,
         success_bg=SUCCESS_BG,
-        body_family=QtFonts.body_family,
-        mono_family=QtFonts.mono_family,
+        body_family=QtFonts.qss_families(),
+        mono_family=QtFonts.qss_families("mono"),
+        global_font=_global_font(),
     )

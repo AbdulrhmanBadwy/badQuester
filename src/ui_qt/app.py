@@ -1,4 +1,4 @@
-"""QtBadQuesterApp — PySide6 single-window Neo-Brutalist shell matching Tk app contract."""
+"""QtBadQuesterApp — PySide6 single-window Neo-Brutalist shell."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Callable
 
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QColor, QPainter, QPaintEvent, QResizeEvent
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
 
 from src.services import (
     AchievementService,
@@ -23,15 +23,17 @@ from src.ui_qt import screens
 from src.ui_qt.assets import load_icon
 from src.ui_qt.components import NeoModal, NeoToast, Sidebar, TopHeader
 from src.ui_qt.live_reload import DataFileWatcher
+from src.ui_qt.localization import configure_application
 from src.ui_qt.platform.windows import release_app_mutex
-from src.ui_qt.registry import SCREEN_NAMES, SCREEN_REGISTRY
 from src.ui_qt.router import ScreenRouter
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts, ThemeManager
 from src.ui_shared.actions import ActionOutcome, QuestActions
-from src.ui_shared.app_identity import APP_NAME
+from src.ui_shared.formatting import format_editorial_date
+from src.ui_shared import i18n
 from src.ui_shared.palette import ThemePalette
 from src.ui_shared.screen_cache import build_shell_cache_token
+from src.ui_shared.screens import SCREEN_NAMES, SCREEN_REGISTRY
 from src.ui_shared.sound import SoundManager, set_active_sound_manager
 
 
@@ -81,7 +83,7 @@ class QtBadQuesterApp(QMainWindow):
         self.theme_manager = ThemeManager.instance()
         self.theme_manager.apply(initial_theme, force=True)
 
-        self.setWindowTitle(APP_NAME)
+        self.setWindowTitle(i18n.core.SHELL["app_name"])
         self.resize(1280, 800)
         self.setMinimumSize(820, 600)
         app_icon = load_icon("icons", "badquester.ico")
@@ -91,6 +93,7 @@ class QtBadQuesterApp(QMainWindow):
         self._last_shell_token: tuple[object, ...] | None = None
         self._last_state_token: tuple[object, ...] | None = None
 
+        self._resume_form = False
         self._modal: NeoModal | None = None
         self._build_layout()
 
@@ -136,7 +139,7 @@ class QtBadQuesterApp(QMainWindow):
                 archive = self.quest_service.run_monthly_archive(today)
             except QuestServiceError as exc:
                 self._archive_retry_pending = True
-                self.show_toast(str(exc), kind="error", title="Couldn’t update monthly quests")
+                self.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.core.SHELL['monthly_error'])
             else:
                 self._archive_retry_pending = False
 
@@ -148,14 +151,13 @@ class QtBadQuesterApp(QMainWindow):
                 else:
                     self.refresh_current_screen()
             except QuestServiceError as exc:
-                self.show_toast(str(exc), kind="error", title="Couldn’t refresh your data")
+                self.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.core.SHELL['refresh_error'])
                 return False
         if archive and archive.count:
-            noun = "quest" if archive.count == 1 else "quests"
             self.show_toast(
-                f"{archive.count} {noun} archived · {len(archive.completed_ids)} completed, "
-                f"{len(archive.unfinished_ids)} unfinished. Daily quests unchanged.",
-                title=f"Monthly cleanup · {today:%B %Y}",
+                i18n.core.SHELL['archive_summary'].format(count=i18n.core.quest_count(archive.count),
+                    completed=i18n.core.number(len(archive.completed_ids)), unfinished=i18n.core.number(len(archive.unfinished_ids))),
+                title=i18n.core.SHELL['monthly_cleanup'].format(date=format_editorial_date(today)),
                 duration_ms=5000,
             )
 
@@ -288,6 +290,11 @@ class QtBadQuesterApp(QMainWindow):
 
         if self._current_shell_token() != self._last_shell_token:
             self.refresh_shell_status()
+        if screen_name == "quest_form" and self.current_screen_name == "settings" and not context:
+            if self._resume_form:
+                context["resume_draft"] = True
+        if screen_name == "settings" and self.current_screen_name != "settings":
+            self._resume_form = self.current_screen_name == "quest_form"
         self.sidebar.set_active_screen(screen_name)
         self.router.navigate(screen_name, **context)
 
@@ -341,6 +348,42 @@ class QtBadQuesterApp(QMainWindow):
         self._last_state_token = state_tok
         self._last_shell_token = build_shell_cache_token(state_tok)
 
+    def apply_language(self, language: str) -> None:
+        """Relocalize the shell and current page, leaving inactive pages lazy."""
+        if language == i18n.language:
+            return
+        updates_enabled = self.updatesEnabled()
+        self.setUpdatesEnabled(False)
+        try:
+            configure_application(QApplication.instance(), language)
+            self.theme_manager.apply(self.theme_manager.mode, force=True)
+            self.setWindowTitle(i18n.core.SHELL["app_name"])
+            # Keep the router, page state, watcher and timers attached to this window.
+            central = self.centralWidget()
+            sidebar = Sidebar(on_navigate=self.navigate, parent=central)
+            header = TopHeader(on_profile_click=lambda: self.navigate("settings"),
+                               parent=self.header.parentWidget())
+            for old, new in ((self.sidebar, sidebar), (self.header, header)):
+                old.parentWidget().layout().replaceWidget(old, new)
+                old.hide()
+                old.deleteLater()
+                new.show()
+            self.sidebar, self.header = sidebar, header
+            self.sidebar.set_active_screen(self.current_screen_name)
+            self.toast.retranslate()
+            if self._modal is not None:
+                self._modal.retranslate()
+            self.router.invalidate_all()
+            self.refresh_shell_status()
+            current = self.screens[self.current_screen_name]
+            scroll = current.scroll.verticalScrollBar()
+            position = scroll.value()
+            current.retranslate()
+            self.router.mark_clean(self.current_screen_name)
+            QTimer.singleShot(0, current, lambda: scroll.setValue(position))
+        finally:
+            self.setUpdatesEnabled(updates_enabled)
+
     def _on_external_data_changed(self) -> None:
         """Handle external edits to `data.json` (e.g., future local MCP server).
 
@@ -349,26 +392,31 @@ class QtBadQuesterApp(QMainWindow):
         self._last_shell_token = None
         self.router.invalidate_all()
         try:
-            self.refresh_shell_status()
+            language = self.quest_service.get_language()
+            changed = language != i18n.language
+            if changed:
+                self.apply_language(language)
+            else:
+                self.refresh_shell_status()
             player = self._dashboard.player
             if self.sound_manager.enabled != player.sound_enabled:
                 self.sound_manager.set_enabled(player.sound_enabled)
             if self.theme_manager.mode != player.theme_preference:
                 self.apply_theme_preference(player.theme_preference)
         except QuestServiceError as exc:
-            self.show_toast(str(exc), kind="error", title="Couldn’t reload your data")
+            self.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.core.SHELL['reload_error'])
             return
 
         if self.current_screen_name == "quest_form":
             self.show_toast(
-                "The save file changed elsewhere. Your unsaved edits are still here.",
-                kind="info", title="Data updated",
+                i18n.core.SHELL['external_change'],
+                kind="info", title=i18n.core.SHELL['data_updated'],
                 duration_ms=5500,
             )
             return
 
         current = self.router.screens.get(self.current_screen_name)
-        if current is not None:
+        if current is not None and not changed:
             current.refresh()
             self.router.mark_clean(self.current_screen_name)
 
@@ -378,16 +426,17 @@ class QtBadQuesterApp(QMainWindow):
 
     def confirm_action(
         self,
-        title: str,
-        message: str,
+        title: str | Callable[[], str],
+        message: str | Callable[[], str],
         *,
-        confirm_text: str = "CONFIRM",
+        confirm_text: str | Callable[[], str] | None = None,
         variant: str = "destructive",
-        eyebrow: str = "CONFIRMATION REQUIRED",
+        eyebrow: str | Callable[[], str] | None = None,
     ) -> bool:
         """Prompt user confirmation using in-window Neo-Brutalist modal (or test handler)."""
         if self.confirm_handler is not None:
-            return bool(self.confirm_handler(title, message))
+            return bool(self.confirm_handler(title() if callable(title) else title,
+                                             message() if callable(message) else message))
         return self.modal.exec_modal(
             title=title,
             message=message,
@@ -474,19 +523,19 @@ class QtBadQuesterApp(QMainWindow):
         try:
             awards = self.achievement_service.evaluate_and_unlock()
         except QuestServiceError as exc:
-            self.show_toast(str(exc), kind="error", title="Couldn’t update achievements")
+            self.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.core.SHELL['achievement_error'])
         try:
             if changed or awards:
                 self.refresh_current_screen()
             if awards and self._dashboard.player.notify_xp_milestone:
                 ids = tuple(award.achievement_id for award in awards)
                 if self.toast.isHidden() or self.toast.kind == "error":
-                    self.show_toast("", title="Achievements unlocked", kind="level_up", medals=ids)
+                    self.show_toast("", title=i18n.achievements.TEXT['unlocks'], kind="level_up", medals=ids)
                 else:
                     self.toast.show_medals(ids)
                 self.sound_manager.play("achievement_unlock")
         except QuestServiceError as exc:
-            self.show_toast(str(exc), kind="error", title="Couldn’t refresh your data")
+            self.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.core.SHELL['refresh_error'])
         self._briefing_timer.start(250 if self.toast.isHidden() else 8000)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802

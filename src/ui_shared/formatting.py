@@ -1,18 +1,20 @@
-"""Editorial formatting helpers (Google Stitch voice & content strategy)."""
+"""Localized display formatting; all stored dates, values and enum keys stay canonical."""
 
 from __future__ import annotations
 
 from datetime import date, datetime
 
+from src.ui_shared import i18n
+
 
 def format_xp(xp_value: int, signed: bool = False) -> str:
-    """Format XP with comma separators and XP suffix (e.g., '12,450 XP' or '+25 XP')."""
+    """Format experience with localized digits, grouping and optional positive sign."""
     prefix = "+" if signed and xp_value >= 0 else ""
-    return f"{prefix}{xp_value:,} XP"
+    return f"{prefix}{i18n.core.number(xp_value)} {i18n.core.SHELL['xp']}"
 
 
 def format_editorial_date(value: str | date | datetime | None = None) -> str:
-    """Format a date or ISO timestamp as uppercase editorial text (e.g., 'DEC 07, 2026')."""
+    """Display a date or ISO timestamp using localized month names."""
     if value is None:
         target = date.today()
     elif isinstance(value, datetime):
@@ -26,12 +28,12 @@ def format_editorial_date(value: str | date | datetime | None = None) -> str:
             else:
                 target = date.fromisoformat(value)
         except ValueError:
-            return str(value).upper()
-    return target.strftime("%b %d, %Y").upper()
+            return i18n.core.digits(value)
+    return f"{i18n.core.digits(target.day)} {i18n.core.MONTHS[target.month - 1]} {i18n.core.digits(target.year)}"
 
 
 def format_short_month_day(value: str | date | datetime) -> str:
-    """Format a date or ISO timestamp as short uppercase month/day (e.g., 'DEC 06')."""
+    """Display a date or ISO timestamp as localized day and month."""
     if isinstance(value, datetime):
         target = value.date()
     elif isinstance(value, date):
@@ -43,8 +45,8 @@ def format_short_month_day(value: str | date | datetime) -> str:
             else:
                 target = date.fromisoformat(value)
         except ValueError:
-            return str(value).upper()
-    return target.strftime("%b %d").upper()
+            return i18n.core.digits(value)
+    return f"{i18n.core.digits(target.day)} {i18n.core.MONTHS[target.month - 1]}"
 
 
 def format_deadline_caption(
@@ -58,46 +60,46 @@ def format_deadline_caption(
     try:
         due = date.fromisoformat(deadline)
     except ValueError:
-        return f"DUE {deadline.upper()}", "scheduled"
+        return f"{i18n.core.SHELL['due']} {i18n.core.digits(deadline)}", "scheduled"
 
-    short_due = due.strftime("%b %d").upper()
+    short_due = format_short_month_day(due)
     days_left = (due - ref).days
     if days_left < 0:
-        return f"OVERDUE · {short_due}", "overdue"
+        return f"{i18n.core.SHELL['overdue']} · {short_due}", "overdue"
     if days_left == 0:
-        return f"DUE TODAY · {short_due}", "due_soon"
+        return f"{i18n.core.SHELL['due_today']} · {short_due}", "due_soon"
     if days_left == 1:
-        return f"1D LEFT · {short_due}", "due_soon"
-    return f"DUE {short_due}", "scheduled"
+        return f"{i18n.core.SHELL['one_day_left']} · {short_due}", "due_soon"
+    return f"{i18n.core.SHELL['due']} {short_due}", "scheduled"
 
 
 def format_header_dateline(now: datetime | None = None) -> str:
-    """Format top header dateline (e.g., 'MON, DEC 07, 2026 · COMMAND CENTER')."""
+    """Format the shell dateline in the active language without OS-locale dependencies."""
     target = now if now is not None else datetime.now()
-    return f"{target.strftime('%a, %b %d, %Y').upper()} · COMMAND CENTER"
+    return f"{i18n.core.WEEKDAYS[target.weekday()]}{i18n.core.COMMA} {format_editorial_date(target)} · {i18n.core.SHELL['command_center']}"
 
 
 def greeting_for_time(player_name: str, now: datetime | None = None) -> str:
-    """Build Stitch tactical time-of-day greeting (e.g., 'GOOD AFTERNOON, PLAYER')."""
+    """Build a time-of-day greeting, preserving the player's exact name."""
     target = now if now is not None else datetime.now()
     hour = target.hour
     if hour < 12:
-        salutation = "GOOD MORNING"
+        salutation = i18n.core.SHELL['morning']
     elif hour < 18:
-        salutation = "GOOD AFTERNOON"
+        salutation = i18n.core.SHELL['afternoon']
     else:
-        salutation = "GOOD EVENING"
-    return f"{salutation}, {player_name.upper()}"
+        salutation = i18n.core.SHELL['evening']
+    return f"{salutation}{i18n.core.COMMA} {player_name}"
 
 
 def player_initials(player_name: str) -> str:
-    """Extract 1–2 uppercase initials for the top-right operator avatar chip."""
+    """Extract 1–2 initials without changing the player's letter case."""
     parts = [part for part in player_name.strip().split() if part]
     if not parts:
-        return "OP"
+        return i18n.core.SHELL['monogram']
     if len(parts) == 1:
-        return parts[0][:2].upper()
-    return (parts[0][0] + parts[-1][0]).upper()
+        return parts[0][:2]
+    return parts[0][0] + parts[-1][0]
 
 
 def difficulty_badge_variant(difficulty: str) -> str:

@@ -48,7 +48,8 @@ class TestQtNeoPrimitives(unittest.TestCase):
         card.setGeometry(0, 0, 200, 120)
         self.qapp.processEvents()
 
-        img = self.host.grab(card.geometry()).toImage()
+        # Probe logical coordinates: native RTL mirrors the physical shadow left.
+        img = self.host.grab(card.geometry()).toImage().mirrored(True, False)
         w, h = img.width(), img.height()
 
         # Sharp 0px top-left corner & 2px solid ink border
@@ -81,7 +82,7 @@ class TestQtNeoPrimitives(unittest.TestCase):
         self.qapp.processEvents()
 
         # Raised state: 2px shadow offset
-        raised_img = self.host.grab(btn.geometry()).toImage()
+        raised_img = self.host.grab(btn.geometry()).toImage().mirrored(True, False)
         w, h = raised_img.width(), raised_img.height()
         self.assertEqual(raised_img.pixelColor(0, 0).name().upper(), INK)
         self.assertEqual(raised_img.pixelColor(2, 2).name().upper(), PRIMARY_YELLOW)
@@ -92,7 +93,7 @@ class TestQtNeoPrimitives(unittest.TestCase):
         # Pressed state: translates (+2, +2) and drops shadow
         btn.setDown(True)
         self.qapp.processEvents()
-        pressed_img = self.host.grab(btn.geometry()).toImage()
+        pressed_img = self.host.grab(btn.geometry()).toImage().mirrored(True, False)
         self.assertEqual(pressed_img.pixelColor(0, 0).name().upper(), CREAM_BG)
         self.assertEqual(pressed_img.pixelColor(1, 1).name().upper(), CREAM_BG)
         self.assertEqual(pressed_img.pixelColor(2, 2).name().upper(), INK)

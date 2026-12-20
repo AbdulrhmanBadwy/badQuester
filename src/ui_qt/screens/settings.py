@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.services import QuestServiceError
-from src.ui_qt.assets import load_pixmap
+from src.ui_qt.assets import brand_emblem
 from src.ui_qt.components import (
     NeoBadge,
     NeoButton,
@@ -34,8 +34,9 @@ from src.ui_qt.components import (
 from src.ui_qt.painting import paint_neo_box
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts
-from src.ui_shared.app_identity import APP_NAME, APP_VERSION
+from src.ui_shared.app_identity import APP_VERSION
 from src.ui_shared.formatting import format_editorial_date, format_xp
+from src.ui_shared import i18n
 from src.ui_shared.layout import is_compact_detail_layout
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
@@ -137,20 +138,21 @@ class _ThemeOptionPanel(_BorderedPanel):
         swatch.setStyleSheet(f"background-color: {swatch_hex}; border: {BORDER_WIDTH}px solid {INK};")
         top.addWidget(swatch)
 
-        title = QLabel(title_txt, self)
+        title = QLabel(i18n.quests.text(title_txt), self)
         title.setFont(QtFonts.label_md())
-        top.addWidget(title)
+        title.setWordWrap(True)
+        top.addWidget(title, 1)
         top.addStretch(1)
 
         self._status_badge = NeoBadge(
-            "ACTIVE" if selected else "SELECT",
+            i18n.quests.text("theme_active" if selected else "theme_select"),
             self,
             variant="white" if selected else "neutral",
         )
         top.addWidget(self._status_badge)
         layout.addLayout(top)
 
-        desc = QLabel(desc_txt, self)
+        desc = QLabel(i18n.quests.text(desc_txt), self)
         desc.setFont(QtFonts.body_sm())
         desc.setWordWrap(True)
         layout.addWidget(desc)
@@ -158,7 +160,7 @@ class _ThemeOptionPanel(_BorderedPanel):
     def set_selected(self, selected: bool) -> None:
         self._bg = PRIMARY_YELLOW if selected else SECONDARY_BG
         self._status_badge.set_badge(
-            "ACTIVE" if selected else "SELECT",
+            i18n.quests.text("theme_active" if selected else "theme_select"),
             variant="white" if selected else "neutral",
         )
         self.update()
@@ -189,7 +191,7 @@ class SettingsScreen(BaseScreen):
     def __init__(self, app: QtBadQuesterApp, parent: QWidget | None = None) -> None:
         super().__init__(app, parent, padding=28)
         self._compact: bool = False
-        self._selected_preview_label: str = self.PREVIEW_SOUND_OPTIONS[0][0]
+        self._selected_preview_label: str = self.PREVIEW_SOUND_OPTIONS[0][1]
         self.export_path_provider: Callable[[], str | Path | None] | None = None
 
         self._profile_values: dict[str, str] = {}
@@ -197,6 +199,7 @@ class SettingsScreen(BaseScreen):
         self.handle_edit: NeoLineEdit | None = None
         self.role_title_edit: NeoLineEdit | None = None
         self.email_edit: NeoLineEdit | None = None
+        self.language_combo: NeoComboBox | None = None
         self.test_sound_combo: NeoComboBox | None = None
         self.test_sound_button: NeoButton | None = None
         self.sound_toggle: NeoToggle | None = None
@@ -255,13 +258,10 @@ class SettingsScreen(BaseScreen):
         # Page Header Banner
         layout.addWidget(
             NeoPageHeader(
-                eyebrow="SYSTEM CONFIGURATION",
-                title_prefix="OPERATOR",
-                accent_word="SETTINGS",
-                subtitle=(
-                    "Manage your operator dossier, canvas theme, notification alerts, "
-                    "and JSON workspace data."
-                ),
+                eyebrow=i18n.quests.text("SYSTEM CONFIGURATION"),
+                title_prefix=i18n.quests.text("settings_prefix"),
+                accent_word=i18n.quests.text("settings_accent"),
+                subtitle=i18n.quests.text("Manage your operator dossier, canvas theme, notification alerts, and JSON workspace data."),
                 parent=container,
             )
         )
@@ -276,9 +276,9 @@ class SettingsScreen(BaseScreen):
 
         prof_hdr = QHBoxLayout()
         prof_hdr.setContentsMargins(0, 0, 0, 0)
-        prof_hdr.addWidget(NeoEyebrow("01 · USER PROFILE", prof_card))
+        prof_hdr.addWidget(NeoEyebrow(i18n.quests.text("01 · USER PROFILE"), prof_card))
         prof_hdr.addStretch(1)
-        prof_hdr.addWidget(NeoBadge(f"LVL {lp.current_level}", prof_card, variant="yellow"))
+        prof_hdr.addWidget(NeoBadge(i18n.quests.template("level", lp.current_level), prof_card, variant="yellow"))
         prof_layout.addLayout(prof_hdr)
         prof_layout.addWidget(_InkRule(prof_card))
 
@@ -292,6 +292,8 @@ class SettingsScreen(BaseScreen):
         }
         for field, value in self._profile_values.items():
             setattr(self, f"{field}_edit", NeoLineEdit(draft.get(field, value), prof_card))
+        self.email_edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.email_edit.setAlignment(Qt.AlignmentFlag.AlignLeft)
 
         profile_fields = [
             ("DISPLAY NAME *", self.name_edit),
@@ -306,7 +308,8 @@ class SettingsScreen(BaseScreen):
             cell = QVBoxLayout()
             cell.setContentsMargins(0, 0, 0, 0)
             cell.setSpacing(6)
-            lbl = QLabel(label_text, prof_card)
+            lbl = QLabel(i18n.quests.text(label_text), prof_card)
+            edit.setAccessibleName(lbl.text())
             lbl.setFont(QtFonts.label_eyebrow())
             cell.addWidget(lbl)
             cell.addWidget(edit)
@@ -320,7 +323,7 @@ class SettingsScreen(BaseScreen):
         created_layout = QHBoxLayout(created_row)
         created_layout.setContentsMargins(0, 0, 0, 0)
         created_lbl = QLabel(
-            f"ACCOUNT CREATED: {format_editorial_date(player.created_at)}  ({player.created_at})",
+            i18n.quests.template("account_created", format_editorial_date(player.created_at), i18n.quests.ltr(player.created_at)),
             created_row,
         )
         created_lbl.setFont(QtFonts.mono_sm())
@@ -329,7 +332,7 @@ class SettingsScreen(BaseScreen):
         prof_layout.addWidget(created_row)
 
         reassure_lbl = QLabel(
-            "Updating profile identity does not alter quest history, XP, level, or streaks.",
+            i18n.quests.text("Updating profile identity does not alter quest history, XP, level, or streaks."),
             prof_card,
         )
         reassure_lbl.setFont(QtFonts.body_sm())
@@ -337,7 +340,7 @@ class SettingsScreen(BaseScreen):
         reassure_lbl.setWordWrap(True)
 
         save_btn = NeoButton(
-            "SAVE PROFILE ->",
+            i18n.quests.text("SAVE PROFILE ->"),
             prof_card,
             command=self._handle_save_profile,
             click_sound=None,
@@ -366,8 +369,29 @@ class SettingsScreen(BaseScreen):
         theme_layout.setContentsMargins(0, 0, 0, 0)
         theme_layout.setSpacing(14)
 
-        theme_layout.addWidget(NeoEyebrow("02 · THEME PREFERENCE", theme_card), 0, Qt.AlignmentFlag.AlignLeft)
+        theme_layout.addWidget(NeoEyebrow(i18n.quests.text("02 · THEME PREFERENCE"), theme_card), 0, Qt.AlignmentFlag.AlignLeading)
         theme_layout.addWidget(_InkRule(theme_card))
+
+        language_row = QHBoxLayout()
+        language_label = QLabel(i18n.core.SHELL["language"], theme_card)
+        language_label.setFont(QtFonts.label_md())
+        language_row.addWidget(language_label, 1)
+        if self.language_combo is None:
+            self.language_combo = NeoComboBox([], theme_card)
+            self.language_combo.addItem("English", "en")
+            self.language_combo.addItem("العربية", "ar")
+            self.language_combo.currentIndexChanged.connect(self._handle_language_change)
+        combo = self.language_combo
+        combo.setParent(theme_card)
+        combo.setFont(QtFonts.label_md())
+        combo.setAccessibleName(language_label.text())
+        combo.setMinimumWidth(160)
+        self._saved_language = self.app.quest_service.get_language()
+        with QSignalBlocker(combo):
+            combo.setCurrentIndex(combo.findData(self._saved_language))
+        combo.show()
+        language_row.addWidget(combo)
+        theme_layout.addLayout(language_row)
 
         t_grid = QGridLayout()
         t_grid.setContentsMargins(0, 0, 0, 0)
@@ -418,7 +442,7 @@ class SettingsScreen(BaseScreen):
         notif_layout.setSpacing(12)
 
         notif_layout.addWidget(
-            NeoEyebrow("03 · AUDIO & NOTIFICATION PREFERENCES", notif_card),
+            NeoEyebrow(i18n.quests.text("03 · AUDIO & NOTIFICATION PREFERENCES"), notif_card),
             0,
             Qt.AlignmentFlag.AlignLeft,
         )
@@ -428,11 +452,11 @@ class SettingsScreen(BaseScreen):
         snd_copy = QVBoxLayout()
         snd_copy.setContentsMargins(0, 0, 0, 0)
         snd_copy.setSpacing(2)
-        snd_title = QLabel("TACTILE SOUND EFFECTS", snd_row)
+        snd_title = QLabel(i18n.quests.text("TACTILE SOUND EFFECTS"), snd_row)
         snd_title.setFont(QtFonts.label_md())
+        snd_title.setWordWrap(True)
         snd_desc = QLabel(
-            "Play mechanical clicks, subtask latches, completion chimes, and fanfares "
-            "from customizable .wav files in assets/sounds/.",
+            i18n.quests.text("sound_files_hint"),
             snd_row,
         )
         snd_desc.setFont(QtFonts.body_sm())
@@ -446,18 +470,21 @@ class SettingsScreen(BaseScreen):
         snd_controls.setSpacing(8)
 
         self.test_sound_combo = NeoComboBox(
-            [label for label, _slot in self.PREVIEW_SOUND_OPTIONS],
+            [],
             snd_row,
         )
         self.test_sound_combo.setMinimumWidth(180)
-        current_idx = self.test_sound_combo.findText(self._selected_preview_label)
+        for sound_label, slot in self.PREVIEW_SOUND_OPTIONS:
+            self.test_sound_combo.addItem(i18n.quests.text(sound_label), slot)
+        self.test_sound_combo.setAccessibleName(i18n.quests.text("Sound preview"))
+        current_idx = self.test_sound_combo.findData(self._selected_preview_label)
         if current_idx >= 0:
             self.test_sound_combo.setCurrentIndex(current_idx)
-        self.test_sound_combo.currentTextChanged.connect(self._on_preview_combo_changed)
+        self.test_sound_combo.currentIndexChanged.connect(self._on_preview_combo_changed)
         snd_controls.addWidget(self.test_sound_combo)
 
         self.test_sound_button = NeoButton(
-            "TEST SOUND",
+            i18n.quests.text("TEST SOUND"),
             snd_row,
             command=self._handle_test_sound,
             click_sound=None,
@@ -472,6 +499,7 @@ class SettingsScreen(BaseScreen):
             value=player.sound_enabled,
             on_change=self._handle_sound_toggle,
         )
+        self.sound_toggle.setAccessibleName(snd_title.text())
         snd_controls.addWidget(self.sound_toggle)
 
         if compact:
@@ -517,9 +545,10 @@ class SettingsScreen(BaseScreen):
             copy_col = QVBoxLayout()
             copy_col.setContentsMargins(0, 0, 0, 0)
             copy_col.setSpacing(2)
-            nt = QLabel(title_txt, n_row)
+            nt = QLabel(i18n.quests.text(title_txt), n_row)
             nt.setFont(QtFonts.label_md())
-            nd = QLabel(desc_txt, n_row)
+            nt.setWordWrap(True)
+            nd = QLabel(i18n.quests.text(desc_txt), n_row)
             nd.setFont(QtFonts.body_sm())
             nd.setProperty("role", "muted")
             nd.setWordWrap(True)
@@ -533,6 +562,7 @@ class SettingsScreen(BaseScreen):
                 on_change=lambda val, k=field_key: self._handle_notification_toggle(k, val),
             )
             self.notification_toggles[field_key] = toggle
+            toggle.setAccessibleName(nt.text())
             nr_layout.addWidget(toggle, 0, Qt.AlignmentFlag.AlignVCenter)
             notif_layout.addWidget(n_row)
 
@@ -543,10 +573,10 @@ class SettingsScreen(BaseScreen):
         archive_layout = QVBoxLayout(archive_card)
         archive_layout.setContentsMargins(0, 0, 0, 0)
         archive_layout.setSpacing(12)
-        archive_layout.addWidget(NeoEyebrow("04 · Quest management", archive_card))
+        archive_layout.addWidget(NeoEyebrow(i18n.quests.text("04 · Quest management"), archive_card))
         archive_layout.addWidget(_InkRule(archive_card))
         archive_row = QHBoxLayout()
-        archive_title = QLabel("Auto-Archive Monthly Quests", archive_card)
+        archive_title = QLabel(i18n.quests.text("Auto-Archive Monthly Quests"), archive_card)
         archive_title.setFont(QtFonts.label_md())
         archive_title.setWordWrap(True)
         archive_row.addWidget(archive_title, 1)
@@ -557,17 +587,16 @@ class SettingsScreen(BaseScreen):
         archive_row.addWidget(self.monthly_archive_toggle)
         archive_layout.addLayout(archive_row)
         helper = QLabel(
-            "Each month, archive older normal quests. Daily quests and work scheduled "
-            "for this month or later stay active.",
+            i18n.quests.text("Each month, archive older normal quests. Daily quests and work scheduled for this month or later stay active."),
             archive_card,
         )
         helper.setFont(QtFonts.body_sm())
         helper.setProperty("role", "muted")
         helper.setWordWrap(True)
         archive_layout.addWidget(helper)
-        processed = (date.fromisoformat(monthly.last_month + "-01").strftime("%B %Y")
-                     if monthly.last_month else "Never")
-        status = QLabel(f"LAST PROCESSED   {processed.upper()}", archive_card)
+        processed = (format_editorial_date(monthly.last_month + "-01")
+                     if monthly.last_month else i18n.quests.text("Never"))
+        status = QLabel(i18n.quests.template("processed", processed), archive_card)
         status.setFont(QtFonts.mono_sm())
         archive_layout.addWidget(status)
         layout.addWidget(archive_card)
@@ -582,9 +611,9 @@ class SettingsScreen(BaseScreen):
 
         data_hdr = QHBoxLayout()
         data_hdr.setContentsMargins(0, 0, 0, 0)
-        data_hdr.addWidget(NeoEyebrow("05 · DATA MANAGEMENT", data_card, square_color=ERROR_RED))
+        data_hdr.addWidget(NeoEyebrow(i18n.quests.text("05 · DATA MANAGEMENT"), data_card, square_color=ERROR_RED))
         data_hdr.addStretch(1)
-        data_hdr.addWidget(NeoBadge("JSON SCHEMA v2", data_card, variant="neutral"))
+        data_hdr.addWidget(NeoBadge(i18n.quests.text("JSON SCHEMA v2"), data_card, variant="neutral"))
         data_layout.addLayout(data_hdr)
         data_layout.addWidget(_InkRule(data_card))
 
@@ -592,11 +621,10 @@ class SettingsScreen(BaseScreen):
         exp_copy = QVBoxLayout()
         exp_copy.setContentsMargins(0, 0, 0, 0)
         exp_copy.setSpacing(3)
-        exp_title = QLabel("EXPORT WORKSPACE DATA", export_box)
+        exp_title = QLabel(i18n.quests.text("EXPORT WORKSPACE DATA"), export_box)
         exp_title.setFont(QtFonts.label_md())
         exp_desc = QLabel(
-            "Download a validated JSON backup of all quests, subtasks, XP logs, "
-            "streaks, and achievement history.",
+            i18n.quests.text("Download a validated JSON backup of all quests, subtasks, XP logs, streaks, and achievement history."),
             export_box,
         )
         exp_desc.setFont(QtFonts.body_sm())
@@ -606,7 +634,7 @@ class SettingsScreen(BaseScreen):
         exp_copy.addWidget(exp_desc)
 
         export_btn = NeoButton(
-            "EXPORT DATA",
+            i18n.quests.text("EXPORT DATA"),
             export_box,
             command=self._handle_export_data,
             click_sound=None,
@@ -632,11 +660,10 @@ class SettingsScreen(BaseScreen):
         rst_copy = QVBoxLayout()
         rst_copy.setContentsMargins(0, 0, 0, 0)
         rst_copy.setSpacing(3)
-        rst_title = QLabel("RESET ALL PROGRESS", reset_box)
+        rst_title = QLabel(i18n.quests.text("RESET ALL PROGRESS"), reset_box)
         rst_title.setFont(QtFonts.label_md())
         rst_desc = QLabel(
-            f"Permanently erase {format_xp(lp.total_xp)}, your {st.current_streak}-day streak, "
-            "achievements, and all active/completed quests. Cannot be undone.",
+            i18n.quests.template("reset_summary", format_xp(lp.total_xp), st.current_streak),
             reset_box,
         )
         rst_desc.setFont(QtFonts.body_sm())
@@ -645,7 +672,7 @@ class SettingsScreen(BaseScreen):
         rst_copy.addWidget(rst_desc)
 
         reset_btn = NeoButton(
-            "RESET PROGRESS",
+            i18n.quests.text("RESET PROGRESS"),
             reset_box,
             command=self._handle_reset_progress,
             click_sound=None,
@@ -679,9 +706,9 @@ class SettingsScreen(BaseScreen):
 
         about_hdr = QHBoxLayout()
         about_hdr.setContentsMargins(0, 0, 0, 0)
-        about_hdr.addWidget(NeoEyebrow("06 · ABOUT APPLICATION", about_card))
+        about_hdr.addWidget(NeoEyebrow(i18n.quests.text("06 · ABOUT APPLICATION"), about_card))
         about_hdr.addStretch(1)
-        about_hdr.addWidget(NeoBadge(f"VERSION {APP_VERSION}", about_card, variant="yellow"))
+        about_hdr.addWidget(NeoBadge(i18n.quests.template("release", i18n.core.digits(APP_VERSION)), about_card, variant="yellow"))
         about_layout.addLayout(about_hdr)
         about_layout.addWidget(_InkRule(about_card))
 
@@ -689,28 +716,15 @@ class SettingsScreen(BaseScreen):
         about_row.setContentsMargins(0, 0, 0, 0)
         about_row.setSpacing(12)
 
-        logo_pix = load_pixmap(
-            "icons",
-            "badquester.png",
-            width=48,
-            height=48,
-            dpr=self.devicePixelRatioF(),
-        )
-        if not logo_pix.isNull():
-            logo_lbl = QLabel(about_card)
-            logo_lbl.setPixmap(logo_pix)
-            logo_lbl.setFixedSize(48, 48)
-            about_row.addWidget(logo_lbl, 0, Qt.AlignmentFlag.AlignTop)
+        about_row.addWidget(brand_emblem(about_card, 48), 0, Qt.AlignmentFlag.AlignTop)
 
         about_copy = QVBoxLayout()
         about_copy.setContentsMargins(0, 0, 0, 0)
         about_copy.setSpacing(4)
-        app_lbl = QLabel(APP_NAME, about_card)
+        app_lbl = QLabel(i18n.core.SHELL["app_name"], about_card)
         app_lbl.setFont(QtFonts.headline_sm())
         about_desc = QLabel(
-            "badQuester turns everyday tasks and long-term goals into structured quests "
-            "with split-XP subtasks, deadlines, milestone achievements, linear 100-XP leveling, "
-            "and local calendar streaks — built with Python, PySide6, and JSON persistence.",
+            i18n.quests.text("badQuester turns everyday tasks and long-term goals into structured quests with split-XP subtasks, deadlines, milestone achievements, linear 100-XP leveling, and local calendar streaks — built with Python, PySide6, and JSON persistence."),
             about_card,
         )
         about_desc.setFont(QtFonts.body_md())
@@ -722,7 +736,7 @@ class SettingsScreen(BaseScreen):
         about_layout.addLayout(about_row)
 
         meta_row = NeoFlowLayout(h_spacing=8, v_spacing=6)
-        for tag in ("PYTHON + PYSIDE6", "JSON STORAGE v2", "STITCH PARITY", f"RELEASE v{APP_VERSION}"):
+        for tag in (i18n.quests.text("PYTHON + PYSIDE6"), i18n.quests.text("JSON STORAGE v2"), i18n.quests.text("STITCH PARITY"), i18n.quests.template("release", i18n.core.digits(APP_VERSION))):
             meta_row.addWidget(NeoBadge(tag, about_card, variant="neutral"))
         about_layout.addLayout(meta_row)
 
@@ -737,8 +751,8 @@ class SettingsScreen(BaseScreen):
     # Action Handlers
     # ------------------------------------------------------------------
 
-    def _on_preview_combo_changed(self, text: str) -> None:
-        self._selected_preview_label = text
+    def _on_preview_combo_changed(self, _index: int) -> None:
+        self._selected_preview_label = self.test_sound_combo.currentData()
         play_ui_sound("click")
 
     def _handle_save_profile(self) -> None:
@@ -758,15 +772,30 @@ class SettingsScreen(BaseScreen):
             )
             self.app.refresh_shell_status()
             self.app.show_toast(
-                updated.name, title="Profile saved",
+                updated.name, title=i18n.quests.text("Profile saved"),
                 kind="success",
             )
             self.refresh(discard_draft=True)
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _handle_save_name(self) -> None:
         self._handle_save_profile()
+
+    def _handle_language_change(self, _index: int) -> None:
+        combo = self.language_combo
+        if combo is None:
+            return
+        try:
+            self.app.quest_service.set_language(combo.currentData())
+        except QuestServiceError as exc:
+            with QSignalBlocker(combo):
+                combo.setCurrentIndex(combo.findData(self._saved_language))
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
+            return
+        self._saved_language = combo.currentData()
+        self.app.apply_language(self._saved_language)
+        self.app.show_toast(i18n.core.SHELL["language_saved"], kind="info")
 
     def _handle_theme_change(self, mode: str) -> None:
         try:
@@ -774,9 +803,9 @@ class SettingsScreen(BaseScreen):
             play_ui_sound("click")
             self.app.apply_theme_preference(mode)
             label = "High-Contrast Paper" if mode == "paper" else "Archival Cream"
-            self.app.show_toast(label, title="Theme applied")
+            self.app.show_toast(i18n.quests.text(label), title=i18n.quests.text("Theme applied"))
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _handle_sound_toggle(self, value: bool) -> None:
         try:
@@ -784,36 +813,37 @@ class SettingsScreen(BaseScreen):
             self.app.sound_manager.set_enabled(value)
             if value:
                 self.app.sound_manager.play("subtask_complete")
-            state_txt = "On" if value else "Muted"
+            state_txt = i18n.quests.text("On" if value else "Muted")
             self.app.show_toast(
-                state_txt, title="Sound effects",
+                state_txt, title=i18n.quests.text("Sound effects"),
                 kind="success",
             )
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _selected_preview_sound(self) -> tuple[str, str]:
         chosen_label = (
-            self.test_sound_combo.currentText()
+            self.test_sound_combo.currentData()
             if self.test_sound_combo is not None
             else self._selected_preview_label
         )
         for label, slot_key in self.PREVIEW_SOUND_OPTIONS:
-            if label == chosen_label:
-                return label, slot_key
-        return self.PREVIEW_SOUND_OPTIONS[0]
+            if slot_key == chosen_label:
+                return i18n.quests.text(label), slot_key
+        label, slot_key = self.PREVIEW_SOUND_OPTIONS[0]
+        return i18n.quests.text(label), slot_key
 
     def _handle_test_sound(self) -> None:
         if not self.app.sound_manager.enabled:
             self.app.show_toast(
-                "Turn on sound effects to hear a preview.",
-                kind="info", title="Sound is muted",
+                i18n.quests.text("Turn on sound effects to hear a preview."),
+                kind="info", title=i18n.quests.text("Sound is muted"),
             )
             return
         slot_label, slot_key = self._selected_preview_sound()
         self.app.sound_manager.reset_priority_lock()
         self.app.sound_manager.play(slot_key)
-        self.app.show_toast(slot_label, title="Sound preview", kind="info")
+        self.app.show_toast(slot_label, title=i18n.quests.text("Sound preview"), kind="info")
 
     def _handle_monthly_archive_toggle(self, value: bool) -> None:
         try:
@@ -821,12 +851,12 @@ class SettingsScreen(BaseScreen):
         except QuestServiceError as exc:
             if self.monthly_archive_toggle is not None:
                 self.monthly_archive_toggle.set_value(not value)
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
             return
         self.app.refresh_shell_status()
         self.app.show_toast(
-            "Monthly archiving enabled." if value else "Monthly archiving disabled.",
-            title="Quest management",
+            i18n.quests.text("Monthly archiving enabled." if value else "Monthly archiving disabled."),
+            title=i18n.quests.text("Quest management"),
         )
 
     def _handle_notification_toggle(self, field_key: str, value: bool) -> None:
@@ -840,22 +870,22 @@ class SettingsScreen(BaseScreen):
                 "notify_xp_milestone": "XP and level alerts",
             }[field_key]
             self.app.show_toast(
-                f"{preference} · {'On' if value else 'Off'}", title="Notifications updated",
+                i18n.quests.template("notification", i18n.quests.text(preference), i18n.quests.text("On" if value else "Off")), title=i18n.quests.text("Notifications updated"),
                 kind="success",
             )
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error")
 
     def _handle_export_data(self) -> None:
         if self.export_path_provider is not None:
             chosen = self.export_path_provider()
         else:
-            default_name = f"badQuester_backup_{date.today().isoformat()}.json"
+            default_name = i18n.quests.template("backup_name", date.today().isoformat())
             chosen, _selected_filter = QFileDialog.getSaveFileName(
                 self.app,
-                "Export badQuester Data Backup",
+                i18n.quests.text("Export badQuester Data Backup"),
                 default_name,
-                "JSON Files (*.json);;All Files (*.*)",
+                i18n.quests.text("JSON Files (*.json);;All Files (*.*)"),
             )
 
         if not chosen:
@@ -864,11 +894,11 @@ class SettingsScreen(BaseScreen):
         try:
             dest = self.app.quest_service.export_data(chosen)
             self.app.show_toast(
-                dest.name, title="Data exported",
+                i18n.quests.ltr(dest.name), title=i18n.quests.text("Data exported"),
                 kind="success",
             )
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error", title="Export failed")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.quests.text("Export failed"))
 
     def _handle_reset_progress(self) -> None:
         summary = self.app.statistics_service.get_statistics_summary()
@@ -881,21 +911,17 @@ class SettingsScreen(BaseScreen):
             else 0
         )
 
-        warning = (
-            "WARNING: This action will permanently erase all badQuester progress!\n\n"
-            f"• {format_xp(lp.total_xp)} (Level {lp.current_level})\n"
-            f"• Current Streak: {st.current_streak} day(s) / Longest Streak: {st.longest_streak} day(s)\n"
-            f"• {active_total} active quest(s), {summary.total_completions} completion(s), "
-            f"and {ach_count} unlocked badge(s)\n\n"
-            "Export a backup first if you want to keep your records.\n"
-            "Are you sure you want to reset all progress?"
-        )
+        def warning() -> str:
+            return i18n.quests.template("reset_warning", format_xp(lp.total_xp), lp.current_level,
+                                        st.current_streak, st.longest_streak, active_total,
+                                        summary.total_completions, ach_count)
+
         confirmed = self.app.confirm_action(
-            "Reset all QUEST progress?",
+            lambda: i18n.quests.text("Reset all QUEST progress?"),
             warning,
-            confirm_text="CONFIRM RESET",
+            confirm_text=lambda: i18n.quests.text("CONFIRM RESET"),
             variant="destructive",
-            eyebrow="PERMANENT DATA WIPE",
+            eyebrow=lambda: i18n.quests.text("PERMANENT DATA WIPE"),
         )
         if not confirmed:
             return
@@ -904,12 +930,13 @@ class SettingsScreen(BaseScreen):
             self.app.quest_service.reset_progress(player_name="Player")
             self.app.sound_manager.set_enabled(True)
             play_ui_sound("delete")
+            self.app.apply_language(self.app.quest_service.get_language())
             self.app.apply_theme_preference("cream")
             self.app.refresh_shell_status()
             self.app.show_toast(
-                "Your data is back to its initial state.", title="Progress reset",
+                i18n.quests.text("Your data is back to its initial state."), title=i18n.quests.text("Progress reset"),
                 kind="success",
             )
             self.refresh(discard_draft=True)
         except QuestServiceError as exc:
-            self.app.show_toast(str(exc), kind="error", title="Reset failed")
+            self.app.show_toast(i18n.core.error_text(exc), kind="error", title=i18n.quests.text("Reset failed"))

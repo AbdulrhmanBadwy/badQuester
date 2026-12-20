@@ -6,7 +6,7 @@ from typing import Callable
 
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QPainter, QPaintEvent
-from PySide6.QtWidgets import QAbstractButton, QWidget
+from PySide6.QtWidgets import QAbstractButton, QStyle, QWidget
 
 from src.ui_qt.painting.neo import paint_neo_box
 from src.ui_shared.tokens import BORDER_WIDTH, CARD_BG, INK, PRIMARY_YELLOW, SECONDARY_BG
@@ -76,7 +76,7 @@ class NeoToggle(QAbstractButton):
             knob_bg = CARD_BG
         paint_neo_box(
             painter,
-            QRect(knob_x, knob_y, knob_size, knob_size),
+            QStyle.visualRect(self.layoutDirection(), inner, QRect(knob_x, knob_y, knob_size, knob_size)),
             knob_bg,
             shadow=0,
             border_width=BORDER_WIDTH,

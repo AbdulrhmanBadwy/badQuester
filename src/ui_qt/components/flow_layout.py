@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtWidgets import QLayout, QLayoutItem, QWidget
+from PySide6.QtWidgets import QLayout, QLayoutItem, QStyle, QWidget
 
 
 class NeoFlowLayout(QLayout):
@@ -97,7 +97,11 @@ class NeoFlowLayout(QLayout):
                 return
             for l_item, ix, isize in line_items:
                 iy = cur_y + (cur_lh - isize.height()) // 2
-                l_item.setGeometry(QRect(QPoint(ix, iy), isize))
+                geometry = QRect(QPoint(ix, iy), isize)
+                parent = self.parentWidget()
+                if parent is not None:
+                    geometry = QStyle.visualRect(parent.layoutDirection(), effective, geometry)
+                l_item.setGeometry(geometry)
 
         for item in self._items:
             if item.isEmpty():

@@ -1,4 +1,4 @@
-"""Sidebar — persistent left navigation shell driven by `ui_qt.registry.SIDEBAR_NAV_SPECS`."""
+"""Sidebar — persistent left navigation shell driven by `ui_shared.screens.SIDEBAR_NAV_SPECS`."""
 
 from __future__ import annotations
 
@@ -6,18 +6,19 @@ from typing import Callable
 
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent
-from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QLabel, QSizePolicy, QStyle, QVBoxLayout, QWidget
 
-from src.ui_qt.assets import load_pixmap
+from src.ui_qt.assets import brand_emblem
 from src.ui_qt.components.neo_card import NeoCard
 from src.ui_qt.components.progress import NeoProgressBar
 from src.ui_qt.painting.icons import draw_nav_icon
 from src.ui_qt.painting.neo import paint_neo_box
+from src.ui_qt.painting.text import draw_text
 from src.ui_qt.theme.fonts import QtFonts
-from src.ui_shared.app_identity import APP_NAME
 from src.ui_shared.formatting import format_xp
+from src.ui_shared import i18n
 from src.ui_shared.palette import ThemePalette
-from src.ui_qt.registry import SCREEN_TO_NAV_KEY, SIDEBAR_NAV_SPECS
+from src.ui_shared.screens import SCREEN_TO_NAV_KEY, SIDEBAR_NAV_SPECS
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
     BORDER_WIDTH,
@@ -49,7 +50,7 @@ class NavButton(QAbstractButton):
         self._hovered = False
 
         self.setCheckable(True)
-        self.setText(label.upper())
+        self.setText(label)
         self.setFont(QtFonts.label_md())
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedHeight(44)
@@ -109,14 +110,15 @@ class NavButton(QAbstractButton):
             fg = INK
 
         icon_rect = QRect(inner.x() + 12, inner.y() + (inner.height() - 18) // 2, 18, 18)
-        draw_nav_icon(painter, icon_rect, self._icon_kind, fg)
-
         text_rect = QRect(icon_rect.right() + 12, inner.y(), max(0, inner.right() - icon_rect.right() - 16), inner.height())
+        icon_rect = QStyle.visualRect(self.layoutDirection(), inner, icon_rect)
+        text_rect = QStyle.visualRect(self.layoutDirection(), inner, text_rect)
+        draw_nav_icon(painter, icon_rect, self._icon_kind, fg)
         painter.setFont(self.font())
         painter.setPen(QColor(fg))
-        painter.drawText(
+        draw_text(painter,
             text_rect,
-            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            Qt.AlignmentFlag.AlignVCenter | (Qt.AlignmentFlag.AlignRight if self.isRightToLeft() else Qt.AlignmentFlag.AlignLeft),
             self.text(),
         )
         painter.end()
@@ -132,26 +134,14 @@ class _BrandHeader(QWidget):
         layout.setContentsMargins(18, 18, 18, 18)
         layout.setSpacing(10)
 
-        logo_lbl = QLabel(self)
-        pix = load_pixmap("icons", "badquester.png", width=42, height=42, dpr=self.devicePixelRatioF())
-        if not pix.isNull():
-            logo_lbl.setPixmap(pix)
-        else:
-            logo_lbl.setText("BQ")
-            logo_lbl.setFont(QtFonts.mono_md())
-            logo_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            logo_lbl.setStyleSheet(
-                f"background-color: {PRIMARY_YELLOW}; color: {INK}; border: 2px solid {INK};"
-            )
-        logo_lbl.setFixedSize(42, 42)
-        layout.addWidget(logo_lbl)
+        layout.addWidget(brand_emblem(self, 42))
 
         text_col = QVBoxLayout()
         text_col.setContentsMargins(0, 0, 0, 0)
         text_col.setSpacing(1)
-        title = QLabel(APP_NAME, self)
+        title = QLabel(i18n.core.SHELL["app_name"], self)
         title.setFont(QtFonts.headline_sm())
-        sub = QLabel("COMMAND CENTER", self)
+        sub = QLabel(i18n.core.SHELL['command_center'], self)
         sub.setFont(QtFonts.mono_sm())
         sub.setProperty("role", "muted")
         text_col.addWidget(title)
@@ -192,7 +182,7 @@ class Sidebar(QWidget):
         self.setFixedWidth(SIDEBAR_WIDTH)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, BORDER_WIDTH, 0)
+        root.setContentsMargins(BORDER_WIDTH, 0, 0, 0)
         root.setSpacing(0)
 
         # 1. Brand header
@@ -205,7 +195,7 @@ class Sidebar(QWidget):
         divider.setStyleSheet(f"background-color: {INK};")
         root.addWidget(divider)
 
-        # 2. Navigation list generated from ui_qt.registry.SIDEBAR_NAV_SPECS
+        # 2. Navigation list generated from ui_shared.screens.SIDEBAR_NAV_SPECS
         nav_wrap = QWidget(self)
         nav_layout = QVBoxLayout(nav_wrap)
         nav_layout.setContentsMargins(14, 16, 14, 16)
@@ -241,9 +231,9 @@ class Sidebar(QWidget):
 
         top_row = QHBoxLayout()
         top_row.setContentsMargins(0, 0, 0, 0)
-        self.level_label = QLabel("OPERATOR LVL 1", status_card)
+        self.level_label = QLabel(i18n.core.SHELL['operator_level'].format(level=i18n.core.number(1)), status_card)
         self.level_label.setFont(QtFonts.label_eyebrow())
-        self.pct_label = QLabel("0%", status_card)
+        self.pct_label = QLabel(i18n.overview.template("percent", 0), status_card)
         self.pct_label.setFont(QtFonts.mono_sm())
         self.pct_label.setStyleSheet(
             f"background-color: {PRIMARY_YELLOW}; color: {ON_PRIMARY_YELLOW}; "
@@ -259,9 +249,9 @@ class Sidebar(QWidget):
 
         bottom_row = QHBoxLayout()
         bottom_row.setContentsMargins(0, 2, 0, 0)
-        self.xp_label = QLabel("0 XP", status_card)
+        self.xp_label = QLabel(format_xp(0), status_card)
         self.xp_label.setFont(QtFonts.mono_sm())
-        self.streak_label = QLabel("0D STREAK", status_card)
+        self.streak_label = QLabel(i18n.core.SHELL['streak'].format(days=i18n.core.number(0)), status_card)
         self.streak_label.setFont(QtFonts.mono_sm())
         bottom_row.addWidget(self.xp_label)
         bottom_row.addStretch(1)
@@ -286,11 +276,11 @@ class Sidebar(QWidget):
         current_streak: int,
     ) -> None:
         pct = int(round(progress_percentage))
-        self.level_label.setText(f"OPERATOR LVL {level}")
-        self.pct_label.setText(f"{pct}%")
+        self.level_label.setText(i18n.core.SHELL['operator_level'].format(level=i18n.core.number(level)))
+        self.pct_label.setText(i18n.overview.template("percent", pct))
         self.xp_bar.set_progress(progress_percentage)
         self.xp_label.setText(format_xp(total_xp))
-        self.streak_label.setText(f"{current_streak}D STREAK")
+        self.streak_label.setText(i18n.core.SHELL['streak'].format(days=i18n.core.number(current_streak)))
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
@@ -298,7 +288,7 @@ class Sidebar(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         painter.fillRect(self.rect(), QColor(CARD_BG))
         painter.fillRect(
-            QRect(self.width() - BORDER_WIDTH, 0, BORDER_WIDTH, self.height()),
+            QRect(0 if self.isRightToLeft() else self.width() - BORDER_WIDTH, 0, BORDER_WIDTH, self.height()),
             QColor(INK),
         )
         painter.end()

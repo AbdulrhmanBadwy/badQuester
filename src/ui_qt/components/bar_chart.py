@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPaintEvent
+from PySide6.QtWidgets import QSizePolicy, QStyle, QToolTip, QWidget
 
 from src.ui_qt.painting import paint_neo_box
+from src.ui_qt.painting.text import draw_text
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.charts import BarSpec
 from src.ui_shared.tokens import (
@@ -36,12 +37,31 @@ class NeoBarChart(QWidget):
 
         self.setFixedHeight(self._chart_height)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setMouseTracking(True)
+        self._update_description()
         self._rebuild_paint_resources()
+
+    def _update_description(self) -> None:
+        self.setAccessibleDescription(' · '.join(f'{bar.label}: {bar.value_text}' for bar in self._bars))
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        for bar, rect in zip(self._bars, self.last_bar_rects):
+            if rect.contains(event.position().toPoint()):
+                QToolTip.showText(event.globalPosition().toPoint(), f'{bar.label}: {bar.value_text}', self)
+                break
+        else:
+            QToolTip.hideText()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event: QEvent) -> None:  # noqa: N802
+        QToolTip.hideText()
+        super().leaveEvent(event)
 
     def _rebuild_paint_resources(self) -> None:
         self._mono_font = QtFonts.mono_sm()
         self._emphasis_font = QFont(self._mono_font)
-        self._emphasis_font.setWeight(QFont.Weight.ExtraBold)
+        # The verified Palestine face is Regular only: never synthesize bold.
+        self._emphasis_font.setWeight(QFont.Weight.Normal if QtFonts.language == "ar" else QFont.Weight.Bold)
         self._grid_qcolor = QColor(GRAPH_GRID_COLOR)
         self._ink_qcolor = QColor(INK)
 
@@ -56,6 +76,7 @@ class NeoBarChart(QWidget):
 
     def set_bars(self, bars: list[BarSpec]) -> None:
         self._bars = list(bars)
+        self._update_description()
         self.update()
 
     def sizeHint(self) -> QSize:  # noqa: N802
@@ -103,6 +124,7 @@ class NeoBarChart(QWidget):
 
         for idx, bar in enumerate(self._bars):
             x0 = start_x + idx * (bar_w + gap)
+            x0 = QStyle.visualRect(self.layoutDirection(), self.rect(), QRect(x0, 0, bar_w, 1)).x()
             if max_val > 0 and bar.value > 0:
                 bar_h = max(8, int(round((bar.value / max_val) * (max_bar_h * 0.92))))
             else:
@@ -115,7 +137,7 @@ class NeoBarChart(QWidget):
             painter.setFont(self._mono_font)
             painter.setPen(self._ink_qcolor)
             val_rect = QRect(x0 - 8, y0 - value_label_h - 4, bar_w + 16, value_label_h)
-            painter.drawText(
+            draw_text(painter,
                 val_rect,
                 Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom,
                 bar.value_text,
@@ -129,7 +151,7 @@ class NeoBarChart(QWidget):
             painter.setFont(self._emphasis_font if bar.emphasize_label else self._mono_font)
             painter.setPen(self._ink_qcolor)
             axis_rect = QRect(x0 - 8, baseline_y + 6, bar_w + 16, axis_label_h)
-            painter.drawText(
+            draw_text(painter,
                 axis_rect,
                 Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
                 bar.label,

@@ -32,6 +32,7 @@ from src.services.monthly_archive_service import (
     MonthlyArchiveSettings,
     plan_monthly_archive,
 )
+from src.models.language import LANGUAGES
 from src.storage.json_manager import AppData, JsonManager, StorageError
 
 _UNSET = object()
@@ -653,6 +654,17 @@ class QuestService:
                     f"Subtask {subtask_id!r} was not found on quest {quest_id!r}."
                 )
         raise QuestNotFoundError(f"Active normal quest {quest_id!r} was not found.")
+
+    def get_language(self) -> str:
+        return self._load_data().settings["language"]
+
+    def set_language(self, language: str) -> None:
+        if language not in LANGUAGES:
+            raise QuestValidationError("Unsupported language.")
+        data = self._load_data()
+        if data.settings["language"] != language:
+            data.settings["language"] = language
+            self._save_data(data)
 
     def get_monthly_archive_settings(self) -> MonthlyArchiveSettings:
         return MonthlyArchiveSettings.from_data(self._load_data())

@@ -1,4 +1,4 @@
-"""Unit tests for framework-agnostic `src/ui_shared` modules and `src/ui` shims."""
+"""Unit tests for framework-agnostic `src/ui_shared` modules."""
 
 from __future__ import annotations
 
@@ -18,9 +18,6 @@ from src.services import (
 )
 from src.storage import JsonManager
 from src.storage.json_manager import SCHEMA_VERSION
-import src.ui.sound as tk_sound
-import src.ui.theme as tk_theme
-from src.ui.screens import AchievementsScreen, DashboardScreen, StatisticsScreen
 from src.ui_shared import (
     APP_MUTEX_NAME,
     APP_NAME,
@@ -82,13 +79,19 @@ from src.ui_shared import (
     single_instance_key,
     statistics_layout_mode,
 )
-import src.ui_shared.sound as shared_sound
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
+def setUpModule() -> None:
+    from src.ui_shared import i18n
+    previous = i18n.language
+    i18n.set_language("ar")
+    unittest.addModuleCleanup(i18n.set_language, previous)
+
+
 class TestUISharedTokensAndDesignManifest(unittest.TestCase):
-    """Verify `src/ui_shared/tokens.py` & `typography.py` match `design-context/tokens.json`."""
+    """Keep non-typography manifest tokens and the revised Regular-only type contract."""
 
     def test_tokens_match_design_context_manifest(self) -> None:
         manifest_path = PROJECT_ROOT / "design-context" / "tokens.json"
@@ -123,22 +126,10 @@ class TestUISharedTokensAndDesignManifest(unittest.TestCase):
         self.assertEqual(CARD_SHADOW_OFFSET, 4)
         self.assertEqual(CONTROL_SHADOW_OFFSET, 2)
 
-        roles_by_id = {role.id: role for role in FONT_ROLES.values()}
-        family_expected = {
-            "headline": "Space Grotesk",
-            "body": "Plus Jakarta Sans",
-            "mono": "JetBrains Mono",
-        }
-        for entry in manifest["type"]:
-            role = roles_by_id[entry["id"]]
-            self.assertEqual(family_expected[role.family_group], entry["family"])
-            self.assertEqual(role.px_size, int(entry["size"].removesuffix("px")))
-            self.assertEqual(role.weight, int(entry["weight"]))
-            self.assertEqual(role.line_height_px, int(entry["lineHeight"].removesuffix("px")))
-            self.assertAlmostEqual(
-                role.letter_spacing_px,
-                float(entry["letterSpacing"].removesuffix("px")),
-            )
+        for role in FONT_ROLES.values():
+            self.assertEqual(role.weight, 400)
+            self.assertEqual(role.letter_spacing_px, 0.0)
+            self.assertGreater(role.line_height_px, role.px_size)
 
     def test_identity_and_schema_constants(self) -> None:
         self.assertEqual(APP_NAME, "badQuester")
@@ -184,80 +175,80 @@ class TestUISharedPaletteCacheTypographyAndFormatting(unittest.TestCase):
         self.assertNotEqual(screen_cream, screen_paper)
 
     def test_typography_resolution(self) -> None:
-        stitch = resolve_families(["Space Grotesk", "Plus Jakarta Sans", "JetBrains Mono", "Arial"])
-        self.assertEqual(stitch.headline, "Space Grotesk")
-        self.assertEqual(stitch.body, "Plus Jakarta Sans")
-        self.assertEqual(stitch.mono, "JetBrains Mono")
+        palestine = resolve_families(["Palestine ", "Arial"])
+        self.assertEqual(palestine.headline, "Palestine ")
+        self.assertEqual(palestine.body, "Palestine ")
+        self.assertEqual(palestine.mono, "Palestine ")
 
         fallback = resolve_families(["Arial", "Courier New"])
         self.assertEqual(fallback.headline, "Arial")
         self.assertEqual(fallback.body, "Arial")
-        self.assertEqual(fallback.mono, "Courier New")
+        self.assertEqual(fallback.mono, "Arial")
 
     def test_formatting_helpers_and_assets(self) -> None:
-        self.assertEqual(format_xp(12450), "12,450 XP")
-        self.assertEqual(format_xp(25, signed=True), "+25 XP")
-        self.assertEqual(format_editorial_date("2026-12-07"), "DEC 07, 2026")
-        self.assertEqual(format_short_month_day("2026-12-06T12:00:00"), "DEC 06")
+        self.assertEqual(format_xp(12450), "١٢٬٤٥٠ نقطة خبرة")
+        self.assertEqual(format_xp(25, signed=True), "+٢٥ نقطة خبرة")
+        self.assertEqual(format_editorial_date("2026-12-07"), "٧ ديسمبر ٢٠٢٦")
+        self.assertEqual(format_short_month_day("2026-12-06T12:00:00"), "٦ ديسمبر")
         self.assertEqual(
             format_deadline_caption("2026-12-06", today=date(2026, 12, 7)),
-            ("OVERDUE · DEC 06", "overdue"),
+            ("متأخرة · ٦ ديسمبر", "overdue"),
         )
         self.assertEqual(
             format_deadline_caption("2026-12-07", today=date(2026, 12, 7)),
-            ("DUE TODAY · DEC 07", "due_soon"),
+            ("موعدها اليوم · ٧ ديسمبر", "due_soon"),
         )
         self.assertEqual(
             format_deadline_caption("2026-12-08", today=date(2026, 12, 7)),
-            ("1D LEFT · DEC 08", "due_soon"),
+            ("باقٍ يوم واحد · ٨ ديسمبر", "due_soon"),
         )
         self.assertEqual(
             format_deadline_caption("2026-12-12", today=date(2026, 12, 7)),
-            ("DUE DEC 12", "scheduled"),
+            ("الموعد ١٢ ديسمبر", "scheduled"),
         )
         self.assertEqual(
             format_header_dateline(datetime(2026, 12, 7, 10, 0)),
-            "MON, DEC 07, 2026 · COMMAND CENTER",
+            "الاثنين، ٧ ديسمبر ٢٠٢٦ · مركز القيادة",
         )
         self.assertEqual(
             greeting_for_time("Alex", datetime(2026, 12, 7, 9, 0)),
-            "GOOD MORNING, ALEX",
+            "صباح الخير، Alex",
         )
         self.assertEqual(
             greeting_for_time("Alex", datetime(2026, 12, 7, 14, 0)),
-            "GOOD AFTERNOON, ALEX",
+            "طاب نهارك، Alex",
         )
         self.assertEqual(
             greeting_for_time("Alex", datetime(2026, 12, 7, 20, 0)),
-            "GOOD EVENING, ALEX",
+            "مساء الخير، Alex",
         )
         self.assertEqual(player_initials("Alex Mercer"), "AM")
-        self.assertEqual(player_initials("Badwy"), "BA")
-        self.assertEqual(player_initials("   "), "OP")
+        self.assertEqual(player_initials("Badwy"), "Ba")
+        self.assertEqual(player_initials("   "), "BQ")
         self.assertEqual(difficulty_badge_variant("Hard"), "error")
         self.assertEqual(difficulty_badge_variant("Medium"), "yellow")
         self.assertEqual(difficulty_badge_variant("Easy"), "neutral")
         self.assertTrue(resolve_asset_path("icons", "badquester.png").is_file())
 
 
-class TestUISharedLayoutScreensAndShims(unittest.TestCase):
-    """Verify responsive breakpoint parity with Tk screens, screen registry, and module aliases."""
+class TestUISharedLayoutAndScreens(unittest.TestCase):
+    """Verify responsive breakpoints, screen registry, and import isolation."""
 
-    def test_layout_breakpoints_match_tk_screens(self) -> None:
+    def test_layout_breakpoints(self) -> None:
         for width in range(300, 1600, 10):
             self.assertEqual(
                 achievements_columns(width),
-                AchievementsScreen._compute_cols(width),
+                3 if width >= 1040 else 2 if width >= 700 else 1,
                 f"achievements mismatch at width={width}",
             )
             self.assertEqual(
                 dashboard_layout_mode(width),
-                DashboardScreen._compute_layout_mode(width),
+                (3, 2, 2) if width >= 1240 else (3, 2, 1) if width >= 820 else (1, 1, 1),
                 f"dashboard mismatch at width={width}",
             )
             self.assertEqual(
                 statistics_layout_mode(width),
-                StatisticsScreen._compute_layout_mode(width),
+                (6, 2) if width >= 1020 else (3, 2) if width >= 760 else (2, 1),
                 f"statistics mismatch at width={width}",
             )
             self.assertEqual(quests_grid_columns(width, "list"), 1)
@@ -273,6 +264,7 @@ class TestUISharedLayoutScreensAndShims(unittest.TestCase):
             (
                 "dashboard",
                 "quests",
+                "timeline",
                 "quest_form",
                 "quest_details",
                 "statistics",
@@ -282,16 +274,10 @@ class TestUISharedLayoutScreensAndShims(unittest.TestCase):
         )
         self.assertEqual(
             tuple(spec.key for spec in SIDEBAR_NAV_SPECS),
-            ("dashboard", "quests", "statistics", "achievements", "settings"),
+            ("dashboard", "quests", "timeline", "statistics", "achievements", "settings"),
         )
         self.assertEqual(SCREEN_TO_NAV_KEY["quest_form"], "quests")
         self.assertEqual(SCREEN_TO_NAV_KEY["quest_details"], "quests")
-
-    def test_backward_compatible_shims_preserve_identity(self) -> None:
-        self.assertIs(tk_sound, shared_sound)
-        self.assertIs(tk_theme.ThemePalette, ThemePalette)
-        self.assertEqual(tk_theme.CREAM_BG, CREAM_BG)
-        self.assertIs(tk_theme.resolve_asset_path, resolve_asset_path)
 
     def test_ui_shared_imports_without_tkinter_or_pyside6(self) -> None:
         probe = (
@@ -303,7 +289,7 @@ class TestUISharedLayoutScreensAndShims(unittest.TestCase):
             "import src.ui_shared.screen_cache; "
             "import src.ui_shared.screens; "
             "import src.ui_shared.sound; "
-            "forbidden = ('tkinter', 'PySide6', 'shiboken6', 'src.ui', 'src.ui_qt'); "
+            "forbidden = ('tkinter', '_tkinter', 'PySide6', 'shiboken6', 'src.ui', 'src.ui_qt'); "
             "loaded = [m for m in sys.modules if any(m == f or m.startswith(f + '.') for f in forbidden)]; "
             "assert not loaded, f'Forbidden modules loaded: {loaded}'"
         )
@@ -352,7 +338,7 @@ class TestUISharedActionsAndCharts(unittest.TestCase):
         self.assertTrue(out2.ok)
         self.assertEqual(out2.sound, "level_up")
         self.assertEqual(out2.toast_kind, "level_up")
-        self.assertIn("Reached LEVEL 2!", out2.toast or "")
+        self.assertIn("وصلت إلى المستوى ٢!", out2.toast or "")
 
         # Missing quest produces clean error outcome with sound=None (handled by show_toast)
         err = self.actions.complete_normal("q_missing")
@@ -371,23 +357,23 @@ class TestUISharedActionsAndCharts(unittest.TestCase):
         self.assertTrue(s1.ok)
         self.assertEqual(s1.sound, "subtask_complete")
         self.assertIn("Step 1", s1.toast or "")
-        self.assertIn("checked off", s1.toast or "")
+        self.assertIn("اكتملت المهمة الفرعية", s1.toast or "")
 
         s1_undo = self.actions.toggle_subtask(q_sub.id, q_sub.subtasks[0].id)
         self.assertTrue(s1_undo.ok)
         self.assertEqual(s1_undo.sound, "click")
-        self.assertIn("marked pending", s1_undo.toast or "")
+        self.assertIn("أُعيد فتح المهمة الفرعية", s1_undo.toast or "")
 
         self.actions.toggle_subtask(q_sub.id, q_sub.subtasks[0].id)
         s2 = self.actions.toggle_subtask(q_sub.id, q_sub.subtasks[1].id)
         self.assertTrue(s2.ok)
-        self.assertIn("All subtasks complete", s2.toast or "")
+        self.assertIn("اكتملت جميع المهام الفرعية", s2.toast or "")
 
         # Daily completion (4th total completion)
         dq = self.quest_service.create_daily_quest("Daily Stretch", "Health", "Medium")
         d_out = self.actions.complete_daily(dq.id)
         self.assertTrue(d_out.ok)
-        self.assertIn("Daily quest 'Daily Stretch' completed for today!", d_out.toast or "")
+        self.assertIn("اكتملت المهمة اليومية: Daily Stretch", d_out.toast or "")
 
         # 5th total completion unlocks FIELD OPERATIVE -> achievement_unlock wins priority
         q5 = self.quest_service.create_quest("Fifth Mission", "Education", "Easy")
@@ -395,8 +381,8 @@ class TestUISharedActionsAndCharts(unittest.TestCase):
         self.assertTrue(out5.ok)
         self.assertEqual(out5.sound, "achievement_unlock")
         self.assertEqual(out5.toast_kind, "level_up")
-        self.assertIn("BADGE UNLOCKED", out5.toast or "")
-        self.assertIn("FIELD OPERATIVE", out5.toast or "")
+        self.assertIn("فُتحت شارة", out5.toast or "")
+        self.assertIn("عميل ميداني", out5.toast or "")
 
     def test_startup_briefing_and_chart_builders(self) -> None:
         self.assertIsNone(self.actions.startup_briefing())
@@ -412,7 +398,7 @@ class TestUISharedActionsAndCharts(unittest.TestCase):
         self.assertIsNotNone(briefing)
         assert briefing is not None
         self.assertEqual(briefing.toast_kind, "error")
-        self.assertIn("OVERDUE!", briefing.toast or "")
+        self.assertIn("متأخرة", briefing.toast or "")
 
         summary = self.statistics_service.get_statistics_summary()
         weekly_bars = build_weekly_activity_bars(summary)

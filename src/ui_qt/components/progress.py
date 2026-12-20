@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QRect, QSize
 from PySide6.QtGui import QColor, QPainter, QPaintEvent
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtWidgets import QSizePolicy, QStyle, QWidget
 
 from src.ui_qt.painting.neo import paint_neo_box
 from src.ui_shared.tokens import BORDER_WIDTH, INK, PRIMARY_YELLOW, SECONDARY_BG
@@ -58,11 +58,12 @@ class NeoProgressBar(QWidget):
             fill_w = int(round(inner.width() * (self._percentage / 100.0)))
             fill_w = max(1, min(inner.width(), fill_w))
             fill_rect = QRect(inner.x(), inner.y(), fill_w, inner.height())
-            painter.fillRect(fill_rect, self._fill_color)
+            painter.fillRect(QStyle.visualRect(self.layoutDirection(), inner, fill_rect), self._fill_color)
             if fill_w < inner.width():
                 div_w = min(BORDER_WIDTH, inner.width() - fill_w)
                 painter.fillRect(
-                    QRect(inner.x() + fill_w, inner.y(), div_w, inner.height()),
+                    QStyle.visualRect(self.layoutDirection(), inner,
+                                      QRect(inner.x() + fill_w, inner.y(), div_w, inner.height())),
                     QColor(INK),
                 )
         painter.end()

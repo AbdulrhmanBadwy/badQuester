@@ -6,6 +6,8 @@ from datetime import date, timedelta
 import unittest
 
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase
+from src.ui_shared.i18n import quests_ar as qa
+from src.ui_shared.i18n.overview_ar import template as overview_template
 
 if HAS_PYSIDE6:
     from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
@@ -24,8 +26,18 @@ if HAS_PYSIDE6:
 def _find_buttons(root: QWidget, text: str) -> list[NeoButton]:
     # processEvents alone leaves retired controls in the parent tree until the next loop.
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    target = text.upper()
-    return [b for b in root.findChildren(NeoButton) if b.text() == target]
+    buttons = root.findChildren(NeoButton)
+    if text == "X":
+        return [b for b in buttons if b.objectName().startswith("remove_subtask_")]
+    selector = {"SAVE QUEST ->": "save_quest", "SAVE CHANGES ->": "save_quest",
+                "+ ADD SUBTASK": "add_subtask"}.get(text)
+    if selector is None:
+        selector = "quest_action_" + text.lower().replace(" ->", "").replace(" ", "_")
+    stable = [b for b in buttons if b.objectName() == selector]
+    if stable:
+        return stable
+    target = qa.text(text).upper()
+    return [b for b in buttons if b.text() == target]
 
 
 def _mouse_click(widget: QWidget) -> None:
@@ -77,7 +89,7 @@ class TestQtWidgetInteractions(QtAppTestCase):
         self.app.refresh_current_screen()
         self.qapp.processEvents()
         dash: DashboardScreen = self.app.screens["dashboard"]  # type: ignore[assignment]
-        dash_btns = _find_buttons(dash, "COMPLETE +25")
+        dash_btns = _find_buttons(dash, overview_template('daily_complete', 25))
         self.assertEqual(len(dash_btns), 1)
         dash_btns[0].click()
         self.qapp.processEvents()
@@ -86,7 +98,7 @@ class TestQtWidgetInteractions(QtAppTestCase):
         self.assertNotEqual(self.app.toast.kind, "error")
         self.assertIn("Dash Habit", self.app.toast.text)
         # Button is replaced by DONE badge after refresh
-        self.assertEqual(_find_buttons(dash, "COMPLETE +25"), [])
+        self.assertEqual(_find_buttons(dash, overview_template('daily_complete', 25)), [])
 
         # 2. My Quests (ALL tab): click "COMPLETE" button on dq_all's QuestCard
         self.app.navigate("quests", tab="all")
@@ -278,7 +290,7 @@ class TestQtWidgetInteractions(QtAppTestCase):
         _find_buttons(dq_card, "OFF")[0].click()
         self.qapp.processEvents()
         self.assertFalse(self.quest_service.get_daily_quest(dq.id).is_active)
-        self.assertEqual(qs.tabs._buttons["daily"].text(), "DAILY (0)")
+        self.assertEqual(qs.tabs._buttons["daily"].text(), qa.template("daily_count", 0))
         for tab in ("daily", "all", "normal", "history"):
             qs.tabs.select(tab)
             self.assertNotIn(dq.title, [card.title_label.text() for card in qs.rendered_cards])
@@ -290,8 +302,8 @@ class TestQtWidgetInteractions(QtAppTestCase):
         self.qapp.processEvents()
         self.assertTrue(self.quest_service.get_daily_quest(dq.id).is_active)
         self.assertNotIn(dq.title, [card.title_label.text() for card in qs.rendered_cards])
-        self.assertEqual(qs.tabs._buttons["archived"].text(), "ARCHIVED (0)")
-        self.assertEqual(qs.tabs._buttons["daily"].text(), "DAILY (1)")
+        self.assertEqual(qs.tabs._buttons["archived"].text(), qa.template("archived_count", 0))
+        self.assertEqual(qs.tabs._buttons["daily"].text(), qa.template("daily_count", 1))
         for tab in ("all", "daily"):
             qs.tabs.select(tab)
             self.assertIn(dq.title, [card.title_label.text() for card in qs.rendered_cards])

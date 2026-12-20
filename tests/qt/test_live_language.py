@@ -1,0 +1,257 @@
+"""Live language switching, independent of the user's save or system theme."""
+
+from __future__ import annotations
+
+from datetime import date
+import gc
+import weakref
+
+from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase, pump_until
+
+if HAS_PYSIDE6:
+    from PySide6.QtCore import QEvent, QRect, Qt
+    from PySide6.QtGui import QColor, QImage, QPainter, QPalette
+    from PySide6.QtWidgets import QLabel, QPushButton, QWidget
+
+    from src.services import QuestService
+    from src.storage import JsonManager
+    from src.ui_qt.components.bar_chart import NeoBarChart
+    from src.ui_qt.components.flow_layout import NeoFlowLayout
+    from src.ui_qt.components.inputs import NeoComboBox, NeoLineEdit, NeoPlainTextEdit, _neo_standard_menu
+    from src.ui_qt.painting import paint_neo_box
+    from src.ui_qt.theme import QtFonts
+    from src.ui_shared import i18n
+    from src.ui_shared.charts import BarSpec
+    from src.ui_shared.tokens import BADGE_STYLES, BUTTON_VARIANTS, INK, PRIMARY_YELLOW
+
+
+def luminance(color: QColor) -> float:
+    channels = (color.redF(), color.greenF(), color.blueF())
+    linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels]
+    return sum(v * w for v, w in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+
+class TestLiveLanguage(QtAppTestCase):
+    language = "en"
+
+    def flush(self) -> None:
+        self.qapp.processEvents()
+        self.qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.qapp.processEvents()
+
+    def switch(self, code: str) -> None:
+        self.quest_service.set_language(code)
+        self.app._on_external_data_changed()
+        self.flush()
+        self.assertEqual(i18n.language, code)
+        self.assertEqual(self.app.isRightToLeft(), code == "ar")
+
+    def test_original_bq_artwork_is_identical_across_live_switches(self) -> None:
+        from PySide6.QtGui import QIcon, QPixmap
+        from src.ui_shared.assets import resolve_asset_path
+
+        png = QPixmap(str(resolve_asset_path("icons", "badquester.png")))
+        ico = QIcon(str(resolve_asset_path("icons", "badquester.ico")))
+        self.assertFalse(png.isNull())
+        self.assertFalse(ico.isNull())
+        self.app.show()
+        self.app.navigate("settings")
+        settings = self.app.screens["settings"]
+        for code, title in (("en", "badQuester"), ("ar", "المتخاذل"), ("en", "badQuester")):
+            combo = settings.language_combo
+            combo.setCurrentIndex(combo.findData(code))
+            self.flush()
+            self.assertEqual(self.app.windowTitle(), title)
+            self.assertEqual(self.app.windowIcon().pixmap(48).toImage(), ico.pixmap(48).toImage())
+            for parent in (self.app.sidebar, settings):
+                self.assertIn(title, [label.text() for label in parent.findChildren(QLabel)])
+                emblem = parent.findChild(QLabel, "brandEmblem")
+                self.assertIsNotNone(emblem)
+                self.assertEqual(emblem.accessibleName(), "BQ")
+                expected = png.scaled(emblem.pixmap().size(), Qt.AspectRatioMode.KeepAspectRatio,
+                                      Qt.TransformationMode.SmoothTransformation)
+                self.assertEqual(emblem.pixmap().toImage(), expected.toImage())
+
+    def test_settings_round_trips_release_old_widgets_and_preserve_both_drafts(self) -> None:
+        self.app.show()
+        self.app.navigate("quest_form")
+        form = self.app.screens["quest_form"]
+        form.title_edit.setText("مسودة API 42")
+        form.description_edit.setPlainText("unsaved")
+        form.add_subtask_row("Draft 1")
+        self.app.navigate("settings")
+        settings = self.app.screens["settings"]
+        settings.name_edit.setText("Draft Ali")
+        combo = settings.language_combo
+        router = self.app.router
+        self.flush()
+        retired = []
+        counts = []
+        for code in ("ar", "en") * 5:
+            retired.extend(map(weakref.ref, (self.app.sidebar, self.app.header, settings.name_edit)))
+            combo.setCurrentIndex(combo.findData(code))
+            self.flush()
+            self.assertIs(self.app.router, router)
+            self.assertEqual(self.app.current_screen_name, "settings")
+            self.assertEqual(self.app.windowTitle(), "المتخاذل" if code == "ar" else "badQuester")
+            self.assertEqual(self.app.sidebar.x() > 0, code == "ar")
+            self.assertEqual(QtFonts.language, code)
+            self.assertEqual(settings.name_edit.text(), "Draft Ali")
+            self.assertNotEqual(self.quest_service.get_player().name, "Draft Ali")
+            self.assertEqual(self.quest_service.get_language(), code)
+            self.assertEqual(self.app.toast.x() == 24, code == "ar")
+            counts.append(len(self.app.findChildren(QWidget)))
+        gc.collect()
+        self.assertFalse([obj for obj in retired if obj() is not None])
+        self.assertEqual(counts[2:4], counts[-2:])
+        self.app.navigate("quest_form")
+        self.assertEqual(form.title_edit.text(), "مسودة API 42")
+        self.assertEqual(form.description_edit.toPlainText(), "unsaved")
+        self.assertIn("Draft 1", [w.toPlainText() for w in form.subtask_inputs])
+
+    def test_filter_values_and_overlays_survive_external_language_changes(self) -> None:
+        self.app.show()
+        self.quest_service.create_quest("API 42", "Health", "Hard", deadline=date.today().isoformat())
+        self.app.navigate("quests")
+        quests = self.app.screens["quests"]
+        quests.category_combo.setCurrentIndex(quests.category_combo.findData("Health"))
+        quests.search_edit.setText("API")
+        self.switch("ar")
+        self.assertEqual(quests.category_combo.currentData(), "Health")
+        self.assertEqual(quests.category_combo.currentText(), i18n.core.label("Health"))
+        self.assertEqual(quests.search_edit.text(), "API")
+        self.app.navigate("timeline")
+        timeline = self.app.screens["timeline"]
+        timeline.schedule()
+        timeline.dialog.title.setText("Quick مسودة")
+        timeline.dialog.start.setText("2027-01-01")
+        timeline.dialog.difficulty.setCurrentIndex(timeline.dialog.difficulty.findData("Hard"))
+        self.switch("en")
+        self.assertEqual(timeline.dialog.title.text(), "Quick مسودة")
+        self.assertEqual(timeline.dialog.start.text(), "2027-01-01")
+        self.assertEqual(timeline.dialog.difficulty.currentData(), "Hard")
+        timeline.dialog.reject()
+        timeline.preview(timeline.entries[0])
+        self.switch("ar")
+        self.assertEqual(timeline.dialog.accessibleName(), i18n.timeline.text("preview"))
+        timeline.dialog.reject()
+        self.app.navigate("achievements")
+        page = self.app.screens["achievements"]
+        page.open_track(page.track_cards[0].track)
+        metric = page.dialog.track.metric
+        self.switch("en")
+        self.assertEqual(page.dialog.track.metric, metric)
+        self.assertEqual(page.track_cards[0].button.text(), i18n.achievements.TEXT["details"])
+        page.dialog.reject()
+        modal = self.app.modal
+        modal.show_modal(lambda: i18n.quests.template("delete_title", "API 42"), "API 42")
+        self.app.show_toast("Done", medals=("field_operative",))
+        self.switch("ar")
+        self.assertTrue(modal.is_open)
+        self.assertEqual(modal.title_label.text(), i18n.quests.template("delete_title", "API 42"))
+        self.assertEqual(modal.confirm_btn.text(), i18n.core.SHELL["confirm"])
+        self.assertIn(i18n.achievements.achievement_title("field_operative"), self.app.toast.text)
+        modal.cancel()
+
+    def test_single_heatmap_mirror_and_custom_painting(self) -> None:
+        self.app.show()
+        self.app.navigate("statistics")
+        screen = self.app.screens["statistics"]
+        chart = NeoBarChart([BarSpec("A", 1, "1", INK), BarSpec("B", 2, "2", INK)])
+        host = QWidget()
+        flow = NeoFlowLayout(host)
+        labels = [QLabel("A"), QLabel("B")]
+        for label in labels:
+            flow.addWidget(label)
+        host.resize(240, 80)
+        host.show()
+        chart.show()
+        self.addCleanup(host.close)
+        self.addCleanup(chart.close)
+        for code in ("en", "ar", "en"):
+            self.switch(code)
+            rtl = code == "ar"
+            days = sorted((b for b in screen.findChildren(QPushButton)
+                           if b.objectName().startswith("activity-") and b.isVisible()),
+                          key=lambda b: b.objectName())
+            self.assertEqual(len(days), 28)
+            self.assertEqual(len({b.objectName() for b in days}), 28)
+            for first, second in zip(days, days[1:]):
+                if first.y() == second.y():
+                    self.assertEqual(first.x() > second.x(), rtl)
+            self.assertEqual(labels[0].x() > labels[1].x(), rtl)
+            chart.grab()
+            self.assertEqual(chart.last_bar_rects[0].x() > chart.last_bar_rects[1].x(), rtl)
+            image = QImage(50, 30, QImage.Format.Format_ARGB32)
+            image.fill(Qt.GlobalColor.transparent)
+            with QPainter(image) as painter:
+                paint_neo_box(painter, QRect(0, 0, 50, 30), PRIMARY_YELLOW, shadow=4)
+            self.assertEqual(image.pixelColor(0 if rtl else 49, 29), QColor(INK))
+            self.assertEqual(image.pixelColor(49 if rtl else 0, 29).alpha(), 0)
+
+    def test_dark_palette_controls_and_selection_contrast(self) -> None:
+        def check(foreground: QColor, background: QColor) -> None:
+            low, high = sorted([luminance(foreground), luminance(background)])
+            self.assertGreaterEqual((high + 0.05) / (low + 0.05), 4.5,
+                                    (foreground.name(), background.name()))
+
+        for bg, fg in BADGE_STYLES.values():
+            check(QColor(fg), QColor(bg))
+        for bg, fg, hover, hover_fg in BUTTON_VARIANTS.values():
+            check(QColor(fg), QColor(bg))
+            check(QColor(hover_fg), QColor(hover))
+        role = QPalette.ColorRole
+        original = self.qapp.palette()
+        self.addCleanup(self.qapp.setPalette, original)
+        for code in ("en", "ar"):
+            self.switch(code)
+            for mode in ("cream", "paper"):
+                dark = QPalette(QColor("#161616"))
+                dark.setColor(role.Text, QColor("#ffffff"))
+                dark.setColor(role.PlaceholderText, QColor("#dddddd"))
+                self.qapp.setPalette(dark)
+                self.app.theme_manager.apply(mode, force=True)
+                field = NeoLineEdit(placeholder="test")
+                menu = _neo_standard_menu(field)
+                combo = NeoComboBox(["A", "B"])
+                memo = NeoPlainTextEdit(placeholder="test")
+                for widget in (field, menu, combo, combo.view(), memo):
+                    widget.ensurePolished()
+                    palette = widget.palette()
+                    for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
+                                  QPalette.ColorGroup.Disabled):
+                        for fg, bg in ((role.Text, role.Base), (role.ButtonText, role.Button),
+                                       (role.PlaceholderText, role.Base), (role.WindowText, role.Window),
+                                       (role.ToolTipText, role.ToolTipBase), (role.HighlightedText, role.Highlight)):
+                            check(palette.color(group, fg), palette.color(group, bg))
+                field.deleteLater()
+                combo.deleteLater()
+                memo.deleteLater()
+
+
+class TestWatchedLanguage(QtAppTestCase):
+    language = "en"
+    enable_file_watcher = True
+
+    def test_watcher_relocalizes_active_drafts_without_writing_back(self) -> None:
+        writer = QuestService(JsonManager(self.data_path))
+        self.app.show()
+        self.app.navigate("quest_form")
+        form = self.app.screens["quest_form"]
+        form.title_edit.setText("Draft 42")
+        form.add_subtask_row("subtask")
+        form.category_combo.setCurrentIndex(form.category_combo.findData("Health"))
+        writer.set_language("ar")
+        original = self.data_path.read_bytes()
+        self.assertTrue(pump_until(lambda: self.app.isRightToLeft()))
+        self.assertEqual(form.title_edit.text(), "Draft 42")
+        self.assertEqual(form.category_combo.currentData(), "Health")
+        self.assertIn("subtask", [w.toPlainText() for w in form.subtask_inputs])
+        self.assertEqual(self.data_path.read_bytes(), original)
+        self.app.navigate("settings")
+        settings = self.app.screens["settings"]
+        settings.handle_edit.setText("@draft")
+        writer.set_language("en")
+        self.assertTrue(pump_until(lambda: not self.app.isRightToLeft()))
+        self.assertEqual(settings.handle_edit.text(), "@draft")
+        self.assertEqual(settings.language_combo.currentData(), "en")

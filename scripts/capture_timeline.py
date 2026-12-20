@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from src.services import AchievementService, QuestService, StatisticsService, StreakService, XPService
 from src.storage import JsonManager
 from src.ui_qt.app import QtBadQuesterApp
+from src.ui_qt.localization import configure_arabic_application
 from src.ui_shared.formatting import format_header_dateline, greeting_for_time
 
 OUTPUT = ROOT / "build" / "timeline-verification"
@@ -122,6 +123,7 @@ def run(path: Path) -> None:
 
 if __name__ == "__main__":
     app = QApplication([])
+    configure_arabic_application(app)
     (OUTPUT / "review").mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as tmp, patch("src.ui_qt.screens.timeline.date", FixtureDate):
         run(Path(tmp) / "fixture.json")

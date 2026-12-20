@@ -6,14 +6,16 @@ import ast
 from pathlib import Path
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from src.models import DIFFICULTY_XP, QUEST_CATEGORIES
+from src.ui_shared.i18n import quests_ar as qa
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase, pump_until
 
 if HAS_PYSIDE6:
+    from PySide6.QtCore import QPoint
     from PySide6.QtGui import QFont, QFontDatabase
-    from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QLabel, QStyle, QVBoxLayout, QWidget
 
     from src.ui_qt.components import AutoGrowPlainTextEdit, NeoCard
     from src.ui_qt.screens import DashboardScreen, QuestFormScreen, QuestsScreen
@@ -50,7 +52,7 @@ class TestQtLayoutGeometry(QtAppTestCase):
             QTest.keyClick(toast.dismiss_label, Qt.Key.Key_Space)
             self.assertFalse(toast.isVisible())
 
-    def test_toast_stays_bottom_right_without_shifting_router(self) -> None:
+    def test_toast_stays_bottom_left_without_shifting_router(self) -> None:
         self.app.resize(1280, 800)
         self.app.show()
         self.qapp.processEvents()
@@ -61,13 +63,13 @@ class TestQtLayoutGeometry(QtAppTestCase):
         toast = self.app.toast
         central = self.app.centralWidget()
         self.assertIs(toast.parentWidget(), central)
-        self.assertEqual(toast.text, "DONE\nQuest done!")
+        self.assertEqual(toast.text, "تمّ\nQuest done!")
         for width, height in ((1280, 800), (820, 600)):
             self.app.resize(width, height)
             self.qapp.processEvents()
             self.assertTrue(toast.isVisible())
             self.assertTrue(central.rect().contains(toast.geometry()))
-            self.assertEqual(central.rect().right() - toast.geometry().right(), 24)
+            self.assertEqual(toast.geometry().left() - central.rect().left(), 24)
             self.assertEqual(central.rect().bottom() - toast.geometry().bottom(), 24)
 
         before = self.app.router.geometry()
@@ -124,10 +126,14 @@ class TestQtLayoutGeometry(QtAppTestCase):
             self.assertIs(settings.theme_cards["cream"], original_theme_cards["cream"])
             self.assertIs(settings.theme_cards["paper"], original_theme_cards["paper"])
             selected = settings.theme_cards[mode]
-            self.assertEqual(selected._status_badge.text, "ACTIVE")
+            self.assertEqual(selected._status_badge.text, qa.text("theme_active"))
 
-            page_image = self.app.router.currentWidget().grab().toImage()
-            self.assertEqual(page_image.pixelColor(2, 2).name().upper(), expected_color)
+            page = self.app.router.currentWidget()
+            probe = QStyle.visualPos(page.layoutDirection(), page.rect(), QPoint(2, 2))
+            viewport = page.scroll.viewport()
+            self.assertTrue(viewport.rect().contains(viewport.mapFrom(page, probe)))
+            page_image = page.grab().toImage()
+            self.assertEqual(page_image.pixelColor(probe).name().upper(), expected_color)
 
             for name in screen_names:
                 self.app.navigate(name)
@@ -169,51 +175,37 @@ class TestQtLayoutGeometry(QtAppTestCase):
     def test_bundled_font_fast_path_does_not_enumerate_system_families(self) -> None:
         from src.ui_qt.theme.fonts import QtFonts
 
-        original_state = (
-            QtFonts._initialized,
-            list(QtFonts._loaded_font_ids),
-            QtFonts.headline_family,
-            QtFonts.body_family,
-            QtFonts.mono_family,
-            dict(QtFonts._role_cache),
-        )
-        try:
-            QtFonts._initialized = False
-            QtFonts._loaded_font_ids = []
-            with (
-                patch(
-                    "src.ui_qt.theme.fonts.resolve_font_paths",
-                    return_value=(Path("headline.ttf"), Path("body.ttf"), Path("mono.ttf")),
-                ),
-                patch.object(QFontDatabase, "addApplicationFont", side_effect=(1, 2, 3)),
-                patch.object(
-                    QFontDatabase,
-                    "applicationFontFamilies",
-                    side_effect=(("Space Grotesk",), ("Plus Jakarta Sans",), ("JetBrains Mono",)),
-                ),
-                patch.object(
-                    QFontDatabase,
-                    "families",
-                    side_effect=AssertionError("system font enumeration must be skipped"),
-                ) as families,
-            ):
-                QtFonts.init_fonts()
+        for present in (True, False):
+            with self.subTest(palestine_asset=present):
+                class IsolatedFonts(QtFonts):
+                    _arabic = None
+                    _initialized = False
+                    _loaded_font_ids = []
+                    _role_cache = {}
 
-            self.assertEqual(QtFonts.headline_family, "Space Grotesk")
-            self.assertEqual(QtFonts.body_family, "Plus Jakarta Sans")
-            self.assertEqual(QtFonts.mono_family, "JetBrains Mono")
-            families.assert_not_called()
-        finally:
-            (
-                QtFonts._initialized,
-                QtFonts._loaded_font_ids,
-                QtFonts.headline_family,
-                QtFonts.body_family,
-                QtFonts.mono_family,
-                role_cache,
-            ) = original_state
-            QtFonts._role_cache.clear()
-            QtFonts._role_cache.update(role_cache)
+                asset = Mock()
+                asset.is_file.return_value = present
+                with (
+                    patch("src.ui_qt.theme.fonts.resolve_asset_path", return_value=asset) as resolver,
+                    patch("src.ui_qt.theme.fonts.os.environ", {}),
+                    patch.object(QFontDatabase, "addApplicationFont", return_value=42) as register,
+                    patch.object(QFontDatabase, "applicationFontFamilies", return_value=["Palestine "]),
+                    patch.object(QFontDatabase, "families", return_value=["Arial", "Noto Sans Arabic"]) as families,
+                ):
+                    IsolatedFonts.set_language("ar")
+                    expected = "Palestine " if present else "Noto Sans Arabic"
+                    self.assertEqual(IsolatedFonts.headline_family, expected)
+                    self.assertEqual(IsolatedFonts.body_family, expected)
+                    self.assertEqual(IsolatedFonts.mono_family, expected)
+                    resolver.assert_called_once_with("fonts", "Palestine-Regular.otf")
+                    if present:
+                        families.assert_not_called()
+                        register.assert_called_once_with(str(asset))
+                        self.assertEqual(IsolatedFonts._loaded_font_ids, [42])
+                    else:
+                        register.assert_not_called()
+                        families.assert_called_once_with()
+                        self.assertEqual(IsolatedFonts._loaded_font_ids, [])
 
     def test_badge_metrics_are_not_recomputed_while_scrolling_or_resizing(self) -> None:
         from src.ui_qt.components.quest_card import _BadgeStrip
@@ -555,7 +547,11 @@ class TestQtLayoutGeometry(QtAppTestCase):
                         if view == "Month":
                             self.assertEqual(screen.grid.overflow[screen.selected], 3)
                     if screen.chart:
-                        self.assertEqual(screen.chart.x_for(15), screen.chart.width() - 6)
+                        chart = screen.chart
+                        self.assertEqual(chart.x_for(0), chart.width() - chart.label_width - 4)
+                        self.assertEqual(chart.x_for(15), 2)
+                        for index in range(15):
+                            self.assertGreater(chart.x_for(index), chart.x_for(index + 1))
                         self.assertEqual(len(screen.chart.bars), 6)
                     for surface in (screen.grid, screen.chart):
                         if surface:

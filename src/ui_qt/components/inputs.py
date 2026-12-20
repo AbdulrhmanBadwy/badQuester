@@ -12,6 +12,7 @@ from PySide6.QtGui import (
     QPolygonF,
     QResizeEvent,
     QShowEvent,
+    QTextOption,
 )
 from PySide6.QtWidgets import (
     QComboBox,
@@ -20,6 +21,8 @@ from PySide6.QtWidgets import (
     QMenu,
     QPlainTextEdit,
     QSizePolicy,
+    QStyle,
+    QStyleOptionComboBox,
     QWidget,
 )
 
@@ -27,6 +30,7 @@ from src.ui_qt.theme.fonts import QtFonts
 from src.ui_qt.theme.manager import ThemeManager
 from src.ui_qt.theme.qss import build_combo_input_qss, build_line_input_qss
 from src.ui_shared.tokens import INK
+from src.ui_shared import i18n
 
 
 def _neo_standard_menu(widget: QLineEdit | QPlainTextEdit) -> QMenu:
@@ -39,21 +43,21 @@ def _neo_standard_menu(widget: QLineEdit | QPlainTextEdit) -> QMenu:
     )
     editable = not widget.isReadOnly()
 
-    cut_act = menu.addAction("CUT")
+    cut_act = menu.addAction(i18n.core.SHELL['cut'])
     cut_act.setEnabled(editable and has_sel)
     cut_act.triggered.connect(lambda _checked=False, w=widget: w.cut())
 
-    copy_act = menu.addAction("COPY")
+    copy_act = menu.addAction(i18n.core.SHELL['copy'])
     copy_act.setEnabled(has_sel)
     copy_act.triggered.connect(lambda _checked=False, w=widget: w.copy())
 
-    paste_act = menu.addAction("PASTE")
+    paste_act = menu.addAction(i18n.core.SHELL['paste'])
     paste_act.setEnabled(editable)
     paste_act.triggered.connect(lambda _checked=False, w=widget: w.paste())
 
     menu.addSeparator()
 
-    select_all_act = menu.addAction("SELECT ALL")
+    select_all_act = menu.addAction(i18n.core.SHELL['select_all'])
     text_len = (
         len(widget.text())
         if isinstance(widget, QLineEdit)
@@ -73,16 +77,16 @@ class _ThemedInput:
         manager.changed.connect(self._theme_changed)
 
     def _apply_input_style(self) -> None:
-        self._input_mode = ThemeManager.instance().mode
+        self._input_mode = ThemeManager.instance().mode, QtFonts.language
         build_style = build_combo_input_qss if isinstance(self, QComboBox) else build_line_input_qss
         self.setStyleSheet(build_style())
 
     def _theme_changed(self, mode: str) -> None:
-        if self.isVisible() and mode != self._input_mode:
+        if self.isVisible() and (mode, QtFonts.language) != self._input_mode:
             self._apply_input_style()
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
-        if self._input_mode != ThemeManager.instance().mode:
+        if self._input_mode != (ThemeManager.instance().mode, QtFonts.language):
             self._apply_input_style()
         super().showEvent(event)
 
@@ -100,6 +104,7 @@ class NeoLineEdit(_ThemedInput, QLineEdit):
         super().__init__(text, parent)
         self.setFont(QtFonts.body_md())
         self._init_theme()
+        self.setTextMargins(0, 2, 0, 2)
         if placeholder:
             self.setPlaceholderText(placeholder)
 
@@ -124,6 +129,15 @@ class NeoPlainTextEdit(_ThemedInput, QPlainTextEdit):
         super().__init__(text, parent)
         self.setFont(QtFonts.body_md())
         self._init_theme()
+        self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        option = self.document().defaultTextOption()
+        # QPlainTextDocumentLayout uses the document option, not block alignment.
+        # Physical right alignment must not force LTR email/ISO text into RTL.
+        edge = Qt.AlignmentFlag.AlignRight if self.isRightToLeft() else Qt.AlignmentFlag.AlignLeft
+        option.setAlignment(edge | Qt.AlignmentFlag.AlignAbsolute)
+        option.setTextDirection(Qt.LayoutDirection.LayoutDirectionAuto)
+        self.document().setDefaultTextOption(option)
+        self.document().setDocumentMargin(4.0)
         if placeholder:
             self.setPlaceholderText(placeholder)
 
@@ -164,28 +178,38 @@ class AutoGrowPlainTextEdit(NeoPlainTextEdit):
         )
         self._sync_height()
 
-    def _visual_line_count(self) -> int:
-        visual_lines = 0
-        block = self.document().firstBlock()
-        while block.isValid():
-            lay = block.layout()
-            visual_lines += lay.lineCount() if (lay is not None and lay.lineCount() > 0) else 1
-            block = block.next()
-        explicit_lines = self.toPlainText().count("\n") + 1
-        return max(self._min_lines, min(self._max_lines, max(visual_lines, explicit_lines)))
-
     def _sync_height(self) -> None:
-        if not hasattr(self, "_min_lines"):
+        if not hasattr(self, "_min_lines") or getattr(self, "_syncing_height", False):
             return
-        fm = self.fontMetrics()
-        line_h = max(fm.height(), fm.lineSpacing())
-        line_count = self._visual_line_count()
-        cm = self.contentsMargins()
-        chrome_v = max(self._MIN_QSS_CHROME_V, cm.top() + cm.bottom())
-        doc_margin_v = int(round(self.document().documentMargin() * 2.0))
-        target_h = line_count * line_h + doc_margin_v + chrome_v + 2
-        if self.height() != target_h:
-            self.setFixedHeight(target_h)
+        self._syncing_height = True
+        try:
+            from math import ceil
+
+            fm = self.fontMetrics()
+            line_h = max(fm.height(), fm.lineSpacing())
+            # Shaped/fallback glyphs can make QTextLines taller than QFontMetrics.
+            # Force layout at the current viewport width before measuring wraps.
+            content_h = 0.0
+            lines = 0
+            block = self.document().firstBlock()
+            while block.isValid() and lines < self._max_lines:
+                self.blockBoundingRect(block)
+                layout = block.layout()
+                for idx in range(layout.lineCount()):
+                    if lines >= self._max_lines:
+                        break
+                    content_h += layout.lineAt(idx).height()
+                    lines += 1
+                block = block.next()
+            content_h = max(content_h, self._min_lines * line_h)
+            cm = self.contentsMargins()
+            chrome_v = max(self._MIN_QSS_CHROME_V, cm.top() + cm.bottom())
+            doc_margin_v = self.document().documentMargin() * 2.0
+            target_h = ceil(content_h + doc_margin_v + chrome_v) + 2
+            if self.height() != target_h:
+                self.setFixedHeight(target_h)
+        finally:
+            self._syncing_height = False
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -237,8 +261,12 @@ class NeoComboBox(_ThemedInput, QComboBox):
         # Paint crisp geometric triangle inside the 26px yellow drop-down zone
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        cx = self.width() - 13.0
-        cy = self.height() / 2.0
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        arrow = self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
+                                           QStyle.SubControl.SC_ComboBoxArrow, self)
+        cx = float(arrow.center().x())
+        cy = float(arrow.center().y())
         tri = QPolygonF(
             [
                 QPointF(cx - 4.0, cy - 2.0),

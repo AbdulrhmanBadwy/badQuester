@@ -13,6 +13,7 @@ from src.ui_qt.components.achievement_cards import MedalStrip, TrackCard, TrackD
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.formatting import format_xp
+from src.ui_shared import i18n
 from src.ui_shared.layout import achievements_columns
 from src.ui_shared.tokens import CARD_BG, PRIMARY_YELLOW
 
@@ -90,6 +91,12 @@ class AchievementsScreen(BaseScreen):
                 count += 1
         self.empty.setVisible(count == 0)
 
+    def retranslate(self) -> None:
+        metric = self.dialog.track.metric if self.dialog else None
+        self.refresh()
+        if metric:
+            self.open_track(next(card.track for card in self.track_cards if card.track.metric == metric))
+
     def refresh(self) -> None:
         if self.dialog:
             self.dialog.reject()
@@ -100,10 +107,10 @@ class AchievementsScreen(BaseScreen):
         self._cols = achievements_columns(self.scroll.viewport_width())
         summary = self.app.achievement_service.get_achievement_summary()
         layout.addWidget(NeoPageHeader(
-            "MILESTONE ARCHIVE", "YOUR", "ACHIEVEMENTS",
+            i18n.achievements.TEXT['archive'], i18n.achievements.TEXT['your'], i18n.achievements.TEXT['achievements'],
             right_stats=[
-                ("UNLOCKED", f"{summary.unlocked_count} / {summary.total_count}", CARD_BG),
-                ("BONUS XP", format_xp(summary.bonus_xp_earned, signed=True), PRIMARY_YELLOW),
+                (i18n.achievements.TEXT['unlocked'], f"{i18n.core.number(summary.unlocked_count)} / {i18n.core.number(summary.total_count)}", CARD_BG),
+                (i18n.achievements.TEXT['bonus'], format_xp(summary.bonus_xp_earned, signed=True), PRIMARY_YELLOW),
             ],
         ))
         layout.addWidget(MedalStrip(summary))
@@ -112,16 +119,16 @@ class AchievementsScreen(BaseScreen):
         if closest:
             layout.addWidget(TrackCard(
                 closest, lambda: self.app.navigate("quests"), self._featured_progress,
-                parent=self.scroll.content, featured="NEXT MILESTONE", action="VIEW QUESTS",
+                parent=self.scroll.content, featured=i18n.achievements.TEXT['next_milestone'], action=i18n.achievements.TEXT['view_quests'],
             ))
         else:
-            layout.addWidget(caption("LEGENDARY · All tracks complete!", QtFonts.headline_md()))
+            layout.addWidget(caption(i18n.achievements.TEXT['complete'], QtFonts.headline_md()))
         self.tabs = NeoTabs(
-            [("all", "All"), ("progress", "In Progress"), ("completed", "Completed"), ("near", "Near Unlock")],
+            [(key, i18n.achievements.TEXT[key]) for key in ('all', 'progress', 'completed', 'near')],
             self.apply_filter, initial_key=self.filter, padx=8,
         )
-        layout.addWidget(self.tabs, 0, Qt.AlignmentFlag.AlignLeft)
-        self.empty = caption("No tracks match this filter yet.", QtFonts.body_md(), muted=True)
+        layout.addWidget(self.tabs, 0, Qt.AlignmentFlag.AlignRight)
+        self.empty = caption(i18n.achievements.TEXT['empty'], QtFonts.body_md(), muted=True)
         layout.addWidget(self.empty)
         self.grid = QGridLayout()
         self.grid.setSpacing(14)

@@ -7,6 +7,8 @@ from unittest.mock import patch
 from src.services import QuestService
 from src.storage import JsonManager
 from src.ui_shared.formatting import format_editorial_date
+from src.ui_shared.i18n import timeline_ar as ar
+from src.ui_shared.i18n.ar import digits, label
 from tests.qt.harness import HAS_PYSIDE6, QtAppTestCase
 
 if HAS_PYSIDE6:
@@ -43,9 +45,12 @@ class TestScheduleGestures(QtAppTestCase):
         self.qapp.processEvents()
 
     def drag(self, canvas: ScheduleCanvas, start: QPoint, end: QPoint,
-             expected: tuple[date | None, date | None]) -> None:
+             expected: tuple[date | None, date | None], *, grabbed: date | None = None) -> None:
         with patch.object(self.storage, "save", wraps=self.storage.save) as save:
             QTest.mousePress(canvas, LEFT, pos=start)
+            if grabbed is not None:
+                self.assertIsNotNone(canvas.gesture)
+                self.assertEqual(canvas.gesture.grabbed, grabbed)
             QTest.mouseMove(canvas, end)
             self.assertEqual(canvas.proposal, expected)
             self.assertTrue(canvas.feedback(expected[0] or expected[1], expected[1] or expected[0]))
@@ -59,13 +64,15 @@ class TestScheduleGestures(QtAppTestCase):
     def gantt(self, mode: str, delta: int, first: date, last: date) -> None:
         c = self.s.chart
         box, span = c.bars[0]
-        x = {"left": box.left() + 2, "right": box.right() - 2, "move": box.center().x()}[mode]
+        x = {"left": box.right() - 2, "right": box.left() + 2, "move": box.center().x()}[mode]
         start = QPoint(x, box.center().y())
         self.assertEqual(c.operation(start, box, span), mode)
         QTest.mouseMove(c, start)
         cursor = Qt.CursorShape.OpenHandCursor if mode == "move" else Qt.CursorShape.SizeHorCursor
         self.assertEqual(c.cursor().shape(), cursor)
-        self.drag(c, start, start + QPoint(c.x_for(delta) - c.x_for(0), 0), (first, last))
+        grabbed = c.day_at(start)
+        left, end = c.column_bounds((grabbed - c.first).days + delta)
+        self.drag(c, start, QPoint((left + end - 1) // 2, start.y()), (first, last))
 
     def test_month_crosses_year_and_week_continuation_moves_whole_span(self) -> None:
         self.seed()
@@ -77,7 +84,8 @@ class TestScheduleGestures(QtAppTestCase):
         start = QPoint(grid.cells[MON + 3 * DAY].center().x(), grid.bars[0][0].center().y())
         self.drag(grid, start, grid.cells[MON + 4 * DAY].center(),
                   (MON + 4 * DAY, MON + 5 * DAY))
-        self.assertEqual(self.app.toast.text, "QUEST MOVED\nPublish\nJAN 01 – JAN 02, 2027 · 2 days")
+        self.assertEqual(self.app.toast.text, f"{ar.text('moved')}\nPublish\n"
+                         f"{ar.date_text(MON + 4 * DAY, year=False)} – {ar.date_text(MON + 5 * DAY)} · {ar.duration(2)}")
         self.s.select("Week", MON)
         self.assertEqual(self.s.visible_range, (MON - 2 * DAY, MON + 4 * DAY))
         self.assertTrue(self.s.grid.lanes[0][1].continues_right)
@@ -98,7 +106,8 @@ class TestScheduleGestures(QtAppTestCase):
             canvas = self.s.chart if view == "Gantt" else self.s.grid
             start = canvas.bars[0][0].center()
             if view == "Gantt":
-                end = QPoint(canvas.x_for(4) + 1, start.y())
+                left, right = canvas.column_bounds(4)
+                end = QPoint((left + right - 1) // 2, start.y())
             else:
                 end = canvas.cells[MON + (i + 2) * DAY].center()
             self.drag(canvas, start, end, (MON + (i + 1) * DAY, MON + (i + 3) * DAY))
@@ -107,20 +116,21 @@ class TestScheduleGestures(QtAppTestCase):
         self.seed(selected=MON + 4 * DAY)
         grid = self.s.grid
         bar = grid.bars[0][0]
-        self.drag(grid, QPoint(bar.right() - 2, bar.center().y()),
+        self.drag(grid, QPoint(bar.left() + 2, bar.center().y()),
                   grid.cells[MON + 6 * DAY].center(), (MON, MON + 6 * DAY))
         self.assertEqual(self.app.toast.text,
-                         "DURATION UPDATED\nPublish\nDEC 28, 2026 – JAN 03, 2027 · 2 days → 7 days")
+                         f"{ar.text('duration_updated')}\nPublish\n"
+                         f"{ar.date_text(MON)} – {ar.date_text(MON + 6 * DAY)} · {ar.duration(2)} ← {ar.duration(7)}")
         grid = self.s.grid
         bar, span = grid.bars[0]
-        self.assertEqual(grid.operation(bar.topRight(), bar, span), "move")
-        self.drag(grid, QPoint(bar.left() + 2, bar.center().y()),
+        self.assertEqual(grid.operation(bar.topLeft(), bar, span), "move")
+        self.drag(grid, QPoint(bar.right() - 2, bar.center().y()),
                   grid.cells[MON + 7 * DAY].center(), (MON + 6 * DAY, MON + 6 * DAY))
         self.s.select("Week", MON + 6 * DAY)
         self.qapp.processEvents()
         grid = self.s.grid
         bar = grid.bars[0][0]
-        self.drag(grid, QPoint(bar.left() + 2, bar.center().y()),
+        self.drag(grid, QPoint(bar.right() - 2, bar.center().y()),
                   grid.cells[MON + 5 * DAY].center(), (MON + 5 * DAY, MON + 6 * DAY))
 
     def test_drag_paints_square_preview_without_rebuilding(self) -> None:
@@ -130,7 +140,7 @@ class TestScheduleGestures(QtAppTestCase):
             self.qapp.processEvents()
             grid = self.s.grid
             bar = grid.bars[0][0]
-            start = QPoint(bar.right() - 2, bar.center().y())
+            start = QPoint(bar.left() + 2, bar.center().y())
             target = grid.cells[MON + 6 * DAY].center()
             QTest.mouseMove(grid, bar.center())
             QTest.mouseMove(grid, start)
@@ -142,7 +152,7 @@ class TestScheduleGestures(QtAppTestCase):
                   patch.object(self.storage, "save") as save):
                 QTest.mouseMove(grid, target)
                 self.assertEqual(len(grid._preview_bars), 2)
-                self.assertEqual(grid._label, "2026-12-28  –  2027-01-03    /    7 DAYS")
+                self.assertEqual(grid._label, f"{ar.date_range(MON, MON + 6 * DAY)} / {ar.duration(7)}")
                 image = grid.grab().toImage()
                 scale = image.devicePixelRatio()
 
@@ -176,14 +186,15 @@ class TestScheduleGestures(QtAppTestCase):
         self.assertTrue(left.continues_right and right.continues_left)
         self.assertEqual((left.last, right.first), (friday, friday + DAY))
         self.assertGreater(box2.top(), box1.top())
-        self.assertLess(box2.left(), box1.left())
+        self.assertGreater(box2.left(), box1.left())
 
     def test_single_endpoint_moves_and_resize_introduces_start(self) -> None:
         self.seed("Week", None, MON)
         grid = self.s.grid
         self.drag(grid, grid.bars[0][0].center(), grid.cells[MON + 3 * DAY].center(),
                   (None, MON + 3 * DAY))
-        self.assertEqual(self.app.toast.text, "DEADLINE UPDATED\nPublish · Due DEC 31, 2026")
+        self.assertEqual(self.app.toast.text,
+                         f"{ar.text('due_updated')}\nPublish · {ar.text('due')} {ar.date_text(MON + 3 * DAY)}")
         self.s.select("Gantt")
         self.qapp.processEvents()
         self.gantt("left", -2, MON + DAY, MON + 3 * DAY)
@@ -262,10 +273,10 @@ class TestScheduleGestures(QtAppTestCase):
         self.s.act("Complete", self.s.entries[0])
         self.assertEqual(self.s.entries[0].completed, date.today())
         self.app.navigate("statistics")
-        self.assertEqual(self.app.screens["statistics"].kpi_values["TOTAL XP"], "25")
+        self.assertEqual(self.app.screens["statistics"].kpi_values["TOTAL XP"], digits(25))
         self.app.navigate("quests", tab="history")
         self.assertEqual(len(self.app.screens["quests"].rendered_cards), 1)
-        self.assertIn("25", self.app.sidebar.xp_label.text())
+        self.assertIn(digits(25), self.app.sidebar.xp_label.text())
         self.app.navigate("timeline")
         self.s.select("Gantt")
         self.qapp.processEvents()
@@ -314,10 +325,11 @@ class TestScheduleGestures(QtAppTestCase):
         day = today - ((today.weekday() - 5) % 7 + 7) * DAY
         self.seed("Month", day + 2 * DAY, day + 3 * DAY, day)
         grid = self.s.grid
-        self.drag(grid, grid.bars[0][0].center(), grid.cells[day].center(), (day, day + DAY))
+        start = QPoint(grid.cells[day + 2 * DAY].center().x(), grid.bars[0][0].center().y())
+        self.drag(grid, start, grid.cells[day].center(), (day, day + DAY), grabbed=day + 2 * DAY)
         self.app.navigate("dashboard")
         card = self.app.screens["dashboard"].active_quest_cards[0]
-        self.assertIn("OVERDUE", [badge.text for badge in card.findChildren(NeoBadge)])
+        self.assertIn(label("Overdue"), [badge.text for badge in card.findChildren(NeoBadge)])
         self.app.navigate("quest_details", quest_id=self.q.id, quest_type="Normal")
         details = self.app.screens["quest_details"]
         labels = [label.text() for label in details.findChildren(QLabel)]
@@ -326,3 +338,10 @@ class TestScheduleGestures(QtAppTestCase):
         details._delete_normal(self.q.id, self.q.title)
         self.app.navigate("timeline")
         self.assertFalse(self.s.entries)
+
+    def test_two_day_bar_second_day_grab_preserves_offset(self) -> None:
+        self.seed()
+        grid = self.s.grid
+        start = QPoint(grid.cells[MON + DAY].center().x(), grid.bars[0][0].center().y())
+        target = MON + 4 * DAY
+        self.drag(grid, start, grid.cells[target].center(), (target - DAY, target), grabbed=MON + DAY)

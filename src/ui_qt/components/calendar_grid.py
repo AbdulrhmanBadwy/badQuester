@@ -10,7 +10,9 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from src.services.timeline_service import DAY, Span, TimelineEntry, TimelineService
 from src.ui_qt.painting import paint_neo_box
+from src.ui_qt.painting.text import draw_text
 from src.ui_qt.theme import QtFonts
+from src.ui_shared import i18n
 from src.ui_shared.tokens import (
     CARD_BG, ERROR_RED, INK, MUTED_INK, PRIMARY_YELLOW, SECONDARY_BG,
     SECONDARY_BLUE, SUCCESS_BG,
@@ -18,12 +20,18 @@ from src.ui_shared.tokens import (
 
 COLORS = {"Active": SECONDARY_BLUE, "Overdue": ERROR_RED, "Completed": SUCCESS_BG}
 CENTER = Qt.AlignmentFlag.AlignCenter
-LEFT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+
+
+def cell_bounds(left: int, width: int, index: int, count: int, rtl: bool) -> tuple[int, int]:
+    """Half-open bounds shared by painting, dragging and hit testing."""
+    column = count - index - 1 if rtl else index
+    return left + width * column // count, left + width * (column + 1) // count
 
 
 def caption(p: QPainter, rect: QRect, text: str, color: str = INK, left: bool = False) -> None:
     p.setPen(QColor(color))
-    p.drawText(rect, LEFT if left else CENTER,
+    leading = Qt.AlignmentFlag.AlignRight if p.layoutDirection() == Qt.LayoutDirection.RightToLeft else Qt.AlignmentFlag.AlignLeft
+    draw_text(p, rect, (leading | Qt.AlignmentFlag.AlignVCenter) if left else CENTER,
                p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, rect.width()))
 
 
@@ -84,9 +92,12 @@ class ScheduleCanvas(QWidget):
         if span.entry.completed:
             return "preview"
         handle = min(8, rect.width() // 3)
-        if not span.continues_left and point.x() - rect.left() < handle:
+        start, end = point.x() - rect.left(), rect.right() - point.x()
+        if self.isRightToLeft():
+            start, end = end, start
+        if not span.continues_left and start < handle:
             return "left"
-        if not span.continues_right and rect.right() - point.x() < handle:
+        if not span.continues_right and end < handle:
             return "right"
         return "move"
 
@@ -133,6 +144,11 @@ class ScheduleCanvas(QWidget):
                 self.update(rect)
 
     def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.LayoutDirectionChange and hasattr(self, "bars"):
+            self.cancel_drag()
+            self._set_hover(None)
+            self.layout_bars()
+            self.update()
         if event.type() == QEvent.Type.Leave:
             self._set_hover(None)
             if not self.gesture:
@@ -200,10 +216,11 @@ class ScheduleCanvas(QWidget):
         if not self._preview_bars:
             return
         days = (last - first).days + 1
-        self._label = f"{first}  –  {last}    /    {days} DAY{'S' if days != 1 else ''}"
+        self._label = f"{i18n.timeline.date_range(first, last)} / {i18n.timeline.duration(days)}"
         width = min(self.width() - 8, self.fontMetrics().horizontalAdvance(self._label) + 22)
         anchor = min(self._preview_bars, key=lambda bar: abs(bar.center().y() - point.y()))
-        x = max(2, min(anchor.left(), self.width() - width - 6))
+        anchor_x = anchor.right() + 1 - width if self.isRightToLeft() else anchor.left()
+        x = max(4, min(anchor_x, self.width() - width - 4))
         y = anchor.top() - 28
         if y <= self.date_strip(anchor).bottom():
             y = anchor.bottom() + 3 if anchor.bottom() + 30 < self.height() - 6 else self.SECTION + 4
@@ -219,7 +236,7 @@ class ScheduleCanvas(QWidget):
         self._set_hover(item[0] if item and not item[1].entry.completed else None)
         if item:
             e = item[1].entry
-            self.setToolTip(f"{e.title}  •  {e.first} – {e.last}  •  {e.progress}%  •  {e.xp} XP")
+            self.setToolTip(f"{e.title} • {i18n.timeline.date_range(e.first, e.last)} • {i18n.timeline.progress(e.progress)} • {i18n.timeline.xp(e.xp)}")
             mode = self.operation(point, *item)
             self.setCursor({"move": Qt.CursorShape.OpenHandCursor,
                             "preview": Qt.CursorShape.PointingHandCursor}.get(mode, Qt.CursorShape.SizeHorCursor))
@@ -274,52 +291,63 @@ class ScheduleCanvas(QWidget):
                     p.setOpacity(1.0)
                 if rect == self._hover:
                     grip = QColor(PRIMARY_YELLOW)
+                    start, end = rect.left() + 3, rect.right() - 7
+                    if self.isRightToLeft():
+                        start, end = end, start
                     if not span.continues_left:
-                        p.fillRect(rect.left() + 3, rect.top() + 6, 3, rect.height() - 14, grip)
+                        p.fillRect(start, rect.top() + 6, 3, rect.height() - 14, grip)
                     if not span.continues_right:
-                        p.fillRect(rect.right() - 7, rect.top() + 6, 3, rect.height() - 14, grip)
+                        p.fillRect(end, rect.top() + 6, 3, rect.height() - 14, grip)
             if self.proposal:
                 self._paint_feedback(p)
 
     def section_header(self, p: QPainter, title: str, note: str, *, badge: bool = False) -> None:
         p.save()
-        paint_neo_box(p, QRect(16, 18, 12, 12), PRIMARY_YELLOW)
+        paint_neo_box(p, QRect(self.width() - 32 if self.isRightToLeft() else 20, 18, 12, 12), PRIMARY_YELLOW)
         p.setFont(QtFonts.mono_sm())
-        width = p.fontMetrics().horizontalAdvance(note) + 20
-        box = QRect(self.width() - width - 20, 11, width, 26)
+        width = min(self.width() // 2, p.fontMetrics().horizontalAdvance(note) + 20)
+        box = QRect(16 if self.isRightToLeft() else self.width() - 16 - width, 11, width, 26)
         if badge:
             paint_neo_box(p, box, PRIMARY_YELLOW)
         caption(p, box, note)
         p.setFont(QtFonts.label_eyebrow())
-        caption(p, QRect(36, 2, box.left() - 42, self.SECTION - 2), title, left=True)
+        x = box.right() + 8 if self.isRightToLeft() else 40
+        caption(p, QRect(x, 2, max(1, self.width() - width - 64), self.SECTION - 2), title, left=True)
         p.fillRect(2, self.SECTION, self.width() - 8, 2, QColor(INK))
         p.restore()
 
     def paint_grid(self, p: QPainter, dirty: QRect) -> None:
         raise NotImplementedError
 
+    def completion_bounds(self, day: date, span: Span, inner: QRect) -> tuple[int, int]:
+        raise NotImplementedError
+
     def paint_bar(self, p: QPainter, rect: QRect, span: Span) -> None:
         e = span.entry
         inner = paint_neo_box(p, rect, COLORS[e.status], shadow=2)
         if e.completed and span.first <= e.completed <= span.last:
-            days = (span.last - span.first).days + 1
-            column = (e.completed - span.first).days
-            x = inner.x() + inner.width() * column // days
-            p.fillRect(x, inner.bottom() - 2, inner.width() // days, 3, QColor(INK))
+            x, end = self.completion_bounds(e.completed, span, inner)
+            p.fillRect(x, inner.bottom() - 2, end - x, 3, QColor(INK))
         if span.marker:
-            draw_check(p, inner.left() + 9, inner.center().y(), INK)
-            inner.adjust(15, 0, 0, 0)
+            draw_check(p, inner.right() - 9 if self.isRightToLeft() else inner.left() + 9, inner.center().y(), INK)
+            if self.isRightToLeft():
+                inner.adjust(0, 0, -15, 0)
+            else:
+                inner.adjust(15, 0, 0, 0)
         text = e.title
-        reward = f"  +{e.xp} XP"
+        reward = f"  {i18n.timeline.xp(e.xp)}"
         if p.fontMetrics().horizontalAdvance(text + reward) < inner.width() - 12:
             text += reward
         fg = INK if e.completed else CARD_BG
-        if span.continues_left:
-            caption(p, QRect(inner.left(), inner.top(), 10, inner.height()), "<", fg)
-            inner.adjust(10, 0, 0, 0)
-        if span.continues_right:
+        left, right = span.continues_left, span.continues_right
+        if self.isRightToLeft():
+            left, right = right, left
+        if right:
             caption(p, QRect(inner.right() - 9, inner.top(), 10, inner.height()), ">", fg)
             inner.adjust(0, 0, -10, 0)
+        if left:
+            caption(p, QRect(inner.left(), inner.top(), 10, inner.height()), "<", fg)
+            inner.adjust(10, 0, 0, 0)
         caption(p, inner.adjusted(4, 0, -4, 0), text, fg, True)
 
 
@@ -358,12 +386,12 @@ class CalendarGrid(ScheduleCanvas):
 
     def layout_bars(self) -> None:
         self.bars.clear()
+        self.cells.clear()
         for i in range(7 * self.rows):
             row, col = divmod(i, 7)
-            x = (self.width() - 8) * col // 7
-            right = (self.width() - 8) * (col + 1) // 7
+            x, right = cell_bounds(6 if self.isRightToLeft() else 2, self.width() - 8, col, 7, self.isRightToLeft())
             self.cells[self.first + i * DAY] = QRect(
-                x + 2, self.HEADER + row * self.row_height, right - x, self.row_height,
+                x, self.HEADER + row * self.row_height, right - x, self.row_height,
             )
         for lane, span in self.lanes:
             box = self.cells[span.first].united(self.cells[span.last])
@@ -385,6 +413,10 @@ class CalendarGrid(ScheduleCanvas):
     def date_strip(self, bar: QRect) -> QRect:
         row = (bar.y() - self.HEADER) // self.row_height
         return QRect(bar.x(), self.HEADER + row * self.row_height + 26, bar.width(), 4)
+
+    def completion_bounds(self, day: date, span: Span, inner: QRect) -> tuple[int, int]:
+        cell = self.cells[day]
+        return max(cell.left(), inner.left()), min(cell.right() + 1, inner.right() + 1)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         super().mousePressEvent(event)
@@ -414,31 +446,32 @@ class CalendarGrid(ScheduleCanvas):
 
     def paint_grid(self, p: QPainter, dirty: QRect) -> None:
         if self.rows == 1:
-            title = f"WEEK OF {self.first:%d %b %Y}"
+            title = i18n.timeline.week_title(self.first)
         else:
-            title = f"{self.selected:%B %Y} OPERATIONS GRID"
-        self.section_header(p, title.upper(), f"TODAY  {self.today:%a %b %d}".upper(), badge=True)
+            title = i18n.timeline.month_title(self.selected)
+        self.section_header(p, title, i18n.timeline.today_title(self.today), badge=True)
         p.setFont(QtFonts.label_eyebrow())
+        leftmost = 6 if self.isRightToLeft() else 0
         for i, (day, box) in enumerate(self.cells.items()):
             if i == 7:
                 break
             header = QRect(box.x(), self.SECTION + 2, box.width(), self.HEADER - self.SECTION - 2)
             p.fillRect(header, QColor(INK))
-            p.fillRect(header.adjusted(0, 0, -2 if i < 6 else 0, -2), QColor(SECONDARY_BG))
-            caption(p, header, day.strftime("%a").upper())
+            p.fillRect(header.adjusted(0 if i == leftmost else 2, 0, 0, -2), QColor(SECONDARY_BG))
+            caption(p, header, i18n.timeline.WEEKDAYS[day.weekday()])
         p.setFont(QtFonts.mono_sm())
         for i, (day, box) in enumerate(self.cells.items()):
             if not box.intersects(dirty):
                 continue
             muted = self.rows > 1 and day.month != self.selected.month
             p.fillRect(box, QColor(INK))
-            inner = box.adjusted(0, 0, -2 if i % 7 < 6 else 0,
+            inner = box.adjusted(0 if i % 7 == leftmost else 2, 0, 0,
                                  -2 if box.bottom() < self.height() - 7 else 0)
             p.fillRect(inner, QColor(SECONDARY_BG if muted else CARD_BG))
             head = QRect(box.x() + 6, box.y() + 4, inner.width() - 12, 22)
-            label = day.strftime("%b %d" if muted or self.rows == 1 else "%d").upper()
+            label = i18n.timeline.date_text(day, year=False) if muted or self.rows == 1 else i18n.core.digits(day.day)
             if day == self.today:
-                label = f"{day.day:02} TODAY"
+                label = f"{i18n.core.digits(day.day)} {i18n.timeline.text('today')}"
                 paint_neo_box(p, head, PRIMARY_YELLOW)
             elif day == self.selected:
                 paint_neo_box(p, head, INK)
@@ -446,5 +479,5 @@ class CalendarGrid(ScheduleCanvas):
             caption(p, head, label, fg, day not in (self.selected, self.today))
             if day in self.overflow:
                 caption(p, QRect(box.x(), box.bottom() - 23, box.width(), 20),
-                        f"+{self.overflow[day]} MORE", SECONDARY_BLUE)
+                        i18n.timeline.more(self.overflow[day]), SECONDARY_BLUE)
         p.setFont(self.font())

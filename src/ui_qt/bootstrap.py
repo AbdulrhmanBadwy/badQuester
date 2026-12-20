@@ -19,15 +19,15 @@ from src.services import (
 )
 from src.ui_qt.app import QtBadQuesterApp
 from src.ui_qt.assets import load_icon
+from src.ui_qt.localization import configure_application
 from src.ui_qt.platform.windows import release_app_mutex, set_app_user_model_id
 from src.ui_qt.single_instance import SingleInstanceGuard
-from src.ui_qt.theme import QtFonts
-from src.ui_shared.app_identity import APP_NAME, APP_USER_MODEL_ID
+from src.ui_shared.app_identity import APP_USER_MODEL_ID
 
 
 def run_qt(
     *,
-    load_storage_error: Callable[[], str | None],
+    load_startup: Callable[[], tuple[str, str | None]],
     error_title: str,
     quest_service: QuestService,
     xp_service: XPService,
@@ -54,8 +54,6 @@ def run_qt(
     else:
         qt_app = existing_app  # type: ignore[assignment]
 
-    qt_app.setApplicationName(APP_NAME)
-
     # 3. Single-instance QLocalServer focus handoff + Win32 AppMutex
     guard: SingleInstanceGuard | None = None
     if single_instance and not smoke:
@@ -65,13 +63,13 @@ def run_qt(
         guard.listen()
 
     # Secondary launches only hand off focus and never need UI assets.
-    QtFonts.init_fonts()
     app_icon = load_icon("icons", "badquester.ico")
     if not app_icon.isNull():
         qt_app.setWindowIcon(app_icon)
 
     # 4. Validate and load data.json safely (never overwrites corrupted data)
-    error_body = load_storage_error()
+    language, error_body = load_startup()
+    configure_application(qt_app, language)
     if error_body is not None:
         if error_callback is not None:
             error_callback(error_title, error_body)
@@ -81,6 +79,15 @@ def run_qt(
             guard.close()
         release_app_mutex()
         return 1
+
+    if smoke and getattr(sys, "frozen", False):
+        if language == "ar":
+            translator = getattr(qt_app, "_arabic_translator", None)
+            if (translator is None or translator.isEmpty()
+                    or qt_app.layoutDirection() != Qt.LayoutDirection.RightToLeft):
+                return 1
+        elif qt_app.layoutDirection() != Qt.LayoutDirection.LeftToRight:
+            return 1
 
     # 5. Construct and show single-window Neo-Brutalist shell
     window = QtBadQuesterApp(

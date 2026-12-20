@@ -47,9 +47,9 @@ class NeoCard(QFrame):
         bw = self._border_width
         off = self._shadow_offset
         self.setContentsMargins(
-            bw + self._pad_x,
+            bw + self._pad_x + (off if self.isRightToLeft() else 0),
             bw + self._pad_y,
-            bw + self._pad_x + off,
+            bw + self._pad_x + (0 if self.isRightToLeft() else off),
             bw + self._pad_y + off,
         )
 
@@ -77,7 +77,7 @@ class NeoCard(QFrame):
 
     def event(self, ev: QEvent) -> bool:
         handled = super().event(ev)
-        if ev.type() in (QEvent.Type.Polish, QEvent.Type.StyleChange):
+        if ev.type() in (QEvent.Type.Polish, QEvent.Type.StyleChange, QEvent.Type.LayoutDirectionChange):
             self._sync_margins()
         return handled
 

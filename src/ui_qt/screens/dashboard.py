@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QSizePolicy,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -29,6 +30,7 @@ from src.ui_qt.components import (
 from src.ui_qt.components.achievement_cards import MedalIcon, TrackCard
 from src.ui_qt.components.quest_card import ClickableTitle, QuestTitle
 from src.ui_qt.painting import paint_neo_box
+from src.ui_qt.painting.text import draw_text
 from src.ui_qt.screens.base import BaseScreen
 from src.ui_qt.theme import QtFonts
 from src.ui_shared.formatting import (
@@ -37,6 +39,7 @@ from src.ui_shared.formatting import (
     format_xp,
 )
 from src.ui_shared.layout import dashboard_layout_mode
+from src.ui_shared import i18n
 from src.ui_shared.sound import play_ui_sound
 from src.ui_shared.tokens import (
     BORDER_WIDTH,
@@ -160,23 +163,43 @@ class _SevenDayStrip(QWidget):
         self.setFont(QtFonts.mono_sm())
         self.setFixedHeight(28)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setMouseTracking(True)
 
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(200, 28)
+
+    def _cell_rect(self, index: int) -> QRect:
+        gap = 4
+        width = max(1, (self.width() - gap * (len(self._days) - 1)) // len(self._days))
+        x = index * (width + gap)
+        width = self.width() - x if index == len(self._days) - 1 else width
+        if self.isRightToLeft():
+            x = self.width() - x - width
+        return QRect(x, 0, width, self.height())
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        for index, (name, done, _) in enumerate(self._days):
+            if self._cell_rect(index).contains(event.position().toPoint()):
+                status = i18n.overview.text('COMPLETED') if done else i18n.overview.text('No log')
+                QToolTip.showText(event.globalPosition().toPoint(), f'{name}: {status}', self)
+                break
+        else:
+            QToolTip.hideText()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event: QEvent) -> None:  # noqa: N802
+        QToolTip.hideText()
+        super().leaveEvent(event)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         del event
         count = len(self._days)
         if count <= 0:
             return
-        gap = 4
-        cell_w = max(16, (self.width() - gap * (count - 1)) // count)
         painter = QPainter(self)
         painter.setFont(self.font())
 
         for idx, (letter, done, is_today) in enumerate(self._days):
-            x = idx * (cell_w + gap)
-            w = (self.width() - x) if idx == count - 1 else cell_w
             if done and is_today:
                 bg, fg = INK, PRIMARY_YELLOW
             elif done:
@@ -185,13 +208,13 @@ class _SevenDayStrip(QWidget):
                 bg, fg = SECONDARY_BG, MUTED_INK
             inner = paint_neo_box(
                 painter,
-                QRect(x, 0, w, self.height()),
+                self._cell_rect(idx),
                 bg,
                 shadow=0,
                 border_width=BORDER_WIDTH,
             )
             painter.setPen(QColor(fg))
-            painter.drawText(inner, Qt.AlignmentFlag.AlignCenter, letter)
+            draw_text(painter, inner, Qt.AlignmentFlag.AlignCenter, i18n.overview.short_weekday(letter))
 
         painter.end()
 
@@ -270,14 +293,11 @@ class DashboardScreen(BaseScreen):
         # ------------------------------------------------------------------
         layout.addWidget(
             NeoPageHeader(
-                eyebrow=f"MISSION BRIEFING · {format_editorial_date()}",
-                title_prefix="READY FOR YOUR",
-                accent_word="NEXT QUEST?",
-                subtitle=(
-                    f"Welcome back, {player.name}. Turn your goals into missions. "
-                    "Turn your missions into progress."
-                ),
-                cta_text="+ CREATE NEW QUEST",
+                eyebrow=f"{i18n.overview.text('MISSION BRIEFING')} · {format_editorial_date()}",
+                title_prefix=i18n.overview.text("READY FOR YOUR"),
+                accent_word=i18n.overview.text("NEXT QUEST?"),
+                subtitle=i18n.overview.template('welcome', player.name),
+                cta_text=i18n.overview.text("+ CREATE NEW QUEST"),
                 cta_command=lambda: self.app.navigate(
                     "quest_form",
                     mode="create",
@@ -293,10 +313,10 @@ class DashboardScreen(BaseScreen):
         # ------------------------------------------------------------------
         prog_hdr = QHBoxLayout()
         prog_hdr.setContentsMargins(0, 0, 0, 0)
-        prog_hdr.addWidget(NeoEyebrow("YOUR PROGRESS", container))
+        prog_hdr.addWidget(NeoEyebrow(i18n.overview.text("YOUR PROGRESS"), container))
         prog_hdr.addStretch(1)
         telemetry_link = _ClickableLabel(
-            "VIEW FULL TELEMETRY ->",
+            i18n.overview.text("VIEW FULL TELEMETRY ->"),
             lambda: (play_ui_sound("click"), self.app.navigate("statistics")),
             container,
             hover_yellow=True,
@@ -323,19 +343,20 @@ class DashboardScreen(BaseScreen):
 
         lvl_top = QHBoxLayout()
         lvl_top.setContentsMargins(0, 0, 0, 2)
-        lvl_eb = QLabel("CURRENT LEVEL", lvl_card)
+        lvl_eb = QLabel(i18n.overview.text("CURRENT LEVEL"), lvl_card)
         lvl_eb.setFont(QtFonts.label_eyebrow())
         lvl_top.addWidget(lvl_eb)
         lvl_top.addStretch(1)
-        lvl_top.addWidget(NeoBadge(f"LVL {lp.current_level}", lvl_card, variant="yellow"))
+        lvl_top.addWidget(NeoBadge(i18n.overview.template('level', lp.current_level), lvl_card, variant="yellow"))
         ll.addLayout(lvl_top)
 
-        role_lbl = QLabel((player.role_title or "OPERATOR").upper(), lvl_card)
+        role_lbl = QLabel(player.role_title or i18n.overview.text("OPERATOR"), lvl_card)
+        role_lbl.setTextFormat(Qt.TextFormat.PlainText)
         role_lbl.setFont(QtFonts.headline_md())
         role_lbl.setWordWrap(True)
         ll.addWidget(role_lbl)
 
-        next_lbl = QLabel(f"{lp.xp_to_next_level} XP TO LEVEL {lp.current_level + 1}", lvl_card)
+        next_lbl = QLabel(i18n.overview.template('next_level', lp.xp_to_next_level, lp.current_level + 1), lvl_card)
         next_lbl.setFont(QtFonts.mono_sm())
         next_lbl.setProperty("role", "muted")
         ll.addWidget(next_lbl)
@@ -344,9 +365,9 @@ class DashboardScreen(BaseScreen):
 
         bar_meta = QHBoxLayout()
         bar_meta.setContentsMargins(0, 4, 0, 0)
-        bm_left = QLabel(f"{lp.total_xp:,} / {lp.next_level_xp:,} XP", lvl_card)
+        bm_left = QLabel(i18n.overview.template('xp_progress', lp.total_xp, lp.next_level_xp), lvl_card)
         bm_left.setFont(QtFonts.mono_sm())
-        bm_right = QLabel(f"{int(round(lp.progress_percentage))}%", lvl_card)
+        bm_right = QLabel(i18n.overview.template('percent', int(round(lp.progress_percentage))), lvl_card)
         bm_right.setFont(QtFonts.mono_sm())
         bar_meta.addWidget(bm_left)
         bar_meta.addStretch(1)
@@ -363,7 +384,7 @@ class DashboardScreen(BaseScreen):
 
         st_top = QHBoxLayout()
         st_top.setContentsMargins(0, 0, 0, 2)
-        st_eb = QLabel("DAILY STREAK", streak_card)
+        st_eb = QLabel(i18n.overview.text("DAILY STREAK"), streak_card)
         st_eb.setFont(QtFonts.label_eyebrow())
         st_top.addWidget(st_eb)
         st_top.addStretch(1)
@@ -373,15 +394,14 @@ class DashboardScreen(BaseScreen):
             st_badge_txt, st_badge_var = "ACTIVE", "yellow"
         else:
             st_badge_txt, st_badge_var = "INACTIVE", "neutral"
-        st_top.addWidget(NeoBadge(st_badge_txt, streak_card, variant=st_badge_var))
+        st_top.addWidget(NeoBadge(i18n.overview.text(st_badge_txt), streak_card, variant=st_badge_var))
         sl.addLayout(st_top)
 
         st_mid = QHBoxLayout()
         st_mid.setContentsMargins(0, 0, 0, 0)
-        day_word = "DAY" if st.current_streak == 1 else "DAYS"
-        st_val = QLabel(f"{st.current_streak} {day_word}", streak_card)
+        st_val = QLabel(i18n.overview.days(st.current_streak), streak_card)
         st_val.setFont(QtFonts.mono_lg())
-        st_best = QLabel(f"BEST: {st.longest_streak}D", streak_card)
+        st_best = QLabel(i18n.overview.template('best', i18n.overview.days(st.longest_streak)), streak_card)
         st_best.setFont(QtFonts.mono_sm())
         st_best.setProperty("role", "muted")
         st_mid.addWidget(st_val)
@@ -390,7 +410,7 @@ class DashboardScreen(BaseScreen):
         sl.addLayout(st_mid)
 
         sl.addStretch(1)
-        days_lbl = QLabel("LAST 7 DAYS", streak_card)
+        days_lbl = QLabel(i18n.overview.text("LAST 7 DAYS"), streak_card)
         days_lbl.setFont(QtFonts.mono_sm())
         days_lbl.setProperty("role", "muted")
         sl.addWidget(days_lbl)
@@ -398,8 +418,12 @@ class DashboardScreen(BaseScreen):
         days_data: list[tuple[str, bool, bool]] = []
         for offset in range(6, -1, -1):
             d = today_date - timedelta(days=offset)
-            days_data.append((d.strftime("%a")[0].upper(), d in completion_dates_set, d == today_date))
-        sl.addWidget(_SevenDayStrip(days_data, streak_card))
+            days_data.append((i18n.core.WEEKDAYS[d.weekday()], d in completion_dates_set, d == today_date))
+        strip = _SevenDayStrip(days_data, streak_card)
+        strip.setAccessibleName(i18n.overview.text('LAST 7 DAYS'))
+        strip.setAccessibleDescription(' · '.join(
+            f"{name}: {i18n.overview.text('COMPLETED') if done else i18n.overview.text('No log')}" for name, done, _ in days_data))
+        sl.addWidget(strip)
         cards_grid.addWidget(streak_card, 0 if prog_cols == 3 else 1, 1 if prog_cols == 3 else 0)
 
         # Card 3: Total XP Earned
@@ -410,11 +434,11 @@ class DashboardScreen(BaseScreen):
 
         tot_top = QHBoxLayout()
         tot_top.setContentsMargins(0, 0, 0, 2)
-        tot_eb = QLabel("TOTAL XP EARNED", tot_card)
+        tot_eb = QLabel(i18n.overview.text("TOTAL XP EARNED"), tot_card)
         tot_eb.setFont(QtFonts.label_eyebrow())
         tot_top.addWidget(tot_eb)
         tot_top.addStretch(1)
-        tot_top.addWidget(NeoBadge(f"+{summary.xp_last_7_days:,} WK", tot_card, variant="blue"))
+        tot_top.addWidget(NeoBadge(i18n.overview.template('week_xp', summary.xp_last_7_days), tot_card, variant="blue"))
         tl.addLayout(tot_top)
 
         tot_val = QLabel(format_xp(lp.total_xp), tot_card)
@@ -422,7 +446,7 @@ class DashboardScreen(BaseScreen):
         tl.addWidget(tot_val)
 
         tot_sub = QLabel(
-            f"{summary.total_completions} quests completed · {int(round(summary.completion_rate))}% rate",
+            i18n.overview.template('completion_rate', summary.total_completions, int(round(summary.completion_rate))),
             tot_card,
         )
         tot_sub.setFont(QtFonts.body_sm())
@@ -435,9 +459,9 @@ class DashboardScreen(BaseScreen):
         tot_foot = QHBoxLayout()
         tot_foot.setContentsMargins(0, 2, 0, 0)
         mission_xp = lp.normal_quest_xp + lp.daily_quest_xp + lp.active_subtask_xp
-        tf_left = QLabel(f"MISSIONS: {mission_xp:,} XP", tot_card)
+        tf_left = QLabel(i18n.overview.template('mission_xp', mission_xp), tot_card)
         tf_left.setFont(QtFonts.mono_sm())
-        tf_right = QLabel(f"BADGES: +{lp.achievement_xp:,} XP", tot_card)
+        tf_right = QLabel(i18n.overview.template('badge_xp', lp.achievement_xp), tot_card)
         tf_right.setFont(QtFonts.mono_sm())
         tot_foot.addWidget(tf_left)
         tot_foot.addStretch(1)
@@ -467,10 +491,10 @@ class DashboardScreen(BaseScreen):
 
         aq_hdr = QHBoxLayout()
         aq_hdr.setContentsMargins(0, 0, 0, 0)
-        aq_hdr.addWidget(NeoEyebrow(f"ACTIVE QUESTS ({len(active_quests)})", container))
+        aq_hdr.addWidget(NeoEyebrow(i18n.overview.template('active_quests', len(active_quests)), container))
         aq_hdr.addStretch(1)
         all_q_link = _ClickableLabel(
-            "ALL QUESTS ->",
+            i18n.overview.text("ALL QUESTS ->"),
             lambda: (play_ui_sound("click"), self.app.navigate("quests", tab="all")),
             container,
             hover_yellow=True,
@@ -485,12 +509,11 @@ class DashboardScreen(BaseScreen):
             el = QVBoxLayout(empty_aq)
             el.setContentsMargins(0, 0, 0, 0)
             el.setSpacing(8)
-            et = QLabel("NO ACTIVE NORMAL QUESTS YET", empty_aq)
+            et = QLabel(i18n.overview.text("NO ACTIVE NORMAL QUESTS YET"), empty_aq)
             et.setFont(QtFonts.headline_sm())
             el.addWidget(et)
             ed = QLabel(
-                "Every great achievement starts with a single quest. "
-                "Create your first normal quest and claim your XP reward.",
+                i18n.overview.text("Every great achievement starts with a single quest. Create your first normal quest and claim your XP reward."),
                 empty_aq,
             )
             ed.setFont(QtFonts.body_md())
@@ -500,7 +523,7 @@ class DashboardScreen(BaseScreen):
             el.addSpacing(4)
             el.addWidget(
                 NeoButton(
-                    "+ CREATE FIRST QUEST",
+                    i18n.overview.text("+ CREATE FIRST QUEST"),
                     empty_aq,
                     command=lambda: self.app.navigate(
                         "quest_form", mode="create", quest_type="Normal", return_to="dashboard"
@@ -508,7 +531,7 @@ class DashboardScreen(BaseScreen):
                     variant="primary",
                 ),
                 0,
-                Qt.AlignmentFlag.AlignLeft,
+                Qt.AlignmentFlag.AlignLeading,
             )
             left_col.addWidget(empty_aq)
         else:
@@ -535,8 +558,8 @@ class DashboardScreen(BaseScreen):
                 meta_str = due_caption if due_caption else QuestCard.created_meta(quest.created_at)
                 if quest.subtasks:
                     prog_pct = quest.progress_percentage
-                    prog_lbl = f"PROGRESS: {int(round(prog_pct))}%"
-                    sub_str = f"{quest.completed_subtasks_count}/{quest.total_subtasks_count} SUBTASKS"
+                    prog_lbl = i18n.overview.template('progress', int(round(prog_pct)))
+                    sub_str = i18n.overview.template('subtasks', quest.completed_subtasks_count, quest.total_subtasks_count)
                     fill_col = ERROR_RED if urgency == "overdue" else PRIMARY_YELLOW
                 elif quest.deadline is not None:
                     prog_pct = quest.timeline_elapsed_percentage(today_date) or 0.0
@@ -555,14 +578,14 @@ class DashboardScreen(BaseScreen):
                     category=quest.category,
                     difficulty=quest.difficulty,
                     xp_value=quest.xp_reward,
-                    status_label=st_lbl,
+                    status_label=i18n.overview.text(st_lbl),
                     status_variant=st_var,
                     description=quest.description,
                     meta_text=meta_str,
                     meta_urgent=is_urgent,
                     subtask_summary=sub_str,
                     progress_percentage=prog_pct,
-                    progress_label=prog_lbl,
+                    progress_label=i18n.overview.text(prog_lbl),
                     progress_fill_color=fill_col,
                     on_open=lambda q_id=qid: self.app.navigate(
                         "quest_details",
@@ -571,9 +594,9 @@ class DashboardScreen(BaseScreen):
                         return_to="dashboard",
                     ),
                     actions=[
-                        ("COMPLETE", "success", lambda q_id=qid: self._complete_normal(q_id), True, None),
+                        (i18n.overview.text("COMPLETE"), "success", lambda q_id=qid: self._complete_normal(q_id), True, None),
                         (
-                            "INSPECT ->",
+                            i18n.overview.text("INSPECT ->"),
                             "primary",
                             lambda q_id=qid: self.app.navigate(
                                 "quest_details",
@@ -592,13 +615,13 @@ class DashboardScreen(BaseScreen):
             if len(active_quests) > 4:
                 left_col.addWidget(
                     NeoButton(
-                        f"VIEW ALL {len(active_quests)} ACTIVE QUESTS ->",
+                        i18n.overview.template('view_active', len(active_quests)),
                         container,
                         command=lambda: self.app.navigate("quests", tab="all"),
                         variant="secondary",
                     ),
                     0,
-                    Qt.AlignmentFlag.AlignLeft,
+                    Qt.AlignmentFlag.AlignLeading,
                 )
 
         left_col.addStretch(1)
@@ -621,11 +644,11 @@ class DashboardScreen(BaseScreen):
 
         dq_hdr = QHBoxLayout()
         dq_hdr.setContentsMargins(0, 0, 0, 0)
-        dq_hdr.addWidget(NeoEyebrow("DAILY PROGRESS", daily_card))
+        dq_hdr.addWidget(NeoEyebrow(i18n.overview.text("DAILY PROGRESS"), daily_card))
         dq_hdr.addStretch(1)
         dq_hdr.addWidget(
             NeoBadge(
-                f"{done_daily} / {total_daily} DONE",
+                i18n.overview.template('done', done_daily, total_daily),
                 daily_card,
                 variant="success" if (total_daily > 0 and done_daily == total_daily) else "yellow",
             )
@@ -645,7 +668,7 @@ class DashboardScreen(BaseScreen):
 
         if not active_daily_quests:
             dq_empty = QLabel(
-                "No active daily quests yet. Add a recurring daily quest to build consistent habits.",
+                i18n.overview.text("No active daily quests yet. Add a recurring daily quest to build consistent habits."),
                 daily_card,
             )
             dq_empty.setFont(QtFonts.body_sm())
@@ -654,7 +677,7 @@ class DashboardScreen(BaseScreen):
             dl.addWidget(dq_empty)
             dl.addWidget(
                 NeoButton(
-                    "+ ADD DAILY QUEST",
+                    i18n.overview.text("+ ADD DAILY QUEST"),
                     daily_card,
                     command=lambda: self.app.navigate(
                         "quest_form", mode="create", quest_type="Daily", return_to="dashboard"
@@ -664,7 +687,7 @@ class DashboardScreen(BaseScreen):
                     pady=5,
                 ),
                 0,
-                Qt.AlignmentFlag.AlignLeft,
+                Qt.AlignmentFlag.AlignLeading,
             )
         else:
             for dq in active_daily_quests[:6]:
@@ -687,11 +710,11 @@ class DashboardScreen(BaseScreen):
                 rl.addWidget(t_lbl, 1)
 
                 if is_done:
-                    rl.addWidget(NeoBadge(f"DONE · +{dq.xp_reward} XP", row, variant="white"))
+                    rl.addWidget(NeoBadge(i18n.overview.template('daily_done', dq.xp_reward), row, variant="white"))
                 else:
                     rl.addWidget(
                         NeoButton(
-                            f"COMPLETE +{dq.xp_reward}",
+                            i18n.overview.template('daily_complete', dq.xp_reward),
                             row,
                             command=lambda d_id=dq_id: self._complete_daily(d_id),
                             click_sound=None,
@@ -705,7 +728,7 @@ class DashboardScreen(BaseScreen):
 
             dl.addWidget(
                 NeoButton(
-                    "MANAGE DAILY QUESTS ->",
+                    i18n.overview.text("MANAGE DAILY QUESTS ->"),
                     daily_card,
                     command=lambda: self.app.navigate("quests", tab="daily"),
                     variant="secondary",
@@ -713,7 +736,7 @@ class DashboardScreen(BaseScreen):
                     pady=4,
                 ),
                 0,
-                Qt.AlignmentFlag.AlignRight,
+                Qt.AlignmentFlag.AlignTrailing,
             )
 
         right_col.addWidget(daily_card)
@@ -738,18 +761,18 @@ class DashboardScreen(BaseScreen):
         ach_hdr = QHBoxLayout()
         ach_hdr.setContentsMargins(0, 0, 0, 0)
         hdr_title = "RECENT ACHIEVEMENTS" if self._feed_mode == "achievements" else "RECENT ACTIVITY"
-        ach_hdr.addWidget(NeoEyebrow(hdr_title, ach_card))
+        ach_hdr.addWidget(NeoEyebrow(i18n.overview.text(hdr_title), ach_card))
         ach_hdr.addStretch(1)
 
         toggle_txt = "[ACTIVITY]" if self._feed_mode == "achievements" else "[BADGES]"
-        toggle_lbl = _ClickableLabel(toggle_txt, self._toggle_feed_mode, ach_card, muted=True)
+        toggle_lbl = _ClickableLabel(i18n.overview.text(toggle_txt), self._toggle_feed_mode, ach_card, muted=True)
         toggle_lbl.setFont(QtFonts.mono_sm())
         toggle_lbl.setContentsMargins(3, 0, 6, 0)
         ach_hdr.addWidget(toggle_lbl)
 
         target_screen = "achievements" if self._feed_mode == "achievements" else "statistics"
         all_lbl = _ClickableLabel(
-            "ALL ->",
+            i18n.overview.text("ALL ->"),
             lambda scr=target_screen: (play_ui_sound("click"), self.app.navigate(scr)),
             ach_card,
             hover_yellow=True,
@@ -773,7 +796,7 @@ class DashboardScreen(BaseScreen):
                     info = QVBoxLayout()
                     info.setContentsMargins(0, 0, 0, 0)
                     info.setSpacing(1)
-                    bt = QLabel(defn.title, b_row)
+                    bt = QLabel(i18n.achievements.achievement_title(defn.id), b_row)
                     bt.setFont(QtFonts.label_md())
                     bt.setWordWrap(True)
                     bd = QLabel(format_editorial_date(badge.unlocked_at), b_row)
@@ -786,13 +809,13 @@ class DashboardScreen(BaseScreen):
                     bl.addWidget(NeoBadge(format_xp(badge.xp_awarded, signed=True), b_row, variant="yellow"))
                     al.addWidget(b_row)
             else:
-                hint = QLabel("Your latest medals will appear here.", ach_card)
+                hint = QLabel(i18n.overview.text("Your latest medals will appear here."), ach_card)
                 hint.setWordWrap(True)
                 hint.setProperty("role", "muted")
                 al.addWidget(hint)
         else:
             if not summary.recent_activity:
-                empty_act = QLabel("No quests have been completed yet.", ach_card)
+                empty_act = QLabel(i18n.overview.text("No quests have been completed yet."), ach_card)
                 empty_act.setFont(QtFonts.body_sm())
                 empty_act.setProperty("role", "muted")
                 al.addWidget(empty_act)
@@ -809,7 +832,7 @@ class DashboardScreen(BaseScreen):
                     it.setFont(QtFonts.label_md())
                     it.setWordWrap(True)
                     im = QLabel(
-                        f"{item.quest_type.upper()} · {format_editorial_date(item.completed_at)}",
+                        f"{i18n.core.label(item.quest_type)} · {format_editorial_date(item.completed_at)}",
                         item_row,
                     )
                     im.setFont(QtFonts.mono_sm())

@@ -35,6 +35,8 @@ class TestQtLiveReload(QtAppTestCase):
         self.qapp.processEvents()
 
         form_screen = self.app.screens["quest_form"]
+        form_screen.title_edit.setText("مسودة Synthetic 42")
+        form_screen.description_edit.setPlainText("تفاصيل غير محفوظة\nAPI v2")
         refresh_calls: list[int] = []
         orig_refresh = form_screen.refresh
 
@@ -56,7 +58,12 @@ class TestQtLiveReload(QtAppTestCase):
         self.assertTrue(updated, "Expected shell status to refresh even while on quest_form")
         # Adjustment 3a: quest_form.refresh() MUST NOT be called, and a non-destructive toast appears
         self.assertEqual(refresh_calls, [])
-        self.assertIn("unsaved edits are still here", self.app.toast.text)
+        self.assertEqual(
+            self.app.toast.text,
+            "حُدّثت البيانات\nتغيّر ملف الحفظ خارجيًا. تعديلاتك غير المحفوظة ما زالت هنا.",
+        )
+        self.assertEqual(form_screen.title_edit.text(), "مسودة Synthetic 42")
+        self.assertEqual(form_screen.description_edit.toPlainText(), "تفاصيل غير محفوظة\nAPI v2")
 
 
 if __name__ == "__main__":
